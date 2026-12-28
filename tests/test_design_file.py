@@ -9,7 +9,8 @@ import json
 
 import pytest
 
-from scanpath_studio import controls, presets
+from scanpath_studio.figures import presets
+from scanpath_studio.ui import controls
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -82,8 +83,8 @@ def test_compare_settings_come_in_with_the_design():
             "schema": presets.DESIGNS_FILE_SCHEMA,
             "designs": {
                 "Mine": {
-                    "cmp0_box_color": "",
-                    "cmp1_fix_color": "#123456",
+                    "cmp0_word_box_color": "",
+                    "cmp1_fixation_color": "#123456",
                     "single_playback_speed": 2.0,
                     "global_show_fixations": True,
                 }
@@ -92,8 +93,8 @@ def test_compare_settings_come_in_with_the_design():
     )
     assert presets.designs_from_json(text) == {
         "Mine": {
-            "cmp0_box_color": "",
-            "cmp1_fix_color": "#123456",
+            "cmp0_word_box_color": "",
+            "cmp1_fixation_color": "#123456",
             "single_playback_speed": 2.0,
             "global_show_fixations": True,
         }
@@ -125,20 +126,20 @@ def test_a_design_saved_under_a_renamed_key_keeps_the_setting():
         "Old": {
             "global_marker_size_scale": "relative",
             "global_show_fixations": False,
-            "global_show_word_labels": False,
+            "global_show_text": False,
             "global_grow_start": 0.4,
             "global_crop_margin": 12.0,
             "global_drift_correction": "Warp",
             "global_saccade_color_regression": "#010203",
-            "global_background_image_opacity": 0.5,
+            "global_stimulus_image_opacity": 0.5,
         }
     }
 
 
 def test_designs_keep_their_names_when_a_new_tile_shares_one():
     designs = {
-        "gaze_over_time": {"global_show_order": True},
-        "gaze_over_time (mine)": {"global_show_order": False},
+        "gaze_over_time": {"global_show_fixation_index": True},
+        "gaze_over_time (mine)": {"global_show_fixation_index": False},
     }
     assert presets.designs_from_json(presets.designs_to_json(designs)) == designs
 
@@ -160,7 +161,7 @@ def test_anything_else_is_refused(payload):
 def _import_app():
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     class _Upload:
         def __init__(self, text: str) -> None:
@@ -243,7 +244,7 @@ def _apply_bad_design_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     # As if it reached the library some other way (an old session).
     st.session_state.setdefault(
@@ -268,7 +269,7 @@ def test_every_design_key_has_a_rule():
     """`sanitize_design` promises no bad value reaches a widget, so
     every key a design can hold must reject a value no widget writes — and
     accept its own default."""
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     keys = {k for k in controls._VIZ_WIDGET_DEFAULTS if presets.is_design_key(k)} | set(
         presets.DESIGN_EXTRA_KEYS

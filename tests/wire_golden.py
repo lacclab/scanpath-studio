@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from scanpath_studio import session_keys as sk
+from scanpath_studio.shared import session_keys as sk
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden"
 #: A reading of the bundled demo, and a second one for comparisons.
@@ -34,7 +34,7 @@ COMPARED_LINK = (
     "&compare=l7_183:l7_183_2_1_1_Ele&cmp_screen=Paragraph"
     "&compare2=l37_273:l37_273_2_1_2_Ele&cmp2_screen=Paragraph"
     "&compare3=l7_183:l7_183_2_1_2_Ele&cmp3_screen=Paragraph"
-    "&fix_index_range_c=14,22&cmp_c_fix_color=%23aa3300&cmp_d_opacity=0.5"
+    "&fixation_index_range_c=14,22&cmp_c_fixation_color=%23aa3300&cmp_d_fixation_opacity=0.5"
     "&cmp_c_label_pattern=Third+%7Btrial_id%7D"
 )
 #: What opening a link selects, besides the settings `read_link` covers.
@@ -58,7 +58,7 @@ class FakeSt:
 @contextlib.contextmanager
 def fake_streamlit() -> Iterator[FakeSt]:
     """Point every module the link helpers touch at one `FakeSt`."""
-    from scanpath_studio import app, controls, url_state
+    from scanpath_studio.ui import app, controls, url_state
 
     fake = FakeSt()
     modules = (app, controls, url_state)
@@ -117,19 +117,49 @@ def snapshot(state: Mapping[str, Any]) -> dict[str, Any]:
     return json.loads(json.dumps(out, sort_keys=True))
 
 
+def _current_styles(value: Any) -> Any:
+    """``value`` with the keys of each scanpath style in it, however deep, under
+    the names they have now (`link_names.RENAMED_STYLE_KEYS`)."""
+    from scanpath_studio.shared.link_names import RENAMED_STYLE_KEYS, renamed
+
+    if isinstance(value, list):
+        return [_current_styles(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _current_styles(item) for key, item in value.items()}
+    return renamed(out, RENAMED_STYLE_KEYS) if "fix_color" in out else out
+
+
 def differences(expected: Mapping[str, Any], actual: Mapping[str, Any]) -> list[str]:
     """Each captured key whose restored value differs, or that is now missing.
 
     Keys the session has and the capture lacks are ignored, so adding a
     setting never fails here; renaming or re-reading one does. A captured key
     renamed on purpose is looked up under its new name once its old one is
-    registered in `session_keys.LEGACY_SESSION_KEYS`."""
-    from scanpath_studio.session_keys import rename_legacy_keys
+    registered in `session_keys.LEGACY_SESSION_KEYS`, or in `link_names` for a
+    figure option and a scanpath style's key. The list of linked
+    settings that win over the dataset's own setup may grow in the same way."""
+    from scanpath_studio.shared.link_names import RENAMED_OPTIONS
+    from scanpath_studio.shared.session_keys import (
+        LINK_SETUP_STATE_KEY,
+        rename_legacy_keys,
+    )
 
+    options = {
+        f"{part}{old}": f"{part}{new}"
+        for old, new in RENAMED_OPTIONS.items()
+        for part in ("", "settings.")
+    }
+    expected = {
+        options.get(key, key): _current_styles(value) for key, value in expected.items()
+    }
     problems = []
     for key, value in rename_legacy_keys(expected).items():
         if key not in actual:
             problems.append(f"{key}: missing (was {value!r})")
+        elif key == LINK_SETUP_STATE_KEY and actual[key]["choice"] == value["choice"]:
+            if lost := set(value["keys"]) - set(actual[key]["keys"]):
+                problems.append(f"{key}: no longer lists {sorted(lost)}")
         elif actual[key] != value:
             problems.append(f"{key}: {actual[key]!r} (was {value!r})")
     return problems
@@ -147,8 +177,8 @@ def _off_default(default: Any, bounds: tuple) -> Any:
 def maximal_link_state() -> dict[str, Any]:
     """The defaults, with every linkable switch flipped and every bounded
     number moved off its default (inside its bounds)."""
-    from scanpath_studio import controls
-    from scanpath_studio.settings_kinds import BOUNDS
+    from scanpath_studio.figures.settings_kinds import BOUNDS
+    from scanpath_studio.ui import controls
 
     state = dict(controls._VIZ_WIDGET_DEFAULTS)
     for key in sk.SHARE_TOGGLE_PARAMS.values():
@@ -176,8 +206,9 @@ def maximal_link_state() -> dict[str, Any]:
 
 def palette_link_states() -> dict[str, dict[str, Any]]:
     """One state per named palette, Compare styles included."""
-    from scanpath_studio import controls, presets
-    from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.figures import presets
+    from scanpath_studio.figures.figure_style import PALETTES
+    from scanpath_studio.ui import controls
 
     return {
         name: {
@@ -191,8 +222,8 @@ def palette_link_states() -> dict[str, dict[str, Any]]:
 
 def write_link(state: Mapping[str, Any], data_choice: str | None = None) -> str:
     """The query string 🔗 Share → Link writes for `state`."""
-    from scanpath_studio import url_state
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import url_state
 
     with fake_streamlit() as fake:
         fake.session_state.update(state)
@@ -212,12 +243,13 @@ def current_link_defaults() -> dict[str, Any]:
     Not in it: what a gated feature owns, and the screen a dataset declares."""
     from urllib.parse import parse_qsl
 
-    from scanpath_studio import controls, presets
-    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
-    from scanpath_studio.figure_style import PALETTES
-    from scanpath_studio.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
-    from scanpath_studio.view_links import GATED_URL_PARAMS, settings_params
-    from scanpath_studio.view_request import encode_link
+    from scanpath_studio.figures import presets
+    from scanpath_studio.figures.figure_style import PALETTES
+    from scanpath_studio.figures.view_links import GATED_URL_PARAMS, settings_params
+    from scanpath_studio.figures.view_request import encode_link
+    from scanpath_studio.ui import controls
+    from scanpath_studio.ui.dataset_setup import SETUP_DEFAULTS
+    from scanpath_studio.ui.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
 
     implied_params = {*sk.SETUP_PARAMS, *sk.COMPARE_STYLE_PARAMS}
     never = {*sk.URL_OPTIONAL_PARAMS, *GATED_URL_PARAMS} - implied_params
@@ -268,7 +300,7 @@ def read_link(query: str) -> dict[str, Any]:
     """The settings a fresh session takes from opening `query`."""
     from urllib.parse import parse_qs
 
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     with fake_streamlit() as fake:
         fake.query_params = {
@@ -295,7 +327,7 @@ class _Upload:
 
 
 def settings_keys() -> frozenset[str]:
-    from scanpath_studio.session_keys import (
+    from scanpath_studio.shared.session_keys import (
         PLOT_CONFIG_OTHER_STATE_KEYS,
         PLOT_CONFIG_STATE_KEYS,
     )
@@ -321,8 +353,8 @@ def _app(query: str | None = None):
 
 def write_settings_file(query: str) -> dict:
     """The file 🔗 Share → File writes after opening `query`."""
-    from scanpath_studio import tabs
-    from scanpath_studio.url_state import SHARE_SECTION_KEY
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.url_state import SHARE_SECTION_KEY
     from tests.conftest import SUBTAB_KEY, SUBTAB_SHARE
 
     written: list[dict] = []
@@ -399,12 +431,12 @@ def cache_session() -> dict[str, Any]:
             "y": [31.0, 32.0, None],
         }
     )
-    import scanpath_studio.annotations as annotations_mod
-    import scanpath_studio.metadata as md
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import DATASET_IDS_KEY
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+    import scanpath_studio.dataio.annotations as annotations_mod
+    import scanpath_studio.dataio.metadata as md
+    from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     # The names the user's own files gave the columns, as the wizard records
     # them beside the canonical frames.
@@ -512,8 +544,8 @@ def _kept_copy():
     """The copy of the files the cache dataset was added from, as ➕ Add
     dataset keeps it: the words and fixations as uploaded, with the columns
     they were not mapped from."""
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.dataio.source_tables import (
         DeriveLine,
         KeptFile,
         KeptTable,
@@ -558,7 +590,7 @@ def _kept_copy():
 def _describe_copy(kept) -> dict[str, Any]:
     """A restored copy of a dataset's files, as JSON: how each table reads
     its files, and each file's name and digest."""
-    from scanpath_studio.source_tables import table_record
+    from scanpath_studio.dataio.source_tables import table_record
 
     return {
         "aggregate_char_boxes": kept.aggregate_char_boxes,
@@ -580,9 +612,9 @@ def read_cache(root: Path) -> dict[str, Any]:
     cache saves for the user, each dataset's own fields (its column names,
     recording setup, filter fields), its annotations, its metadata tables, and
     its frames."""
-    import scanpath_studio.annotations as annotations_mod
-    import scanpath_studio.metadata as md
-    from scanpath_studio.persistence import _SESSION_KEYS, restore_state
+    import scanpath_studio.dataio.annotations as annotations_mod
+    import scanpath_studio.dataio.metadata as md
+    from scanpath_studio.dataio.persistence import _SESSION_KEYS, restore_state
 
     restored: dict[str, Any] = {}
     assert restore_state(restored, root), f"nothing restored from {root}"
@@ -602,7 +634,7 @@ def read_cache(root: Path) -> dict[str, Any]:
             {k: v for k, v in entry.items() if not isinstance(v, pd.DataFrame)}
         ).items()
     }
-    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
+    from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY, kept_upload
 
     # The copy of the files a dataset was added from, which a snapshot skips.
     fields.update(
@@ -709,10 +741,10 @@ FIGURE_CASES: dict[str, tuple[str, dict[str, Any]]] = {
     "static-maximal": (
         "static",
         {
-            "show_words": True,
-            "show_word_labels": True,
+            "show_word_boxes": True,
+            "show_text": True,
             "show_fixations": True,
-            "show_order": True,
+            "show_fixation_index": True,
             "show_saccades": True,
             "show_saccade_arrows": True,
             "show_heatmap": True,
@@ -770,8 +802,9 @@ OUTPUTS = GOLDEN / "outputs.json"
 
 def format_versions() -> dict[str, int]:
     """Each file format the captures pin, at the version written now."""
-    import scanpath_studio.annotations as annotations_mod
-    from scanpath_studio import analysis_recipe, presets
+    import scanpath_studio.dataio.annotations as annotations_mod
+    from scanpath_studio.analysis import analysis_recipe
+    from scanpath_studio.figures import presets
 
     return {
         "settings": sk.PLOT_CONFIG_SCHEMA_VERSION,
@@ -785,7 +818,7 @@ def released_link_defaults() -> int:
     """The last version of the link defaults that a release wrote into links."""
     from urllib.parse import parse_qsl
 
-    from scanpath_studio.link_defaults import link_version
+    from scanpath_studio.figures.link_defaults import link_version
 
     links = (
         case["query"]
@@ -803,8 +836,8 @@ def write_annotations_file() -> str:
     """The annotations file 🗂️ Data → Annotations exports: favorites, tags
     and notes on two demo readings, one of them on a screen of its own, and
     flags and tags on that screen's fixations and words."""
-    import scanpath_studio.annotations as annotations_mod
-    from scanpath_studio.constants import DEMO_CHOICE
+    import scanpath_studio.dataio.annotations as annotations_mod
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     store = {
         TRIAL: {
@@ -829,7 +862,7 @@ def write_annotations_file() -> str:
 
 def read_annotations_file(text: str) -> list[dict]:
     """What importing ``text`` restores, as the records an export writes."""
-    import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.dataio.annotations as annotations_mod
 
     return annotations_mod.store_to_records(annotations_mod.deserialize(text))
 
@@ -837,7 +870,7 @@ def read_annotations_file(text: str) -> list[dict]:
 def write_designs_file() -> str:
     """The file My presets → Export writes for two saved designs: the
     maximal settings, and a palette's."""
-    from scanpath_studio import presets
+    from scanpath_studio.figures import presets
 
     def design(state: Mapping[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in state.items() if presets.is_design_key(k)}
@@ -851,7 +884,7 @@ def write_designs_file() -> str:
 
 def read_designs_file(text: str) -> dict[str, Any]:
     """What My presets → Import restores from ``text``, and its notes."""
-    from scanpath_studio import presets
+    from scanpath_studio.figures import presets
 
     notes: list[str] = []
     designs = presets.designs_from_json(text, report=notes)
@@ -869,7 +902,7 @@ def read_settings_view(config: dict) -> dict[str, Any]:
     import dataclasses
     import warnings
 
-    from scanpath_studio.saved_view import read_view
+    from scanpath_studio.figures.saved_view import read_view
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
@@ -937,7 +970,7 @@ def write_recipe() -> str:
     cohort profile of the demo."""
     import functools
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
     from tests.conftest import editor_key, pin_view
 
     captured: list[functools.partial] = []

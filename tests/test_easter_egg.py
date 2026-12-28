@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from scanpath_studio import easter_egg
+from scanpath_studio.ui import easter_egg
 
 
 def test_script_binds_the_triple_click_on_the_header_title() -> None:
@@ -52,7 +52,7 @@ def test_the_about_dialog_draws_the_script_the_selector_finds() -> None:
 
 
 def _about_script():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     app._about_dialog()
 

@@ -15,7 +15,9 @@ import warnings
 import pandas as pd
 import pytest
 
-from scanpath_studio import aggregation, api, data, measures
+from scanpath_studio import api
+from scanpath_studio.analysis import aggregation, measures
+from scanpath_studio.dataio import data
 
 #: Two glyph-tight boxes: "word" (4 letters, 10 px each) and "hi" (2 letters).
 WORDS = pd.DataFrame(
@@ -143,7 +145,7 @@ def test_placement_follows_the_mapping_not_a_column_name():
     _w, out = api.load_scanpath_data(
         WORDS,
         fixations,
-        fix_schema={
+        fixation_schema={
             "participant": "participant_id",
             "trial": "trial_id",
             "word_id": "word_id",

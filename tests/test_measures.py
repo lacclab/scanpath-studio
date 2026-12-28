@@ -1,4 +1,4 @@
-"""Tests for scanpath_studio.measures."""
+"""Tests for scanpath_studio.analysis.measures."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.measures import (
+from scanpath_studio.analysis.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
     classify_saccades,
     compute_per_word_measures,
     enrich_fixations,
 )
+from scanpath_studio.dataio.data_fields import TableKind
 
 
 @pytest.fixture
@@ -72,7 +72,7 @@ class TestAssignFixationsToWords:
         where the mapped id could not be used, or whose flag is blank, is
         placed from the boxes, also after a trial with no words. A given id
         is kept, flagged or not."""
-        from scanpath_studio.data import FIX_WORD_ID_MAPPED
+        from scanpath_studio.dataio.data import FIX_WORD_ID_MAPPED
 
         fix = _make_fixations(
             [
@@ -272,22 +272,22 @@ class TestComputePerWordMeasures:
             ]
         )
         out = compute_per_word_measures(fix, four_word_layout)
-        ffd = dict(zip(out["word_id"], out["first_fixation_ms"]))
+        ffd = dict(zip(out["word_id"], out["first_fixation_duration_ms"]))
         assert ffd[1] == 200
         assert ffd[4] == 220
         # No skips since each word got a first-pass fixation
-        assert (~out["skip_flag"]).all()
+        assert (~out["first_pass_skip_flag"]).all()
         # No regressions
         assert (~out["regression_in_flag"]).all()
         assert (~out["regression_out_flag"]).all()
         # n_fixations all 1
         assert (out["n_fixations"] == 1).all()
 
-    def test_skip_flag(self, four_word_layout):
+    def test_first_pass_skip_flag(self, four_word_layout):
         # Read only words 1 and 3 (skipping 2 and 4)
         fix = _make_fixations([(140, 70, 200, 0), (340, 70, 250, 200)])
         out = compute_per_word_measures(fix, four_word_layout).sort_values("word_id")
-        skipped = dict(zip(out["word_id"], out["skip_flag"]))
+        skipped = dict(zip(out["word_id"], out["first_pass_skip_flag"]))
         assert skipped[1] is False or skipped[1] == False  # noqa: E712
         assert skipped[2] is True or skipped[2] == True  # noqa: E712
         assert skipped[3] is False or skipped[3] == False  # noqa: E712
@@ -299,7 +299,7 @@ class TestComputePerWordMeasures:
             [(140, 70, 200, 0), (340, 70, 250, 200), (240, 70, 180, 450)]
         )
         out = compute_per_word_measures(fix, four_word_layout).sort_values("word_id")
-        assert out["skip_flag"].tolist() == [False, True, False, True]
+        assert out["first_pass_skip_flag"].tolist() == [False, True, False, True]
         assert out["total_skip_flag"].tolist() == [False, False, False, True]
         assert out["total_skip_flag"].dtype == bool
 
@@ -359,12 +359,12 @@ class TestComputePerWordMeasures:
 
     def test_preserves_existing_eyelink_metrics(self, four_word_layout):
         # If words already has IA-exported values, those should win.
-        four_word_layout["first_fixation_ms"] = [999, 888, 777, 666]
+        four_word_layout["first_fixation_duration_ms"] = [999, 888, 777, 666]
         four_word_layout["total_fixation_duration_ms"] = [1, 2, 3, 4]
         fix = _make_fixations([(140, 70, 200, 0), (240, 70, 250, 200)])
         out = compute_per_word_measures(fix, four_word_layout)
         # Existing values preserved
-        assert out.set_index("word_id").loc[1, "first_fixation_ms"] == 999
+        assert out.set_index("word_id").loc[1, "first_fixation_duration_ms"] == 999
         assert out.set_index("word_id").loc[2, "total_fixation_duration_ms"] == 2
 
     def test_empty_fixations(self, four_word_layout):
@@ -380,7 +380,7 @@ class TestComputePerWordMeasures:
         )
         out = compute_per_word_measures(empty, four_word_layout)
         # With no fixations, all words skipped
-        assert out["skip_flag"].all()
+        assert out["first_pass_skip_flag"].all()
         assert (out["n_fixations"] == 0).all()
 
 
@@ -401,8 +401,8 @@ class TestEyeLinkAmplitudesStayInDegrees:
     ``saccade_amplitude``."""
 
     def test_normalization_gives_each_source_column_its_own_name(self):
-        from scanpath_studio import data as data_mod
-        from tests.conftest import infer_fix_schema
+        from scanpath_studio.dataio import data as data_mod
+        from tests.conftest import infer_fixation_schema
 
         raw = pd.DataFrame(
             {
@@ -416,7 +416,7 @@ class TestEyeLinkAmplitudesStayInDegrees:
                 "PREVIOUS_SAC_AMPLITUDE": [0.8, 1.9],
             }
         )
-        schema = infer_fix_schema(raw)
+        schema = infer_fixation_schema(raw)
         keep = data_mod.compute_keep_columns(schema, optional_sources=list(raw.columns))
         out = data_mod.normalize(
             TableKind.FIXATIONS, raw, schema, keep_columns=keep
@@ -471,7 +471,7 @@ class TestWithinWordLetterScale:
         )
 
     def test_the_advance_is_constant_across_word_lengths(self):
-        from scanpath_studio.measures import word_char_advance
+        from scanpath_studio.analysis.measures import word_char_advance
 
         layout = self._tiling_layout(advance=20.0)
         assert word_char_advance(layout) == pytest.approx([20.0, 20.0, 20.0])
@@ -480,7 +480,7 @@ class TestWithinWordLetterScale:
         """The correction is conditional — a layout with real gaps between the
         boxes is already glyph-tight, and dividing by ``n + 1`` there would
         introduce the very error this fixes."""
-        from scanpath_studio.measures import word_char_advance
+        from scanpath_studio.analysis.measures import word_char_advance
 
         # 80px boxes at 100px pitch: 20px gaps, so no trailing padding.
         assert word_char_advance(four_word_layout) == pytest.approx(
@@ -538,7 +538,7 @@ class TestWithinWordLetterScale:
         `aggregation.landing_positions`, which measures across the glyph run on
         both sides.
         """
-        from scanpath_studio import aggregation
+        from scanpath_studio.analysis import aggregation
 
         advance = 20.0
         layout = self._tiling_layout(advance)
@@ -559,7 +559,7 @@ class TestWithinWordLetterScale:
     def test_the_landing_fraction_agrees_with_the_letter_position(self):
         """``aggregation.landing_positions`` and ``initial_landing_position`` are
         the same quantity in different units, so they must agree."""
-        from scanpath_studio import aggregation
+        from scanpath_studio.analysis import aggregation
 
         advance = 20.0
         layout = self._tiling_layout(advance)
@@ -637,10 +637,12 @@ class TestEyeLinkDefinitions:
             four_word_layout, [(1, 200), (3, 210), (2, 220), (3, 230), (4, 240)]
         )
         out = compute_per_word_measures(fix, four_word_layout)
-        assert bool(_row(out, 2)["skip_flag"]) is True
-        assert [bool(_row(out, w)["skip_flag"]) for w in (1, 3, 4)] == [False] * 3
+        assert bool(_row(out, 2)["first_pass_skip_flag"]) is True
+        assert [bool(_row(out, w)["first_pass_skip_flag"]) for w in (1, 3, 4)] == [
+            False
+        ] * 3
         # First fixation / first run stay defined, as EyeLink reports them.
-        assert _row(out, 2)["first_fixation_ms"] == pytest.approx(220)
+        assert _row(out, 2)["first_fixation_duration_ms"] == pytest.approx(220)
 
     def test_regression_out_is_a_first_pass_event(self, four_word_layout):
         # 1 2 3 4 → 2 → 1: the regression from 4 happens in first pass; the one
@@ -671,7 +673,7 @@ class TestImportedMeasuresOnUnfixatedWords:
     def test_an_imported_zero_on_an_unfixated_word_becomes_nan(self, four_word_layout):
         words = four_word_layout.assign(
             n_fixations=[1, 0, 0, 0],
-            first_fixation_ms=[200.0, 0.0, 0.0, 0.0],
+            first_fixation_duration_ms=[200.0, 0.0, 0.0, 0.0],
             first_pass_gaze_duration_ms=[200.0, 0.0, 0.0, 0.0],
             regression_path_duration_ms=[200.0, 0.0, 0.0, 0.0],
             total_fixation_duration_ms=[200.0, 0.0, 0.0, 0.0],
@@ -679,7 +681,7 @@ class TestImportedMeasuresOnUnfixatedWords:
         fix = _read_words(four_word_layout, [(1, 200)])
         out = compute_per_word_measures(fix, words)
         for column in (
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
             "first_pass_gaze_duration_ms",
             "regression_path_duration_ms",
         ):
@@ -703,14 +705,14 @@ def test_partial_duration_is_unknown_not_a_shorter_total(four_word_layout):
         [(140, 70, np.nan, 0), (140, 70, 100, 200), (240, 70, 0, 350)]
     )
     words = four_word_layout.assign(
-        first_fixation_ms=[np.nan, 8, np.nan, np.nan],
+        first_fixation_duration_ms=[np.nan, 8, np.nan, np.nan],
         n_fixations=[np.nan, 1, np.nan, np.nan],
     )
     result = compute_per_word_measures(fix, words)
     assert pd.isna(result.loc[0, "total_fixation_duration_ms"])
-    assert pd.isna(result.loc[0, "first_fixation_ms"])
+    assert pd.isna(result.loc[0, "first_fixation_duration_ms"])
     assert result.loc[1, "total_fixation_duration_ms"] == 0
-    assert result.loc[1, "first_fixation_ms"] == 8
+    assert result.loc[1, "first_fixation_duration_ms"] == 8
     assert result["n_fixations_source"].tolist() == [
         "computed",
         "imported",
@@ -720,7 +722,7 @@ def test_partial_duration_is_unknown_not_a_shorter_total(four_word_layout):
 
 
 def test_assignment_across_public_frames(four_word_layout):
-    from scanpath_studio.data import FIX_WORD_ID_MAPPED, shareable_frame
+    from scanpath_studio.dataio.data import FIX_WORD_ID_MAPPED, shareable_frame
 
     fix = _make_fixations([(140, 70, 10, 0)]).assign(word_id=np.nan)
     for supplied in (True, False):
@@ -731,7 +733,7 @@ def test_assignment_across_public_frames(four_word_layout):
 
 
 def test_endpoint_distance_and_reported_amplitude_have_distinct_origins():
-    from scanpath_studio.data import PLACED_COORDINATES
+    from scanpath_studio.dataio.data import PLACED_COORDINATES
 
     fix = _make_fixations(
         [(0, 0, 30, 0), (3, 4, 30, 50), (8, 4, 30, 100), (12, 4, 30, 150)]

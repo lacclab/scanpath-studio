@@ -15,10 +15,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-import scanpath_studio.annotations as ann
 import scanpath_studio.api as sps
-from scanpath_studio import cli, persistence
-from scanpath_studio.item_annotations import (
+import scanpath_studio.dataio.annotations as ann
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.item_annotations import (
     FIXATIONS,
     FLAGGED_COLUMN,
     TAGS_COLUMN,
@@ -275,7 +276,7 @@ def test_records_that_clear_different_flags_on_one_reading_disagree():
 def test_matching_marks_to_rows_reads_each_mark_once(monkeypatch):
     """The figure matches a reading's marks on every rerun, so its cost grows
     with the rows plus the marks, not with their product."""
-    from scanpath_studio import item_annotations
+    from scanpath_studio.dataio import item_annotations
 
     items = [Item(str(i), "L") for i in range(500)]
     store: dict = {}
@@ -394,8 +395,8 @@ def test_the_command_line_exports_and_imports_a_table(pages, tmp_path, capsys):
 def _dialog_app():
     import streamlit as st
 
-    from scanpath_studio import item_annotations_ui
-    from scanpath_studio.item_annotations import WORDS, Item
+    from scanpath_studio.dataio.item_annotations import WORDS, Item
+    from scanpath_studio.ui import item_annotations_ui
     from tests.test_item_annotations import S1, _words
 
     if "_asked" not in st.session_state:
@@ -430,7 +431,7 @@ def test_the_dialog_annotates_the_words_for_every_reader():
 
 
 def _data_page_app():
-    from scanpath_studio.annotations_ui import render_dataset_annotations
+    from scanpath_studio.ui.annotations_ui import render_dataset_annotations
     from tests.test_item_annotations import _fixations, _words
 
     render_dataset_annotations(
@@ -464,7 +465,7 @@ def test_a_csv_is_written_from_the_store_of_the_run_that_offered_it(monkeypatch)
     session's store reads empty."""
     import streamlit as st
 
-    from scanpath_studio import annotations_ui
+    from scanpath_studio.ui import annotations_ui
 
     store: dict = {}
     change_items(store, WORDS, S1, [Item("2")], FLAG)
@@ -485,7 +486,7 @@ def test_a_csv_is_written_from_the_store_of_the_run_that_offered_it(monkeypatch)
 
 
 def test_deleting_an_items_row_clears_that_item_only(monkeypatch):
-    from scanpath_studio import annotations_ui
+    from scanpath_studio.ui import annotations_ui
 
     store: dict = {}
     both = [Item("1", "L"), Item("1", "R")]

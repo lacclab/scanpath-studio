@@ -30,9 +30,16 @@ from urllib.parse import parse_qs, urlencode
 
 import pytest
 
-from scanpath_studio import controls, session_keys, tabs
-from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
-from scanpath_studio.constants import (
+from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+from scanpath_studio.figures.figure_fields import FIELDS, Choice, Color
+from scanpath_studio.figures.figure_style import PALETTES
+from scanpath_studio.figures.settings_kinds import (
+    LINK_FIELDS,
+    WireType,
+    sanitize_session_value,
+)
+from scanpath_studio.shared import session_keys
+from scanpath_studio.shared.constants import (
     DATA_CURRENT,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
@@ -45,10 +52,12 @@ from scanpath_studio.constants import (
     drift_correction_enabled,
     sentence_analysis_enabled,
 )
-from scanpath_studio.figure_fields import FIELDS, Choice, Color
-from scanpath_studio.figure_style import PALETTES
-from scanpath_studio.session_keys import CORPUS_GROUP_BY, CORPUS_SUBTAB, CorpusSection
-from scanpath_studio.settings_kinds import LINK_FIELDS, WireType, sanitize_session_value
+from scanpath_studio.shared.session_keys import (
+    CORPUS_GROUP_BY,
+    CORPUS_SUBTAB,
+    CorpusSection,
+)
+from scanpath_studio.ui import controls, tabs
 from tests.conftest import (
     APP_SCRIPT,
     NAV_KEY,

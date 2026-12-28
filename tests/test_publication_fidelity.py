@@ -16,22 +16,21 @@ import plotly.graph_objects as go
 import pytest
 from PIL import Image
 
-from scanpath_studio import (
-    aggregation,
-    animation_export,
-    api,
-    chart_axes,
-    data,
-    export,
-    measures,
-    plot_config,
-    plots,
-)
-from scanpath_studio.synthetic import (
+from scanpath_studio import api
+from scanpath_studio.analysis import aggregation, measures
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.synthetic import (
     PARTICIPANT,
     TRIAL,
     load_synthetic_data,
     make_multipart_synthetic_data,
+)
+from scanpath_studio.figures import (
+    animation_export,
+    chart_axes,
+    export,
+    plot_config,
+    plots,
 )
 from tests.conftest import editor_key
 
@@ -74,8 +73,8 @@ def test_layer_revision_removes_only_owned_files_after_a_complete_render(
         fixations,
         PARTICIPANT,
         TRIAL,
-        show_words=False,
-        show_word_labels=False,
+        show_word_boxes=False,
+        show_text=False,
         show_saccades=False,
     )
 
@@ -126,7 +125,9 @@ def test_actual_png_density_and_pixel_size_match_across_all_layers(
         Image.new("RGB", dims, "white").save(image, "PNG")
         return image.getvalue()
 
-    monkeypatch.setattr("scanpath_studio.export.render_static_figure_bytes", raster)
+    monkeypatch.setattr(
+        "scanpath_studio.figures.export.render_static_figure_bytes", raster
+    )
     opts = dict(width_in=2, dpi=150)
     composite = api.save_figure(fig, tmp_path / "combined.png", **opts)
     layers = api.save_figure_layers(fig, tmp_path / "layers", fmt="png", **opts)
@@ -163,7 +164,7 @@ def test_multipart_catalog_numbers_reach_every_published_screen():
         (None, {"intro": 2, "question": 5}),
         (["question"], {"question": 5}),
     ):
-        result = api.render_parent_trial(*args, screens=selection)
+        result = api.render_trial_screens(*args, screens=selection)
         assert {
             name: fig.layout.meta["screen_index"] for name, fig in result.items()
         } == expected
@@ -300,14 +301,14 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
         base_font_size=12,
         heatmap_metric="duration_ms",
         heatmap_colorscale="Viridis",
-        heatmap_range=(0, 200),
+        heatmap_color_range=(0, 200),
         heatmap_norm="Log",
     )
     rects = plots._add_word_level_heatmap(static, words, fixations, settings)
     heatmap = plots._comparison_word_heatmap_data(
         [(words, fixations)],
         metric="duration_ms",
-        heatmap_range=(0, 200),
+        heatmap_color_range=(0, 200),
         heatmap_norm="Log",
     )
     values, low, high, title = heatmap
@@ -422,8 +423,8 @@ def test_capped_gif_paints_no_future_marker_before_ending_on_the_whole_scanpath(
 
 
 def _config(state, **settings):
-    from scanpath_studio.figure_mode import Mode
-    from scanpath_studio.view_request import ViewRequest
+    from scanpath_studio.figures.figure_mode import Mode
+    from scanpath_studio.figures.view_request import ViewRequest
 
     base = asdict(plots.FigureSettings(800, 600, 16))
     return plot_config.build_plot_config(
@@ -446,7 +447,7 @@ def _config(state, **settings):
 
 
 def test_reopening_saved_file_keeps_both_windows_and_linguistic_notation():
-    from scanpath_studio.settings_kinds import _parse_figure_text
+    from scanpath_studio.figures.settings_kinds import _parse_figure_text
     from tests.test_plot_config_restore import _restore_app, _run
 
     words, fixations = load_synthetic_data()
@@ -484,7 +485,7 @@ def test_reopening_saved_file_keeps_both_windows_and_linguistic_notation():
         PARTICIPANT,
         TRIAL,
         title=restored["global_title_pattern"],
-        fix_index_range=windows[0],
+        fixation_index_range=windows[0],
     )
     assert "&lt;NP&gt;" in fig.layout.title.text
     assert len(next(t for t in fig.data if t.name == "Fixations").x) == 3
@@ -497,7 +498,7 @@ def test_headless_settings_writer_never_imports_the_share_ui():
         [
             sys.executable,
             "-c",
-            "import sys; from tests.test_publication_fidelity import _config; _config({}); print('scanpath_studio.url_state' in sys.modules)",
+            "import sys; from tests.test_publication_fidelity import _config; _config({}); print('scanpath_studio.ui.url_state' in sys.modules)",
         ],
         capture_output=True,
         text=True,
@@ -520,8 +521,8 @@ def test_raw_only_export_caption_tracks_the_visible_samples(enabled, usable, exp
     if not usable:
         raw["x"] = np.nan
     settings = dict(
-        show_words=False,
-        show_word_labels=False,
+        show_word_boxes=False,
+        show_text=False,
         show_fixations=False,
         show_saccades=False,
         show_heatmap=False,
@@ -618,7 +619,7 @@ def test_index_connector_styles_the_line_and_gates_only_spatial_controls():
 def test_redaction_lists_selected_free_text_and_omitting_it_removes_the_payload(
     tmp_path,
 ):
-    from scanpath_studio.controls import selected_hover_text
+    from scanpath_studio.ui.controls import selected_hover_text
 
     words, fixations = load_synthetic_data()
     canary = "harmless-lab-wording-47653"
@@ -646,7 +647,7 @@ def test_redaction_lists_selected_free_text_and_omitting_it_removes_the_payload(
 
 
 def test_screen_reader_summary_counts_visible_marker_or_raw_coordinate_pairs():
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     words, fixations = load_synthetic_data()
     figure = api.plot_scanpath(
@@ -679,7 +680,7 @@ def test_screen_reader_summary_counts_visible_marker_or_raw_coordinate_pairs():
         TRIAL,
         x_field="order_in_trial",
         y_field="y",
-        fix_index_range=(2, 4),
+        fixation_index_range=(2, 4),
     )
     description = tabs._scanpath_alt("A", "T", 9, chart)
     assert (

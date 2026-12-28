@@ -18,10 +18,10 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.data import names_readings, trial_pool
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+from scanpath_studio.dataio.data import names_readings, trial_pool
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.ui.trial_picker import build_combo_options_for, combo_source
 from tests.conftest import APP_SCRIPT, editor_key, picked_trial_id, picker_trial_id
 
 WORD_SCHEMA = {
@@ -83,7 +83,7 @@ def mixed() -> tuple[pd.DataFrame, pd.DataFrame]:
         words,
         fixations,
         word_schema=WORD_SCHEMA,
-        fix_schema=FIX_SCHEMA,
+        fixation_schema=FIX_SCHEMA,
         names="canonical",
     )
 
@@ -138,7 +138,7 @@ class TestEverySurfaceListsTheSameTrials:
                 font_family="monospace",
                 x_field="x",
                 y_field="y",
-                settings={"show_words": True, "show_fixations": True},
+                settings={"show_word_boxes": True, "show_fixations": True},
             ),
             ExportOptions(
                 include_png=False,
@@ -220,7 +220,7 @@ class TestStimulusLevelWords:
             self._stimulus_words(),
             fixations,
             word_schema={**WORD_SCHEMA, "participant": None},
-            fix_schema=FIX_SCHEMA,
+            fixation_schema=FIX_SCHEMA,
             names="canonical",
         )
         assert _listed(api.list_trials(words, fixations)) == [("r1", "A"), ("r2", "A")]
@@ -228,7 +228,7 @@ class TestStimulusLevelWords:
         assert _listed(combos) == [("r1", "A"), ("r2", "A")]
 
     def test_before_the_broadcast_it_names_no_reading(self):
-        from scanpath_studio.data import normalize
+        from scanpath_studio.dataio.data import normalize
 
         words = normalize(
             TableKind.WORDS,

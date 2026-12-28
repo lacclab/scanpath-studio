@@ -17,10 +17,10 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import uploads
-from scanpath_studio.constants import VIEW_SCANPATH
-from scanpath_studio.icons import ICONS
-from scanpath_studio.session_keys import SINGLE_ANIMATE
+from scanpath_studio.shared.constants import VIEW_SCANPATH
+from scanpath_studio.shared.icons import ICONS
+from scanpath_studio.shared.session_keys import SINGLE_ANIMATE
+from scanpath_studio.ui import uploads
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
@@ -178,7 +178,7 @@ _WIZARD_FIXATIONS = pd.DataFrame(
 @pytest.fixture
 def one_sided_upload(monkeypatch):
     """Feed the wizard's per-table upload seam (AppTest can't drive uploaders)."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(
         uploads,
@@ -191,7 +191,7 @@ def one_sided_upload(monkeypatch):
 
 
 def _upload_apptest(*, wizard_active: bool) -> AppTest:
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
@@ -214,7 +214,7 @@ def test_the_wizard_adds_a_dataset_whose_screen_has_no_fixations(monkeypatch):
     """A screen the recording missed — word boxes on page p2, no fixations
     there — is a gap in the data, not a mapping mistake: the wizard says which
     screen, and ✅ Add dataset stays on."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     words = _WIZARD_WORDS.assign(page=["p1", "p1", "p2"])
     fixations = _WIZARD_FIXATIONS.assign(page=["p1"] * 3)
@@ -265,7 +265,7 @@ def _upload_text_word_ids(
 ) -> AppTest:
     """The wizard over an AOI-sequence pair: fixations with no X/Y (unless
     ``keep_xy``), placed by their Word ID alone."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     words = _WIZARD_WORDS.drop(columns=["page"]).assign(word_id=list(word_ids))
     fixations = (
@@ -368,7 +368,7 @@ def test_the_multipleye_preset_reports_a_rejected_load_instead_of_dying(monkeypa
     screens without boxes precisely to avoid one), and what is under test here
     is the guard, not today's list of rejections.
     """
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.multipleye_fixtures import mpe_upload_frames
 
     scan, aoi = mpe_upload_frames()
@@ -404,7 +404,7 @@ def test_the_multipleye_preset_reports_a_rejected_load_instead_of_dying(monkeypa
 def test_the_wizard_names_a_numeric_column_that_did_not_parse(monkeypatch):
     """The mapping is complete and the load carries on — which is exactly why
     an unreadable coordinate column has to be said, above ✅ Add dataset."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     fixations = _WIZARD_FIXATIONS.assign(x=["15px", "65px", "115px"])
     monkeypatch.setattr(
@@ -424,7 +424,7 @@ def test_the_wizard_says_when_the_readers_do_not_line_up(monkeypatch):
     """The trial-id overlap check passing — both tables have `t0` — is not
     enough: no (participant, trial) pair is in both, so nothing has word boxes,
     and the wizard says so."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     words = _WIZARD_WORDS.drop(columns=["page"]).assign(participant_id="r9")
     monkeypatch.setattr(
@@ -444,7 +444,7 @@ def test_a_words_table_that_joins_nothing_is_said_on_every_page(monkeypatch):
     """Words that load but join none of the fixations are reported on every
     page — not only the empty-*pool* case (all three frames empty) — rather
     than every trial drawing without its text, silently."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     words = _WIZARD_WORDS.drop(columns=["page"]).assign(trial_id="another_trial")
     monkeypatch.setattr(
@@ -462,7 +462,7 @@ def test_a_words_table_that_joins_nothing_is_said_on_every_page(monkeypatch):
 
 def test_a_fixations_only_dataset_is_not_warned_about(monkeypatch):
     """No words table was loaded at all — a legitimate dataset, not a failed join."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(
         uploads,
@@ -484,7 +484,7 @@ def test_a_duration_mapped_to_words_is_named_at_the_field_and_above_add(
     reads as 0 ms — so the warning names the field and the column to choose,
     and the field itself turns red with the same advice under it. The add is
     not blocked: the user may mean it."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     fixations = _WIZARD_FIXATIONS.assign(duration_ms=["The", "cat", "sat"])
     monkeypatch.setattr(
@@ -517,7 +517,7 @@ def test_a_duration_mapped_to_words_is_named_at_the_field_and_above_add(
 
 
 def test_out_of_range_values_are_said_above_add(monkeypatch):
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     fixations = _WIZARD_FIXATIONS.assign(
         duration_ms=[-50.0, 1e20, 200.0], y=[24.0, -1e300, float("inf")]
@@ -547,7 +547,7 @@ def test_the_scanpath_view_says_when_the_data_checks_fail_badly():
     (notice,) = [
         w.value for w in at.warning if "Values in this dataset look wrong" in w.value
     ]
-    assert "**Fixations lasting 0 ms or less**: 3,009 of 3,020 fixation rows." in (
+    assert "**Fixations lasting 0 ms or less**: 6,017 of 6,040 fixation rows." in (
         notice
     )
     (open_checks,) = [b for b in at.button if b.key == "data_health_notice_open"]
@@ -559,8 +559,8 @@ def test_the_scanpath_view_says_when_the_data_checks_fail_badly():
 def _positionless_notice_app(positions_drawn: bool) -> None:
     import streamlit as st
 
-    from scanpath_studio import data_page
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
+    from scanpath_studio.ui import data_page
 
     words, fixations = load_synthetic_data()
     fixations = fixations.assign(x=float("nan"), y=float("nan"))

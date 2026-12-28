@@ -11,8 +11,9 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, plots
-from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio import api
+from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.figures import plots
 
 
 def _words(participant: str, trial: str, *, x0: float = 100.0) -> pd.DataFrame:
@@ -80,7 +81,7 @@ class TestSameDataset:
             ("p2", "t2"),
             palette="print",
             show_saccades=saccades,
-            show_order=False,
+            show_fixation_index=False,
             show_saccade_arrows=False,
             show_legend=False,
         )
@@ -221,7 +222,7 @@ class TestSameDataset:
             layout=layout,
             labels=("Reader one", "Reader two"),
             canvas_size=(2560, 1440),
-            duration_size_legend=True,
+            show_duration_size_legend=True,
             legend_layout=legend_layout,
         )
         _plot_w, plot_h, margin = plots._plot_px(fig)
@@ -428,7 +429,7 @@ class TestCompareStimulus:
             ("p1", "t1"),
             ("p2", "t2"),
             canvas_size=(1920, 1080),
-            show_words=True,
+            show_word_boxes=True,
         )
         only_b = api.compare_scanpaths(
             words,
@@ -437,7 +438,7 @@ class TestCompareStimulus:
             ("p2", "t2"),
             canvas_size=(1920, 1080),
             compare_stimulus="b",
-            show_words=True,
+            show_word_boxes=True,
         )
 
         def lefts(fig):
@@ -462,7 +463,7 @@ class TestFigureOptions:
         """
         options = api.figure_options("comparison")
         assert "compare_stimulus" not in options  # a named parameter, not a kwarg
-        assert "show_words" in options
+        assert "show_word_boxes" in options
         assert "layout" not in options  # ditto
         # Animation-only settings are not comparison options.
         assert "playback_speed" not in options
@@ -512,7 +513,7 @@ class TestCoAnimationDrawsOneSecondReading:
         return trace
 
     def test_trial_b_picks_one_reading_out_of_the_corpus(self):
-        from scanpath_studio.readings import extract_trial
+        from scanpath_studio.dataio.readings import extract_trial
 
         words, fixations = api.load_sample_data(names="canonical")
         reading_b = extract_trial(fixations, *self._B)
@@ -621,7 +622,7 @@ class TestCoAnimationAcrossTwoDatasets:
         return len(TestCoAnimationDrawsOneSecondReading._trace_b(fig).x)
 
     def test_two_different_stated_screens_raise(self):
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         with pytest.raises(IncomparableScreensError) as excinfo:
             self._animate(
@@ -639,7 +640,7 @@ class TestCoAnimationAcrossTwoDatasets:
     def test_a_screen_nobody_stated_is_read_off_the_data(self):
         """B's screen is inferred, as the static overlay infers it (400x300 for
         these frames), never assumed to be A's."""
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         with pytest.raises(IncomparableScreensError, match="400×300") as excinfo:
             self._animate(dataset_b="PoTeC", canvas_size=(1920, 1080))
@@ -661,7 +662,7 @@ class TestCoAnimationAcrossTwoDatasets:
         assert {row[0] for row in trace.customdata} == {"PoTeC · p9"}
 
     def test_setup_b_alone_declares_a_second_dataset(self):
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         with pytest.raises(IncomparableScreensError):
             self._animate(setup=_measured(1920, 1080), setup_b=_measured(1680, 1050))
@@ -711,10 +712,10 @@ class TestCoAnimationAcrossTwoDatasets:
 
 @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
 def test_the_default_comparison_draws_the_apps_marker_opacity(monkeypatch, layout):
-    """The app seeds each scanpath's `cmp{idx}_opacity` from the same constant
+    """The app seeds each scanpath's `cmp{idx}_fixation_opacity` from the same constant
     the builder falls back to, so the app's and a headless caller's default
     figures agree."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     seeded: dict = {}
     monkeypatch.setattr(
@@ -735,17 +736,20 @@ def test_the_default_comparison_draws_the_apps_marker_opacity(monkeypatch, layou
         for t in fig.data
         if t.mode and "markers" in t.mode and t.name != "comparison heatmap colorbar"
     ]
-    assert opacities == [seeded["cmp0_opacity"], seeded["cmp1_opacity"]]
+    assert opacities == [
+        seeded["cmp0_fixation_opacity"],
+        seeded["cmp1_fixation_opacity"],
+    ]
 
 
 class TestBoxOutline:
     """Each reading's word boxes are outlined in its fixation colour unless its
-    style names a `box_color` — the *Line* row of the Compare rail's per-scanpath
+    style names a `word_box_color` — the *Line* row of the Compare rail's per-scanpath
     word-box groups."""
 
     @staticmethod
     def _outlines(**styles) -> set:
-        from scanpath_studio.plots import _shape_layer
+        from scanpath_studio.figures.plots import _shape_layer
 
         words, fixations = _pair()
         fig = api.compare_scanpaths(
@@ -755,7 +759,7 @@ class TestBoxOutline:
             ("p2", "t2"),
             layout="side_by_side",
             canvas_size=(1920, 1080),
-            show_words=True,
+            show_word_boxes=True,
             **styles,
         )
         return {
@@ -766,25 +770,25 @@ class TestBoxOutline:
 
     def test_the_default_is_each_scanpaths_colour(self):
         outlines = self._outlines(
-            style_a={"fix_color": "#aa0000"}, style_b={"fix_color": "#0000aa"}
+            style_a={"fixation_color": "#aa0000"}, style_b={"fixation_color": "#0000aa"}
         )
         assert outlines == {"#aa0000", "#0000aa"}
 
     def test_a_box_color_overrides_it_per_scanpath(self):
         outlines = self._outlines(
-            style_a={"fix_color": "#aa0000", "box_color": "#123456"},
-            style_b={"fix_color": "#0000aa"},
+            style_a={"fixation_color": "#aa0000", "word_box_color": "#123456"},
+            style_b={"fixation_color": "#0000aa"},
         )
         assert outlines == {"#123456", "#0000aa"}
 
 
 class TestBoxFill:
     """Each reading's word boxes are filled with the figure's fill colour unless
-    its style names a `box_fill_color` — the Compare rail's per-scanpath *Fill*."""
+    its style names a `word_box_fill_color` — the Compare rail's per-scanpath *Fill*."""
 
     @staticmethod
     def _fills(**kwargs) -> set:
-        from scanpath_studio.plots import _shape_layer
+        from scanpath_studio.figures.plots import _shape_layer
 
         words, fixations = _pair()
         fig = api.compare_scanpaths(
@@ -794,7 +798,7 @@ class TestBoxFill:
             ("p2", "t2"),
             layout="side_by_side",
             canvas_size=(1920, 1080),
-            show_words=True,
+            show_word_boxes=True,
             word_box_fill_opacity=0.3,
             **kwargs,
         )
@@ -810,7 +814,7 @@ class TestBoxFill:
     def test_a_box_fill_color_overrides_it_per_scanpath(self):
         same = self._fills(word_box_fill_color="#00aa00")
         split = self._fills(
-            word_box_fill_color="#00aa00", style_b={"box_fill_color": "#aa00aa"}
+            word_box_fill_color="#00aa00", style_b={"word_box_fill_color": "#aa00aa"}
         )
         assert len(split) == 2 and same < split
 
@@ -822,7 +826,7 @@ class TestBoxOpacity:
 
     @staticmethod
     def _boxes(**kwargs) -> dict:
-        from scanpath_studio.plots import _shape_layer
+        from scanpath_studio.figures.plots import _shape_layer
 
         words, fixations = _pair()
         fig = api.compare_scanpaths(
@@ -832,12 +836,12 @@ class TestBoxOpacity:
             ("p2", "t2"),
             layout="side_by_side",
             canvas_size=(1920, 1080),
-            show_words=True,
+            show_word_boxes=True,
             word_box_color="#000000",
             word_box_fill_color="#00aa00",
             word_box_line_opacity=0.5,
             word_box_fill_opacity=0.3,
-            style_a={"box_color": "#000000"},
+            style_a={"word_box_color": "#000000"},
             **kwargs,
         )
         panels: dict = {}
@@ -855,9 +859,9 @@ class TestBoxOpacity:
     def test_a_style_sets_one_readings_own(self):
         panels = self._boxes(
             style_b={
-                "box_color": "#000000",
-                "box_line_opacity": 0.9,
-                "box_fill_opacity": 0,
+                "word_box_color": "#000000",
+                "word_box_line_opacity": 0.9,
+                "word_box_fill_opacity": 0,
             }
         )
         ((a_line, a_fill),) = panels["x"]
@@ -903,14 +907,14 @@ class TestRawGazeColor:
 
     def test_the_default_is_each_scanpaths_colour(self):
         colors = self._colors(
-            style_a={"fix_color": "#aa0000"}, style_b={"fix_color": "#0000aa"}
+            style_a={"fixation_color": "#aa0000"}, style_b={"fixation_color": "#0000aa"}
         )
         assert colors == {"#aa0000", "#0000aa"}
 
     def test_a_raw_gaze_color_overrides_it_per_scanpath(self):
         colors = self._colors(
-            style_a={"fix_color": "#aa0000"},
-            style_b={"fix_color": "#0000aa", "raw_gaze_color": "#00aa00"},
+            style_a={"fixation_color": "#aa0000"},
+            style_b={"fixation_color": "#0000aa", "raw_gaze_color": "#00aa00"},
         )
         assert colors == {"#aa0000", "#00aa00"}
 
@@ -992,7 +996,7 @@ class TestReadingChartOverlay:
         assert not [t for t in quiet.data if t.name == "Fixation sequence"]
 
     def test_only_a_screen_position_axis_needs_one_screen_size(self):
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         screens = dict(setup=_measured(1920, 1080), setup_b=_measured(1680, 1050))
         fig = self._compare(layout="overlay", **screens)
@@ -1018,7 +1022,7 @@ def test_the_sequence_line_joins_the_fixations_either_side_of_an_unplaced_one():
 
 
 def test_a_word_axis_overlay_of_two_texts_says_what_it_lines_up():
-    from scanpath_studio.tabs import _different_texts_note
+    from scanpath_studio.ui.tabs import _different_texts_note
 
     note = _different_texts_note("t1", "t2", word_axis=True)
     assert "word *n* of one text sits on word *n* of the other" in note

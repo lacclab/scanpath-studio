@@ -13,29 +13,24 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio.api as sps
-from scanpath_studio import (
-    annotation_highlights,
-    cli,
-    controls,
-    data_panel,
-    export,
-    settings_kinds,
-    tabs,
-)
-from scanpath_studio.code_snippet import (
-    SnippetSource,
-    cli_snippet,
-    kept_columns,
-    python_snippet,
-)
-from scanpath_studio.item_annotations import (
+from scanpath_studio import cli
+from scanpath_studio.dataio import annotation_highlights
+from scanpath_studio.dataio.item_annotations import (
     FLAGGED_COLUMN,
     TAGS_COLUMN,
     highlighted_kinds,
     tagged_rows,
 )
-from scanpath_studio.plots import highlighted_words
-from scanpath_studio.view_request import ViewRequest
+from scanpath_studio.figures import export, settings_kinds
+from scanpath_studio.figures.code_snippet import (
+    SnippetSource,
+    cli_snippet,
+    kept_columns,
+    python_snippet,
+)
+from scanpath_studio.figures.plots import highlighted_words
+from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.ui import controls, data_panel, tabs
 from tests.conftest import APP_SCRIPT, editor_key
 
 FLAGGED = {"flagged": {"mode": "Highlight"}}
@@ -218,7 +213,7 @@ def test_the_word_highlight_marks_flagged_or_tagged_words(annotated):
         "p1_t1",
         highlight_column=TAGS_COLUMN,
         highlight_tags=["Other"],
-        critical_span_style="Mark border",
+        highlight_style="Mark border",
     )
     notes = [str(a.text) for a in fig.layout.annotations]
     assert any("tagged words" in note and "Other" in note for note in notes)
@@ -440,7 +435,7 @@ FLAG, TAG = "flagged", "tagged"
             "words",
             {
                 "global_highlight_column": FLAGGED_COLUMN,
-                "global_show_word_labels": False,
+                "global_show_text": False,
             },
             set(),
         ),
@@ -449,7 +444,7 @@ FLAG, TAG = "flagged", "tagged"
 def test_the_page_drops_only_the_outlines_the_figure_draws(
     kind, state, drawn, monkeypatch
 ):
-    session = {"global_critical_span_style": "Mark text", **state}
+    session = {"global_highlight_style": "Mark text", **state}
     monkeypatch.setattr(annotation_highlights.st, "session_state", session)
     mark = {"flagged": True, "tags": ["Target"]}
     assert annotation_highlights.drawn_parts(kind, mark) == drawn
@@ -534,7 +529,7 @@ def figures(monkeypatch) -> list:
 
 def _annotate_shown_reading(at: AppTest) -> None:
     """Flag the reading's 3rd fixation, and tag its 5th *Target*."""
-    from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+    from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
 
     shown = at.session_state["_share_selection"]
     key = (shown["participant_id"], shown["trial_id"])

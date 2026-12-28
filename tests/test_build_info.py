@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from packaging.version import Version
 
-from scanpath_studio import build_info as bi
+from scanpath_studio.shared import build_info as bi
 
 
 def _project(root: Path, name: str = "scanpath-studio") -> Path:
@@ -136,7 +136,7 @@ def test_describe_is_not_asked_to_check_for_changes(tmp_path):
 
 
 def test_uncommitted_changes_make_the_build_dirty(tmp_path):
-    run = _git("v0.35.0-3-g8f18219\n", status=" M scanpath_studio/app.py\n")
+    run = _git("v0.35.0-3-g8f18219\n", status=" M scanpath_studio/ui/app.py\n")
     info = bi.read_checkout(_project(tmp_path), run=run)
     assert info.dirty
     assert info.version == "0.35.0.post3+g8f18219.dirty"

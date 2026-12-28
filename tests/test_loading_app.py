@@ -19,20 +19,14 @@ from collections.abc import Callable
 import pandas as pd
 import pytest
 
-from scanpath_studio import (
-    api,
-    app,
-    data,
-    data_source,
-    dataset_registry,
-    dataset_setup,
-    loading,
-    potec,
-    progress,
-    tabs,
-    trial_picker,
+from scanpath_studio import api
+from scanpath_studio.dataio import data, potec
+from scanpath_studio.dataio.synthetic import (
+    load_synthetic_data,
+    make_multipart_synthetic_data,
 )
-from scanpath_studio.constants import (
+from scanpath_studio.shared import progress
+from scanpath_studio.shared.constants import (
     DATA_EDITOR_KEY,
     DATA_OVERVIEW_KEY,
     DATASET_EDITOR_OPEN_KEY,
@@ -40,8 +34,16 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
-from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
-from scanpath_studio.synthetic import load_synthetic_data, make_multipart_synthetic_data
+from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
+from scanpath_studio.ui import (
+    app,
+    data_source,
+    dataset_registry,
+    dataset_setup,
+    loading,
+    tabs,
+    trial_picker,
+)
 from tests.conftest import APP_SCRIPT, pin_view
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -712,7 +714,7 @@ def test_switching_to_upload_or_author_cancels_a_stale_load(at, choice):
 def _compare_cancel_script():
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     st.session_state.setdefault("cmp_dataset", "Bundled demo")
     st.button("x", key="c", on_click=tabs._cancel_compare_source, args=(("cmp", "k"),))
@@ -1015,7 +1017,7 @@ def test_a_hidden_last_loaded_dataset_is_never_offered_as_a_cancel_target(monkey
 def _animation_cancel_script():
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     st.session_state.setdefault("single_animate", True)
     st.button("x", key="c", on_click=tabs._cancel_animation, args=(("anim", "k"),))

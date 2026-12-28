@@ -14,17 +14,20 @@ from urllib.parse import parse_qsl
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)
 
 
-def _app(query: dict | None = None):
+def _app(query: dict | None = None, *, study: bool = False):
     testing = pytest.importorskip("streamlit.testing.v1")
     at = testing.AppTest.from_file(APP_SCRIPT, default_timeout=90)
     for key, value in (query or {}).items():
         at.query_params[key] = value
+    if study:
+        made_up_study.open_in(at, select=False)
     at.run()
     assert not at.exception
     return at
@@ -36,8 +39,8 @@ def _highlight(at) -> str:
 
 def _share_query(at) -> dict:
     """The Share link the app would hand out right now."""
-    from scanpath_studio.constants import SUBTAB_SHARE
-    from scanpath_studio.url_state import SHARE_LINK, SHARE_SECTION_KEY
+    from scanpath_studio.shared.constants import SUBTAB_SHARE
+    from scanpath_studio.ui.url_state import SHARE_LINK, SHARE_SECTION_KEY
 
     at.session_state["single_subtab"] = SUBTAB_SHARE
     at.session_state[SHARE_SECTION_KEY] = SHARE_LINK
@@ -56,10 +59,8 @@ def test_a_mode_does_not_move_the_highlight(mode):
 
 
 def test_another_dataset_keeps_the_design():
-    at = _app()
-    picker = at.selectbox(key="data_source_picker")
-    other = next(i for i, o in enumerate(picker.options) if "Example study" in o)
-    picker.select_index(other).run()
+    at = _app(study=True)
+    at.selectbox(key="data_source_picker").select(made_up_study.NAME).run()
     assert not at.exception
     assert _highlight(at) == "scanpath"
 
@@ -77,9 +78,9 @@ def test_a_link_from_a_stock_view_opens_on_its_design():
 
 
 def test_time_chart_with_a_palette_reopens_from_share_link_and_file(monkeypatch):
-    from scanpath_studio import tabs
-    from scanpath_studio.constants import SUBTAB_SHARE
-    from scanpath_studio.url_state import SHARE_SECTION_KEY
+    from scanpath_studio.shared.constants import SUBTAB_SHARE
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.url_state import SHARE_SECTION_KEY
 
     at = _app()
     at.button(key="viz_view_gaze_over_time").click().run()

@@ -10,33 +10,36 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.annotations import deserialize, serialize
-from scanpath_studio.data import frame_fingerprint
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.data_page import (
-    _c_derived_tables,
+from scanpath_studio.analysis.measures import (
+    compute_per_word_measures,
+    enrich_fixations,
 )
-from scanpath_studio.dataset_overview import part_catalog_for_display
-from scanpath_studio.export import (
+from scanpath_studio.analysis.preprocessing import sentence_measures
+from scanpath_studio.dataio.annotations import deserialize, serialize
+from scanpath_studio.dataio.data import frame_fingerprint
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.dataset_overview import part_catalog_for_display
+from scanpath_studio.dataio.multipart import (
+    SCREEN_ID,
+    SCREEN_INDEX,
+    apply_trial_screens_manifest,
+    extract_part,
+    part_catalog,
+)
+from scanpath_studio.dataio.synthetic import (
+    MULTIPART_EXPECTED,
+    make_multipart_synthetic_data,
+)
+from scanpath_studio.figures.export import (
     ExportOptions,
     ExportRequest,
     bulk_export,
     screen_choices,
 )
-from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
-from scanpath_studio.multipart import (
-    SCREEN_ID,
-    SCREEN_INDEX,
-    apply_trial_parts_manifest,
-    extract_part,
-    part_catalog,
+from scanpath_studio.ui.data_page import (
+    _c_derived_tables,
 )
-from scanpath_studio.preprocessing import sentence_measures
-from scanpath_studio.synthetic import (
-    MULTIPART_EXPECTED,
-    make_multipart_synthetic_data,
-)
-from scanpath_studio.tabs import (
+from scanpath_studio.ui.tabs import (
     _build_compare_meta,
 )
 from tests.conftest import editor_key, plan_export
@@ -45,9 +48,9 @@ from tests.conftest import editor_key, plan_export
 def _multipart_navigator_app():
     import streamlit as st
 
-    from scanpath_studio.multipart import part_catalog
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.tabs import _render_screen_navigator
+    from scanpath_studio.dataio.multipart import part_catalog
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui.tabs import _render_screen_navigator
 
     words, fixations = make_multipart_synthetic_data()
     selected = _render_screen_navigator(part_catalog(words, fixations))
@@ -180,7 +183,7 @@ def test_explicit_columns_auto_normalize_and_headless_api_selects_one_screen():
     assert SCREEN_ID in normalized_words
     assert SCREEN_ID in normalized_fixations
     assert api.list_trials(normalized_words, normalized_fixations).shape == (1, 2)
-    assert api.list_parts(normalized_words, normalized_fixations)[
+    assert api.list_screens(normalized_words, normalized_fixations)[
         SCREEN_ID
     ].tolist() == [
         "intro",
@@ -242,7 +245,7 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
             }
         ]
     }
-    attached = apply_trial_parts_manifest(normalized, raw, manifest, kind="words")
+    attached = apply_trial_screens_manifest(normalized, raw, manifest, kind="words")
     assert attached[SCREEN_ID].tolist() == ["intro", "question"]
     assert attached["screen_index"].tolist() == [1, 2]
 
@@ -250,14 +253,14 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
 def test_a_screen_with_no_words_loads_and_draws_its_fixations_alone():
     """A screen nobody made word boxes for stays in the trial: it is listed,
     and plots and replays its fixations over no words."""
-    from scanpath_studio.multipart import ScreensWithoutWordsWarning
+    from scanpath_studio.dataio.multipart import ScreensWithoutWordsWarning
 
     words, fixations = make_multipart_synthetic_data()
     words = words[words[SCREEN_ID] != "question"]
     with pytest.warns(ScreensWithoutWordsWarning, match="multipart_demo/question"):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
 
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["intro", "question"]
     figure = api.plot_scanpath(
         words, fixations, "synthetic", "multipart_demo", screen="question"
@@ -272,14 +275,14 @@ def test_a_screen_with_no_words_loads_and_draws_its_fixations_alone():
 def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
     """A screen the recording missed stays in the trial: it is listed, and it
     plots its word boxes over an empty fixation layer."""
-    from scanpath_studio.multipart import ScreensWithoutFixationsWarning
+    from scanpath_studio.dataio.multipart import ScreensWithoutFixationsWarning
 
     words, fixations = make_multipart_synthetic_data()
     fixations = fixations[fixations[SCREEN_ID] != "question"]
     with pytest.warns(ScreensWithoutFixationsWarning, match="multipart_demo/question"):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
 
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["intro", "question"]
     figure = api.plot_scanpath(
         words, fixations, "synthetic", "multipart_demo", screen="question"
@@ -297,7 +300,7 @@ def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
 
 def test_parent_render_records_user_selected_transition_timing():
     words, fixations = make_multipart_synthetic_data()
-    figures = api.render_parent_trial(
+    figures = api.render_trial_screens(
         words,
         fixations,
         "synthetic",
@@ -394,14 +397,14 @@ def test_bulk_export_keeps_only_the_chosen_screens():
 
 def test_parent_render_draws_only_the_chosen_screens():
     words, fixations = make_multipart_synthetic_data()
-    figures = api.render_parent_trial(
+    figures = api.render_trial_screens(
         words, fixations, "synthetic", "multipart_demo", screens=["question"]
     )
     assert list(figures) == ["question"]
     assert figures["question"].layout.meta["screen_index"] == 2
     # One id as a string; a recorded transition never points past the last
     # screen drawn.
-    only_intro = api.render_parent_trial(
+    only_intro = api.render_trial_screens(
         words,
         fixations,
         "synthetic",
@@ -413,7 +416,7 @@ def test_parent_render_draws_only_the_chosen_screens():
     assert list(only_intro) == ["intro"]
     assert only_intro["intro"].layout.meta["transition_after_ms"] == 0
     with pytest.raises(ValueError, match="no screen 'nope'"):
-        api.render_parent_trial(
+        api.render_trial_screens(
             words, fixations, "synthetic", "multipart_demo", screens=["nope"]
         )
 
@@ -506,8 +509,8 @@ def test_cross_dataset_comparison_scopes_b_to_its_own_chosen_screen():
     `source is not None`) — each screen its own coordinate space, silently
     mixed into one frame. B choosing its own screen applies regardless of
     `source`, so a cross-dataset B is scoped exactly like a same-dataset one."""
-    from scanpath_studio.data_source import SecondaryDataset
-    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.ui.data_source import SecondaryDataset
 
     words, fixations = make_multipart_synthetic_data()
     source = SecondaryDataset(
@@ -550,9 +553,9 @@ def _two_screen_navigators_app():
     """Stand-ins for A's own navigator and B's (`key_prefix="single_compare"`)
     — the two real surfaces in Compare mode, each over its own multipart
     trial."""
-    from scanpath_studio.multipart import part_catalog
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.tabs import _render_screen_navigator
+    from scanpath_studio.dataio.multipart import part_catalog
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui.tabs import _render_screen_navigator
 
     words, fixations = make_multipart_synthetic_data()
     catalog = part_catalog(words, fixations)
@@ -580,9 +583,9 @@ def test_as_and_bs_screen_navigators_stay_independent():
 
 
 def _single_screen_navigator_app():
-    from scanpath_studio.multipart import part_catalog
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.tabs import _render_screen_navigator
+    from scanpath_studio.dataio.multipart import part_catalog
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui.tabs import _render_screen_navigator
 
     words, fixations = make_multipart_synthetic_data()
     # One row = one screen: the case the slider must NOT render for.
@@ -629,7 +632,7 @@ def test_screen_steps_live_in_a_railbtn_cluster():
     """
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
     from tests.conftest import find_keyed
 
     at = AppTest.from_function(_two_screen_navigators_app).run()
@@ -653,7 +656,7 @@ def test_a_stamped_screen_order_survives_a_mapping_that_does_not_name_it():
     Otherwise MultiplEYE's per-reader question order disagrees between the
     tables and the 🗂️ Data page crashes. A schema without `screen_index` must
     keep it."""
-    from scanpath_studio.data import normalize, propose_word_schema
+    from scanpath_studio.dataio.data import normalize, propose_word_schema
 
     words, _ = make_multipart_synthetic_data()
     # Rows in the *reverse* of the recorded screen order: row order is what
@@ -707,7 +710,7 @@ def _paged_pair(word_pages, fixation_pages, *, word_index=None, fix_index=None):
         "width": "width",
         "height": "height",
     }
-    fix_schema = {
+    fixation_schema = {
         "participant": "participant_id",
         "trial": "trial_id",
         "text_id": "text_id",
@@ -722,12 +725,12 @@ def _paged_pair(word_pages, fixation_pages, *, word_index=None, fix_index=None):
         word_schema["screen_index"] = "page_no"
     if fix_index:
         fixations["page_no"] = fixations["page"].map(fix_index)
-        fix_schema["screen_index"] = "page_no"
+        fixation_schema["screen_index"] = "page_no"
     return api.load_scanpath_data(
         words,
         fixations,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
 
@@ -740,7 +743,7 @@ def test_an_unmapped_screen_order_follows_the_reading_not_the_word_file():
     words, fixations = _paged_pair(
         ["page_1", "page_10", "page_2"], ["page_1", "page_2", "page_10"]
     )
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["page_1", "page_2", "page_10"]
     order = words.drop_duplicates(SCREEN_ID).set_index(SCREEN_ID)["screen_index"]
     assert order.to_dict() == {"page_1": 1, "page_2": 2, "page_10": 3}
@@ -754,7 +757,7 @@ def test_a_mapped_screen_order_wins_over_a_derived_one():
         ["page_3", "page_1", "page_2"],
         word_index={"page_1": 1, "page_2": 2, "page_3": 3},
     )
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["page_1", "page_2", "page_3"]
 
 
@@ -766,7 +769,7 @@ def test_two_mapped_screen_orders_that_disagree_are_still_refused():
         fix_index={"page_1": 2, "page_2": 1},
     )
     with pytest.raises(ValueError, match="conflicts across tables"):
-        api.list_parts(words, fixations)
+        api.list_screens(words, fixations)
 
 
 def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
@@ -774,8 +777,11 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
     through the stamp path above — deriving a `screen_id` from it would leave an
     Words table multipart after its screen fields were cleared, and the pair
     would be refused ("Multipart identity is present in only one report")."""
-    from scanpath_studio.data import normalize
-    from scanpath_studio.multipart import has_screen_identity, validate_matching_parts
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.multipart import (
+        has_screen_identity,
+        validate_matching_parts,
+    )
 
     words = pd.DataFrame(
         {
@@ -809,7 +815,7 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
         "width": "width",
         "height": "height",
     }
-    fix_schema = {
+    fixation_schema = {
         "participant": "participant_id",
         "trial": "trial_id",
         "x": "x",
@@ -819,7 +825,7 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
     out_words = normalize(TableKind.WORDS, words, word_schema).frame
     assert not has_screen_identity(out_words)
     validate_matching_parts(
-        out_words, normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
+        out_words, normalize(TableKind.FIXATIONS, fixations, fixation_schema).frame
     )
 
 
@@ -840,7 +846,7 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
     assert len(trace_b(first).x) == MULTIPART_EXPECTED["fixations_per_screen"][0]
     # The two screens differ in size, so A's question screen cannot co-animate
     # with B's first page in one coordinate space.
-    from scanpath_studio.experimental_setup import IncomparableScreensError
+    from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
     with pytest.raises(IncomparableScreensError):
         api.animate_scanpath(
@@ -872,8 +878,8 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
 def _per_sentence_app():
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui import corpus_tab
 
     words, fixations = make_multipart_synthetic_data()
     if not st.checkbox("Show sentence summary", value=True):
@@ -915,7 +921,7 @@ def _export_options_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export_ui import render_export_options
+    from scanpath_studio.ui.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]})
     options = render_export_options(st, combos, screen_options=["intro", "question"])
@@ -942,7 +948,7 @@ def test_a_replay_of_each_screen_leaves_out_one_with_no_fixations():
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
 
     with pytest.warns(UserWarning, match="Screen 'question'.*left out"):
-        figures = api._render_parent_trial(
+        figures = api._render_trial_screens(
             words,
             fixations,
             "synthetic",
@@ -954,7 +960,7 @@ def test_a_replay_of_each_screen_leaves_out_one_with_no_fixations():
         )
     assert list(figures) == ["intro"]
     with pytest.raises(ValueError, match="Screen 'question'"):
-        api._render_parent_trial(
+        api._render_trial_screens(
             words,
             fixations,
             "synthetic",
@@ -994,7 +1000,7 @@ def test_a_missed_middle_screen_keeps_its_place_in_the_trial():
     )
     with pytest.warns(UserWarning, match="p/t/p2"):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
 
 
@@ -1026,7 +1032,7 @@ def test_rows_with_no_screen_id_keep_their_place_when_screens_interleave():
     )
     with pytest.warns(UserWarning):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
 
 
@@ -1037,6 +1043,6 @@ def test_a_replay_of_a_trial_with_no_fixations_on_any_screen_is_refused():
     with pytest.warns(UserWarning):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
     with pytest.raises(ValueError, match="no fixations to replay"):
-        api.render_parent_trial(
+        api.render_trial_screens(
             words, fixations, "synthetic", "words_only", animate=True
         )

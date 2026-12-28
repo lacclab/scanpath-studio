@@ -13,12 +13,12 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     diagnose_trial_identity,
     trial_identity_key,
     trial_identity_warning,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 
 def _clean_words(n_trials=2):
@@ -198,11 +198,11 @@ class TestOnTheBundledDemo:
     def _normalized(trial_columns=None, *, paragraphs_only=False):
         """``paragraphs_only`` keeps the Paragraph screen of each reading and
         maps no screen fields, so the demo reads as single-screen data."""
-        from scanpath_studio.data import (
+        from scanpath_studio.dataio.data import (
             harmonize_frames,
             load_sample_data,
             normalize,
-            propose_fix_schema,
+            propose_fixation_schema,
             propose_word_schema,
         )
 
@@ -211,15 +211,15 @@ class TestOnTheBundledDemo:
             raw_words = raw_words[raw_words["part"].eq("Paragraph")]
             raw_fixations = raw_fixations[raw_fixations["part"].eq("Paragraph")]
         word_schema = propose_word_schema(raw_words)
-        fix_schema = propose_fix_schema(raw_fixations)
+        fixation_schema = propose_fixation_schema(raw_fixations)
         if paragraphs_only:
-            for schema in (word_schema, fix_schema):
+            for schema in (word_schema, fixation_schema):
                 schema["screen_id"] = schema["screen_index"] = None
         if trial_columns is not None:
             word_schema["trial"] = list(trial_columns)
-            fix_schema["trial"] = list(trial_columns)
+            fixation_schema["trial"] = list(trial_columns)
         words = normalize(TableKind.WORDS, raw_words, word_schema).frame
-        fixations = normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame
+        fixations = normalize(TableKind.FIXATIONS, raw_fixations, fixation_schema).frame
         return harmonize_frames(words, fixations)
 
     def test_the_correct_mapping_is_clean(self):
@@ -278,7 +278,7 @@ def test_data_inspection_reports_the_verdict():
     assert any("Trial identity" in part for part in parts), parts
     assert sum("current mapping" in c.value for c in at.caption) == 1
     assert any(
-        "Checked 124 screens across 24 trials. No signs of merged readings were found"
+        "Checked 216 screens across 36 trials. No signs of merged readings were found"
         in s.value
         for s in at.success
     )
@@ -295,7 +295,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
     def test_adding_a_dataset_asks_for_the_check(self):
         import streamlit as st
 
-        from scanpath_studio import dialogs, wizard
+        from scanpath_studio.ui import dialogs, wizard
 
         st.session_state.clear()
         st.session_state["_wizard_finalize_payload"] = {
@@ -313,7 +313,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
     def test_main_raises_the_modal_and_no_longer_writes_a_banner(self):
         """Asked for, the verdict is drawn in the modal and nowhere else; on
         the next run, with nothing asked, it is not drawn at all."""
-        from scanpath_studio import dialogs
+        from scanpath_studio.ui import dialogs
 
         at = demo_dataset_app(["article_id", "article_batch"])
         at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.MappingSaved("Lab")
@@ -340,7 +340,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
         changes nothing. That both act on the button's return value, not a
         callback, is checked in test_add_dataset_next_step.py
         (`test_the_next_step_dialogs_act_on_return_values`)."""
-        from scanpath_studio.constants import (
+        from scanpath_studio.shared.constants import (
             DATASET_EDITOR_OPEN_KEY,
             FOCUS_MAPPING_KEY,
         )
@@ -358,11 +358,11 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
     def test_opening_the_editor_focuses_the_open_datasets_mapping(self):
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import (
+        from scanpath_studio.shared.constants import (
             DATASET_EDITOR_OPEN_KEY,
             FOCUS_MAPPING_KEY,
         )
+        from scanpath_studio.ui import app
 
         st.session_state.clear()
         st.session_state["data_source_choice"] = "My corpus"
@@ -381,11 +381,11 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
     ``words_trials_shifted`` renames every Words trial, so the Words table
     joins no fixation.
     """
-    from scanpath_studio.data import (
+    from scanpath_studio.dataio.data import (
         harmonize_frames,
         load_sample_data,
         normalize,
-        propose_fix_schema,
+        propose_fixation_schema,
         propose_word_schema,
     )
     from tests.conftest import APP_SCRIPT, pin_data_view
@@ -401,13 +401,13 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
             for frame in (raw_words, raw_fixations)
         )
     word_schema = propose_word_schema(raw_words)
-    fix_schema = propose_fix_schema(raw_fixations)
+    fixation_schema = propose_fixation_schema(raw_fixations)
     if trial_columns is not None:
         word_schema["trial"] = list(trial_columns)
-        fix_schema["trial"] = list(trial_columns)
+        fixation_schema["trial"] = list(trial_columns)
     words, fixations = harmonize_frames(
         normalize(TableKind.WORDS, raw_words, word_schema).frame,
-        normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame,
+        normalize(TableKind.FIXATIONS, raw_fixations, fixation_schema).frame,
     )
     if words_trials_shifted:
         words = words.assign(trial_id=words["trial_id"].astype(str) + "_elsewhere")
@@ -417,7 +417,7 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
             "words": words,
             "fixations": fixations,
             "raw_gaze": pd.DataFrame(),
-            "schemas": {"words": word_schema, "fixations": fix_schema},
+            "schemas": {"words": word_schema, "fixations": fixation_schema},
             "filter_fields": [],
             "composite_trial_columns": list(trial_columns or []),
         }
@@ -444,8 +444,8 @@ def _identity_dialog_app():
     """The Trial ID verdict's modal for an open dataset, raised on every run."""
     import streamlit as st
 
-    from scanpath_studio import app
-    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.ui import app
 
     st.session_state["data_source_choice"] = "My corpus"
     st.session_state.setdefault(DATASET_EDITOR_OPEN_KEY, False)

@@ -6,8 +6,8 @@ from bisect import bisect_right
 
 import pytest
 
-from scanpath_studio import plots, replay_frames
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.figures import plots, replay_frames
 
 
 def _replay(**options):

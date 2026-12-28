@@ -12,24 +12,24 @@ import pytest
 from hypothesis import settings
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import metadata as md
-from scanpath_studio import tabs
-from scanpath_studio.constants import VIEW_DATA
-from scanpath_studio.data import (
-    propose_fix_schema,
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.dataio.data import (
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
-    validate_fix_schema,
+    validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
 )
-from scanpath_studio.export import (
+from scanpath_studio.figures.export import (
     ExportOptions,
     ExportPlan,
     count_export,
     plan_from_counts,
     scoped_trials,
 )
+from scanpath_studio.shared.constants import VIEW_DATA
+from scanpath_studio.ui import tabs
 from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
 #: Absolute path to the app entry point driven by ``AppTest.from_file``.
@@ -148,7 +148,7 @@ def _empty_saved_work(monkeypatch, tmp_path_factory):
     variable itself overrides this one; a folder apart from ``tmp_path``
     leaves that one as empty as the test expects it.
     """
-    from scanpath_studio.persistence import STATE_DIR_ENV_VAR
+    from scanpath_studio.dataio.persistence import STATE_DIR_ENV_VAR
 
     monkeypatch.setenv(STATE_DIR_ENV_VAR, str(tmp_path_factory.mktemp("saved-work")))
 
@@ -296,7 +296,7 @@ def demo_text_slice(
     """Both readers' readings of one demo text, every screen of each.
 
     For a check that runs a whole-dataset step (``analyze``, the derived
-    tables) and needs two readers and several screens, not all 24 readings:
+    tables) and needs two readers and several screens, not all 36 readings:
     every table those steps write still has rows. Takes the frames
     ``load_sample_data`` returns, in either naming.
     """
@@ -315,11 +315,11 @@ def infer_word_schema(words: pd.DataFrame) -> dict | None:
     return None if validate_word_schema(schema) else schema
 
 
-def infer_fix_schema(fixations: pd.DataFrame) -> dict | None:
+def infer_fixation_schema(fixations: pd.DataFrame) -> dict | None:
     """The fixations mapping the app auto-detects from ``fixations``, or
     ``None`` when that mapping fails validation."""
-    schema = propose_fix_schema(fixations)
-    return None if validate_fix_schema(schema) else schema
+    schema = propose_fixation_schema(fixations)
+    return None if validate_fixation_schema(schema) else schema
 
 
 def infer_raw_gaze_schema(raw_gaze: pd.DataFrame) -> dict | None:
@@ -374,7 +374,9 @@ NAV_MIRROR_KEY = "_nav_mirrored"
 def saved_keys() -> frozenset[str]:
     """Every key a user gets back: a share link, a settings file, the recovery
     cache, a link's seeded selection, or a pinned viz default."""
-    from scanpath_studio import controls, persistence, session_keys
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.shared import session_keys
+    from scanpath_studio.ui import controls
 
     return (
         session_keys.LINK_STATE_KEYS
@@ -446,7 +448,10 @@ def pin_view(at, view: str) -> None:
 
 def pin_data_view(at, *, section: str | None = None) -> None:
     """Open Data Management, optionally selecting a workspace tab."""
-    from scanpath_studio.constants import DATA_WORKSPACE_KEY, DATA_WORKSPACE_REQUEST
+    from scanpath_studio.shared.constants import (
+        DATA_WORKSPACE_KEY,
+        DATA_WORKSPACE_REQUEST,
+    )
 
     pin_view(at, VIEW_DATA)
     # AppTest does not echo the browser's selected native tab on the next run.
@@ -537,7 +542,7 @@ def run_node(tmp_path: Path, source: str):
 def picked_trial_id(value) -> str | None:
     """The trial id in the trial picker's value (``single_trial_id``), which
     names a reading — participant and trial."""
-    from scanpath_studio.readings import split_reading_key
+    from scanpath_studio.dataio.readings import split_reading_key
 
     return split_reading_key(value)[1]
 
@@ -558,7 +563,7 @@ def picker_trial_id(option: str) -> str:
 def armed_dialog(at):
     """The dialog ``at``'s session has armed (``dialogs.OPEN_DIALOG_KEY``), or
     ``None``. A membership test first: AppTest's state proxy has no ``.get``."""
-    from scanpath_studio import dialogs
+    from scanpath_studio.ui import dialogs
 
     key = dialogs.OPEN_DIALOG_KEY
     return at.session_state[key] if key in at.session_state else None
@@ -573,7 +578,7 @@ def arm_debug_dialog(at) -> None:
     in a browser, and re-arming it there would hide an app that lets the drawer
     close.
     """
-    from scanpath_studio import dialogs
+    from scanpath_studio.ui import dialogs
 
     at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.Debug()
 
@@ -589,7 +594,7 @@ def open_dataset_editor(at, timeout: int = 60):
 
     A built-in source's column-mapping panels are drawn only while it is
     open; on every other run their picks are read from session state."""
-    from scanpath_studio.app import _dataset_row_slug
+    from scanpath_studio.ui.app import _dataset_row_slug
 
     pin_data_view(at, section="Dataset library")
     at.run(timeout=timeout)
@@ -638,7 +643,7 @@ def answer_setup_step(at, *, screen=None, geometry=None, text=None):
     Does **not** rerun — set the keys, then run, so a caller can batch this with
     its own session-state writes on the same pass.
     """
-    from scanpath_studio.wizard import (
+    from scanpath_studio.ui.wizard import (
         _GEOM_DEFAULT,
         _SCREEN_DEFAULT,
         _SETUP_MODE_KEYS,
@@ -663,7 +668,7 @@ def page_shows(text: str, html: str) -> bool:
 def empty_corpus_folders(monkeypatch, tmp_path) -> None:
     """Point every public corpus' default folder at one that isn't there, so
     no test reads what this machine has downloaded."""
-    from scanpath_studio import dataset_registry
+    from scanpath_studio.ui import dataset_registry
 
     monkeypatch.setattr(
         dataset_registry, "download_target", lambda folder: str(tmp_path / folder)

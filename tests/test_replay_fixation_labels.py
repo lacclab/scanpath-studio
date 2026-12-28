@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.plots import (
+from scanpath_studio.figures.plots import (
     FigureSettings,
     _fixation_order_labels,
     make_comparison_figure,
@@ -61,9 +61,9 @@ def _settings(**overrides) -> FigureSettings:
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
-        show_order=True,
+        show_fixation_index=True,
         fixation_hover_fields=["order_in_trial"],
-        duration_size_legend=False,
+        show_duration_size_legend=False,
     )
     return FigureSettings(**{**options, **overrides})
 
@@ -135,8 +135,8 @@ def test_fixation_window_keeps_its_trial_indices():
     kwargs = dict(
         participant="p",
         trial="t",
-        fix_index_range=(3, 4),
-        show_order=True,
+        fixation_index_range=(3, 4),
+        show_fixation_index=True,
         fixation_hover_fields=["order_in_trial"],
     )
     static = api.plot_scanpath(words, fixations, **kwargs)
@@ -156,7 +156,7 @@ def test_later_multipart_screen_through_the_api():
         participant="p",
         trial="t",
         screen="s2",
-        show_order=True,
+        show_fixation_index=True,
         fixation_hover_fields=["order_in_trial"],
     )
     static = api.plot_scanpath(words, fixations, **kwargs)

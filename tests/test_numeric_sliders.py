@@ -15,7 +15,7 @@ AppTest = streamlit_testing.AppTest
 def _scalar_app():
     import streamlit as st
 
-    from scanpath_studio.controls import numeric_slider
+    from scanpath_studio.ui.controls import numeric_slider
 
     st.session_state.setdefault("global_fixation_opacity", 0.7)
     numeric_slider(
@@ -32,7 +32,7 @@ def _scalar_app():
 def _range_app():
     import streamlit as st
 
-    from scanpath_studio.controls import _range_slider
+    from scanpath_studio.ui.controls import _range_slider
 
     st.session_state.setdefault("global_marker_size_range", (8, 24))
     _range_slider(
@@ -53,7 +53,7 @@ def _float_range_with_int_format_app():
     """
     import streamlit as st
 
-    from scanpath_studio.controls import _range_slider
+    from scanpath_studio.ui.controls import _range_slider
 
     st.session_state.setdefault("global_fixation_color_range", (100.0, 1058.0))
     _range_slider(
@@ -70,7 +70,7 @@ def _float_range_with_int_format_app():
 def _float_scalar_with_int_format_app():
     import streamlit as st
 
-    from scanpath_studio.controls import numeric_slider
+    from scanpath_studio.ui.controls import numeric_slider
 
     st.session_state.setdefault("some_float_setting", 12.0)
     numeric_slider(

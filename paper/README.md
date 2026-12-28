@@ -33,8 +33,9 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
 | `paper_stats.py` | descriptive statistics + a check of the reading measures | sample data (none) |
-| `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest against the EyeLink Data Viewer reports (add a folder name to keep the SVGs and tables) | sample data (none) |
-| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
+| `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest on the paragraph screens of the sample trials against the EyeLink Data Viewer reports (the SVGs stay in `paper/figures/positions/`) | sample data (none) |
+| `paper_text.py` | the technical validation: the text drawn by the app against the images shown to participants, on the paragraph screens of the sample trials (the drawn images stay in `paper/figures/text/`; run with `uv run --with scikit-learn`) | sample data (none), on a computer with the font Lucida Sans Typewriter |
+| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`; the pictures behind each time stay in `paper/figures/timings/`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
 To reproduce `fig_corpus_features`, use
@@ -96,8 +97,8 @@ numbered badge on each of its regions.
 - Run `SCANPATH_EXPERIMENTAL=1 uv run python paper/paper_stats.py` for the
   experimental reading measures. The validation reassigns fixations from the
   recorded word rectangles and compares the resulting measures with the
-  EyeLink IA report on the demo's paragraph screens: 2,614 word rows, 1,894
-  fixations and 24 readings. The script prints how many words enter each
+  EyeLink IA report on the demo's paragraph screens: 3,786 word rows, 3,046
+  fixations and 36 readings. The script prints how many words enter each
   comparison.
 - The architecture PDF uses Matplotlib. Run
   `uv run --with matplotlib python paper/paper_fig_architecture.py`.

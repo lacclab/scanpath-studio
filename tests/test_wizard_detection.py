@@ -14,13 +14,13 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import uploads
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     looks_like_condition,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
     read_table_sample,
 )
+from scanpath_studio.ui import uploads
 
 _FIX_COLUMNS = [
     "RECORDING_SESSION_LABEL",
@@ -59,7 +59,7 @@ def _fixations(n_trials: int = 4, per_trial: int = 6) -> pd.DataFrame:
 
 def test_item_is_proposed_as_the_text_id():
     frame = pd.DataFrame(columns=_FIX_COLUMNS)
-    assert propose_fix_schema(frame)["text_id"] == "item"
+    assert propose_fixation_schema(frame)["text_id"] == "item"
     words = pd.DataFrame(columns=["TRIAL_INDEX", "ITEM_ID", "IA_ID", "IA_LEFT"])
     assert propose_word_schema(words)["text_id"] == "ITEM_ID"
 
@@ -87,7 +87,7 @@ def test_a_right_to_left_column_is_not_a_box_edge():
 
 def test_a_named_text_column_still_wins_over_item():
     frame = pd.DataFrame(columns=["item", "paragraph_id", "TRIAL_INDEX"])
-    assert propose_fix_schema(frame)["text_id"] == "paragraph_id"
+    assert propose_fixation_schema(frame)["text_id"] == "paragraph_id"
 
 
 def test_looks_like_condition():
@@ -118,7 +118,7 @@ def test_read_table_sample_reads_a_plain_file_and_a_zip_member():
 
 @pytest.mark.timeout(240)
 def test_extras_keep_conditions_and_never_a_mapped_column(monkeypatch):
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     fixations = _fixations()
@@ -143,7 +143,7 @@ def test_extras_keep_conditions_and_never_a_mapped_column(monkeypatch):
 
 def test_the_add_confirmation_counts_trials_and_participants():
     """✅ Add dataset says what arrived."""
-    from scanpath_studio.app import dataset_added_message
+    from scanpath_studio.ui.app import dataset_added_message
 
     fixations = pd.DataFrame(
         {"participant_id": ["s01", "s01", "s02"], "trial_id": ["1", "2", "1"]}

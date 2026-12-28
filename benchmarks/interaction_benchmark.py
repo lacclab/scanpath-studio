@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.data import Hashed
+    from scanpath_studio.dataio.data import Hashed
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
@@ -62,7 +62,8 @@ HASH_SITE_MIN_ROWS = 1000
 def scaled_corpus(copies: int, gaze_copies: int) -> dict[str, pd.DataFrame]:
     """The bundled demo copied ``copies`` times (raw gaze ``gaze_copies``),
     each copy under its own participant and trial ids, normalized."""
-    from scanpath_studio import api, data
+    from scanpath_studio import api
+    from scanpath_studio.dataio import data
 
     words, fixations = data.read_sample_tables()
     samples = data.read_sample_raw_gaze()
@@ -135,7 +136,7 @@ def _timed_hash(
 
 def _readers(dataset: dict[str, pd.DataFrame] | None) -> list[str]:
     """The participants of `dataset` (the bundled demo's when None), sorted."""
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     if dataset is None:
         readers = data.read_sample_tables()[1]["participant_id"]
@@ -175,7 +176,7 @@ def _run(study: AppTest, label: str) -> float:
 def _perform(study: AppTest, interaction: str, readers: list[str]) -> list[str]:
     """Set up `interaction` in `study` for its next run; the participants a
     participant filter keeps (empty for any other interaction)."""
-    from scanpath_studio.readings import split_reading_key
+    from scanpath_studio.dataio.readings import split_reading_key
 
     kept_readers: list[str] = []
     if interaction == "switch_trial":
@@ -220,7 +221,7 @@ def _interaction_result(
     hashed: list[tuple[int, float, str]],
 ) -> dict:
     """One interaction's record: its time, reading, color and work done."""
-    from scanpath_studio.readings import split_reading_key
+    from scanpath_studio.dataio.readings import split_reading_key
 
     participant, trial = split_reading_key(study.session_state["single_trial_id"])
     return {
@@ -310,7 +311,8 @@ def _check_results(results: list[dict]) -> None:
 def profile_interactions(
     dataset: dict[str, pd.DataFrame] | None = None, *, sessions: int = 2
 ) -> dict:
-    from scanpath_studio import data, tabs, uploads
+    from scanpath_studio.dataio import data
+    from scanpath_studio.ui import tabs, uploads
 
     stages = {
         "read_demo": (data, "read_sample_tables"),

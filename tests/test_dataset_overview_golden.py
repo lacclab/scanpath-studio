@@ -4,7 +4,7 @@ recordings when no table of their own is attached.
 
 The golden file is a change detector: it freezes every summary for six
 datasets (the synthetic trial, a multipart dataset with gaze-only trials,
-the example study, readers who saw different versions of a text, screens
+a made-up study of six readers, readers who saw different versions of a text, screens
 named by their kind under a text's own unique id, and words without ids),
 so a change to how any of them is counted or laid out shows up as a diff. After an
 intended change, regenerate it with
@@ -20,20 +20,20 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_page, dataset_overview, metadata
-from scanpath_studio.data import (
+from scanpath_studio.dataio import dataset_overview, metadata
+from scanpath_studio.dataio.data import (
     frame_fingerprint,
-    load_example_data,
     normalize,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
-    read_example_raw_gaze,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.synthetic import (
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.synthetic import (
     load_synthetic_data,
     make_multipart_synthetic_data,
 )
+from scanpath_studio.ui import data_page
+from tests import made_up_study
 
 GOLDEN = Path(__file__).parent / "fixtures" / "dataset_overview.json"
 
@@ -51,18 +51,18 @@ def _multipart_with_gaze_only_trials() -> Frames:
     return words, fixations, gaze
 
 
-def _example_study() -> Frames:
-    words_raw, fixations_raw = load_example_data()
+def _made_up_study() -> Frames:
+    words_raw, fixations_raw = made_up_study.read_tables()[:2]
     words = normalize(
         TableKind.WORDS, words_raw, propose_word_schema(words_raw), keep_columns=None
     ).frame
     fixations = normalize(
         TableKind.FIXATIONS,
         fixations_raw,
-        propose_fix_schema(fixations_raw),
+        propose_fixation_schema(fixations_raw),
         keep_columns=None,
     ).frame
-    return words, fixations, read_example_raw_gaze()
+    return words, fixations, made_up_study.read_table("raw_gaze")
 
 
 def _reader_versions() -> Frames:
@@ -147,7 +147,7 @@ def _words_without_ids() -> Frames:
 DATASETS: dict[str, Callable[[], Frames]] = {
     "synthetic": _synthetic,
     "multipart with gaze-only trials": _multipart_with_gaze_only_trials,
-    "example study": _example_study,
+    "made-up study": _made_up_study,
     "reader versions": _reader_versions,
     "screens with their own ids": _screens_with_their_own_ids,
     "words without ids": _words_without_ids,

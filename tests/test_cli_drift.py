@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import cli
-from scanpath_studio.alignment import ALGORITHMS
+from scanpath_studio.analysis.alignment import ALGORITHMS
 
 
 def _spy_static(monkeypatch, *, wrap_real: bool = False) -> dict:

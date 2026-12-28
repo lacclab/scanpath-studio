@@ -39,6 +39,8 @@ released.
   fresh build back as a newer release and requires the swap, the relaunch and
   the boot report.
 - `scanpath_studio.spec` — the PyInstaller build definition.
+- `bundle_licenses.py` — collects the license texts of the libraries inside the
+  bundle into its `licenses/` folder, with an index.
 - `entitlements.plist` — hardened-runtime entitlements: one key, `allow-jit`,
   as insurance against a libffi built without static trampolines. The keys
   Python-bundle guides usually add (`allow-unsigned-executable-memory`,

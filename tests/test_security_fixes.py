@@ -17,13 +17,13 @@ from urllib.parse import parse_qs
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_page
-from scanpath_studio import debug_log as debug_log_module
-from scanpath_studio import tabs as tabs_module
-from scanpath_studio import url_state as url_state_module
-from scanpath_studio.constants import DEMO_CHOICE
-from scanpath_studio.readings import reading_key
-from scanpath_studio.url_state import (
+from scanpath_studio.dataio.readings import reading_key
+from scanpath_studio.shared.constants import DEMO_CHOICE
+from scanpath_studio.ui import data_page
+from scanpath_studio.ui import debug_log as debug_log_module
+from scanpath_studio.ui import tabs as tabs_module
+from scanpath_studio.ui import url_state as url_state_module
+from scanpath_studio.ui.url_state import (
     _build_share_query,
     _restore_selection,
 )
@@ -71,7 +71,7 @@ class TestShareLinkIdentity:
     def test_participant_omitted_but_trial_kept(self, fake_st):
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p2", "trial_id": "t3"},
-            "global_show_words": True,
+            "global_show_word_boxes": True,
         }
         query, _ = _build_share_query(DEMO_CHOICE, include_participant=False)
         parsed = parse_qs(query)
@@ -79,7 +79,7 @@ class TestShareLinkIdentity:
         assert "p2" not in query  # the id is nowhere in the URL, under any key
         assert parsed["trial_id"] == ["t3"]
         # View settings are unaffected by the identity choice.
-        assert parsed["show_words"] == ["1"]
+        assert parsed["show_word_boxes"] == ["1"]
 
     def test_link_without_participant_still_restores_the_trial(self, fake_st):
         """The trial-id-alone fallback in ``_restore_selection`` carries it."""
@@ -102,7 +102,7 @@ class TestShareLinkIdentity:
     def test_settings_only_drops_both_ids(self, fake_st):
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p2", "trial_id": "t3"},
-            "global_show_words": True,
+            "global_show_word_boxes": True,
         }
         query, _ = _build_share_query(
             DEMO_CHOICE, include_participant=False, include_trial=False
@@ -111,7 +111,7 @@ class TestShareLinkIdentity:
         assert "participant" not in parsed
         assert "trial_id" not in parsed
         assert parsed["source"] == ["demo"]
-        assert parsed["show_words"] == ["1"]
+        assert parsed["show_word_boxes"] == ["1"]
 
 
 class TestStimulusTextIsEscaped:

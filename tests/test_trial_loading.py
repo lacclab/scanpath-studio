@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from scanpath_studio import loading, page_scripts, tabs, tour, trial_picker
-from scanpath_studio.styles import get_app_css
+from scanpath_studio.ui import loading, page_scripts, tabs, tour, trial_picker
+from scanpath_studio.ui.styles import get_app_css
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,12 +74,12 @@ def test_the_keys_the_card_listens_on_are_the_trial_controls_keys():
         control = at.selectbox(key=editor_key(at, key))
         assert key in keys_around(at, control.key)
     slider = at.select_slider(key=editor_key(at, "single_trial_id", "__slider"))
-    assert slider.options[0] == "1/24"
-    assert slider.options[1].startswith("2/24") and "·" in slider.options[1]
+    assert slider.options[0] == "1/36"
+    assert slider.options[1].startswith("2/36") and "·" in slider.options[1]
     other = at.select_slider(
         key=editor_key(at, trial_picker.COMPARE_TRIAL_KEY, "__slider")
     )
-    assert other.options[1] == "2/24"
+    assert other.options[1] == "2/36"
     assert "·" in other.options[0]
     assert set(loading.TRIAL_SLIDER_KEYS) <= set(keys_around(at, slider.key))
 

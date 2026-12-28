@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import tabs
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 

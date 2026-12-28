@@ -19,16 +19,19 @@ import plotly.graph_objects as go
 import pytest
 from PIL import Image
 
-from scanpath_studio import animation_export as ae
-from scanpath_studio.animation_export import (
+from scanpath_studio.figures import animation_export as ae
+from scanpath_studio.figures.animation_export import (
     AnimationExportError,
     encode_gif,
     encode_mp4,
     export_animation,
     mime_for,
 )
-from scanpath_studio.file_citation import stamp
-from scanpath_studio.plots import animation_timeline_summary, make_scanpath_animation
+from scanpath_studio.figures.file_citation import stamp
+from scanpath_studio.figures.plots import (
+    animation_timeline_summary,
+    make_scanpath_animation,
+)
 
 _MP4_DT_MS = 1000.0 / 60.0  # the module's fixed MP4 timebase
 
@@ -68,13 +71,13 @@ def anim_fig(normalized_words_df, normalized_fixations_df):
         base_font_size=12,
         font_family="Arial",
         playback_speed=1.0,
-        show_words=True,
-        show_word_labels=True,
+        show_word_boxes=True,
+        show_text=True,
         show_saccades=True,
-        show_order=True,
+        show_fixation_index=True,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#000000",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#000000",
     )
 
 
@@ -177,8 +180,8 @@ class TestRasterFrameAnnotations:
 
     @pytest.fixture
     def finished_fig(self, normalized_words_df, normalized_fixations_df):
-        from scanpath_studio.export import annotate_figure
-        from scanpath_studio.plots import add_illustration_label
+        from scanpath_studio.figures.export import annotate_figure
+        from scanpath_studio.figures.plots import add_illustration_label
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -186,7 +189,7 @@ class TestRasterFrameAnnotations:
             canvas_width=800,
             canvas_height=600,
             base_font_size=12,
-            duration_size_legend=True,
+            show_duration_size_legend=True,
         )
         # What the app's finishing step adds before handing the figure over.
         add_illustration_label(fig, ["Playback speed changed"])
@@ -225,7 +228,7 @@ class TestRasterFrameAnnotations:
     def test_only_the_control_band_is_trimmed(self, monkeypatch, finished_fig):
         # A title above, a caption below and the grid / colour-bar reserves at
         # the sides keep their margins; only the transport band goes.
-        from scanpath_studio.plots import CONTROLS_MARGIN_PX
+        from scanpath_studio.figures.plots import CONTROLS_MARGIN_PX
 
         margin = finished_fig.layout.margin
         trim = CONTROLS_MARGIN_PX - ae._STATIC_TOP_MARGIN_PX
@@ -704,7 +707,8 @@ def test_dense_history_draws_only_requested_movie_frames(monkeypatch):
     import kaleido
     import pandas as pd
 
-    from scanpath_studio import api, replay_frames
+    from scanpath_studio import api
+    from scanpath_studio.figures import replay_frames
 
     count = 20001
     gaze = pd.DataFrame(
@@ -747,7 +751,8 @@ def test_dense_history_draws_only_requested_movie_frames(monkeypatch):
 def test_movie_samples_the_word_at_output_time(monkeypatch, fmt, compact, words_only):
     import kaleido
 
-    from scanpath_studio import plots, synthetic
+    from scanpath_studio.dataio import synthetic
+    from scanpath_studio.figures import plots
 
     words, fixations = synthetic.load_synthetic_data()
     fig, _ = plots.build_scanpath_replay(
@@ -792,7 +797,8 @@ def test_movie_samples_the_word_at_output_time(monkeypatch, fmt, compact, words_
 @pytest.mark.parametrize("fmt", ["gif", "mp4"])
 @pytest.mark.parametrize("dots", [False, True])
 def test_final_movie_interval_still_belongs_to_the_last_fixation(fmt, dots):
-    from scanpath_studio import plots, synthetic
+    from scanpath_studio.dataio import synthetic
+    from scanpath_studio.figures import plots
 
     words, fixations = synthetic.load_synthetic_data()
     fig, _ = plots.build_scanpath_replay(

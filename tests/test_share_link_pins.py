@@ -29,14 +29,17 @@ from urllib.parse import parse_qsl
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, url_state
-from scanpath_studio import code_snippet as cs
-from scanpath_studio import figure_fields as ff
-from scanpath_studio.authoring import DEFAULT_LAYOUT, default_events, layout_text
-from scanpath_studio.compared_readings import ComparedReading
-from scanpath_studio.constants import AUTHOR_CHOICE, DEMO_CHOICE
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import (
+from scanpath_studio import api
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures import figure_fields as ff
+from scanpath_studio.figures.authoring import (
+    DEFAULT_LAYOUT,
+    default_events,
+    layout_text,
+)
+from scanpath_studio.figures.compared_readings import ComparedReading
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.figure_style import (
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
@@ -44,13 +47,8 @@ from scanpath_studio.figure_style import (
     LEGEND_KINDS,
     SACCADE_CLASS_EDITABLE,
 )
-from scanpath_studio.plot_config import build_plot_config
-from scanpath_studio.session_keys import (
-    MATCH_SHARE_STATE_KEY,
-    MULTI_VIEW,
-    MULTI_VIEW_OVERLAY,
-)
-from scanpath_studio.settings_kinds import (
+from scanpath_studio.figures.plot_config import build_plot_config
+from scanpath_studio.figures.settings_kinds import (
     SETTINGS,
     Bounded,
     Choice,
@@ -61,8 +59,15 @@ from scanpath_studio.settings_kinds import (
     Toggle,
     Window,
 )
-from scanpath_studio.trial_picker import build_combo_options
-from scanpath_studio.view_request import Comparison, ViewRequest
+from scanpath_studio.figures.view_request import Comparison, ViewRequest
+from scanpath_studio.shared.constants import AUTHOR_CHOICE, DEMO_CHOICE
+from scanpath_studio.shared.session_keys import (
+    MATCH_SHARE_STATE_KEY,
+    MULTI_VIEW,
+    MULTI_VIEW_OVERLAY,
+)
+from scanpath_studio.ui import url_state
+from scanpath_studio.ui.trial_picker import build_combo_options
 from tests.element_tree import write_snapshot
 
 CASES = 160
@@ -159,17 +164,17 @@ def _fixation_flags(rng: random.Random) -> dict[str, Any]:
 
 def _style(rng: random.Random) -> dict[str, Any]:
     return {
-        "fix_color": _hex(rng),
+        "fixation_color": _hex(rng),
         "saccade_style": rng.choice(("solid", "dash")),
-        "box_fill_color": rng.choice(("", _hex(rng))),
-        "opacity": rng.choice((0.4, 1.0)),
+        "word_box_fill_color": rng.choice(("", _hex(rng))),
+        "fixation_opacity": rng.choice((0.4, 1.0)),
     }
 
 
 _COMPOSITES = {
     "legend_layout": _legend_layout,
     "fixation_flags": _fixation_flags,
-    "saccade_class_colors": lambda rng: {
+    "saccade_type_colors": lambda rng: {
         cls: _hex(rng) for cls in rng.sample(SACCADE_CLASS_EDITABLE, 2)
     },
     "style_a": _style,
@@ -329,7 +334,7 @@ def _view(rng: random.Random) -> ViewRequest:
         font_family=rng.choice(("", "Courier New", "Arial")),
         title=rng.choice(("", "Hello {trial_id}")),
         caption=rng.choice(("", "Caption")),
-        fix_index_range=rng.choice((None, (2, 9))),
+        fixation_index_range=rng.choice((None, (2, 9))),
         illustration_label=rng.choice(("auto", "show", "hide")),
         drift_correction=rng.choice((None, "Warp", "chain")),
         drift_connectors=rng.random() < 0.3,
@@ -415,14 +420,14 @@ def _compare_styles(rng: random.Random) -> list[dict[str, Any]]:
             **_style(rng),
             "saccade_width": rng.choice((1.0, 2.5)),
             "marker_size_range": rng.choice(([6, 20], [3, "x"], [10, 30])),
-            "hollow": rng.random() < 0.5,
+            "hollow_fixations": rng.random() < 0.5,
             "label_pattern": rng.choice(("", "Reader {participant_id}")),
-            "box_color": rng.choice(("", _hex(rng))),
+            "word_box_color": rng.choice(("", _hex(rng))),
             "heatmap_colorscale": rng.choice(("", "Viridis", "Nope")),
-            "box_line_opacity": rng.choice((None, 0.3, "x")),
-            "box_fill_opacity": rng.choice((None, 0.7)),
+            "word_box_line_opacity": rng.choice((None, 0.3, "x")),
+            "word_box_fill_opacity": rng.choice((None, 0.7)),
             "fixation_flags": _fixation_flags(rng),
-            "saccade_classes": rng.choice(([], ["regression", "zz"], ["zz"], None)),
+            "saccade_types": rng.choice(([], ["regression", "zz"], ["zz"], None)),
         }
         for _ in range(rng.randrange(5))
     ]
@@ -452,7 +457,6 @@ def _config(
 
 _SOURCES = (
     cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo"),
-    cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study"),
     cs.SnippetSource(kind=cs.SOURCE_SYNTHETIC),
     cs.SnippetSource(kind=cs.SOURCE_UNKNOWN, note=cs.UNKNOWN_SOURCE_NOTE),
     cs.SnippetSource(kind="potec", options={"root": "d/PoTeC"}),

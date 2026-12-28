@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.chart_axes import GAZE_OVER_TIME
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import DEMO_CHOICE
-from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+from scanpath_studio.figures.chart_axes import GAZE_OVER_TIME
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.shared.constants import DEMO_CHOICE
+from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
 from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -104,7 +104,7 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
 
 def test_conflicting_b_sample_canvas_keeps_the_dataset_and_mode_switches_available():
     from scanpath_studio import api
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     samples = api.load_raw_gaze(
@@ -168,12 +168,12 @@ def test_outline_and_word_only_controls_follow_the_current_marks():
         global_show_stimulus=False,
     )
     assert at.color_picker(key=editor_key(at, "global_fixation_outline_color")).disabled
-    assert at.checkbox(key=editor_key(at, "global_show_word_labels")).disabled
+    assert at.checkbox(key=editor_key(at, "global_show_text")).disabled
     assert at.checkbox(key=editor_key(at, "global_scale_text_to_boxes")).disabled
     assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
     assert not at.number_input(key=editor_key(at, "global_base_font_size")).disabled
     at.toggle(key=editor_key(at, "global_show_stimulus")).set_value(True).run()
-    assert at.checkbox(key=editor_key(at, "global_show_word_labels")).value
+    assert at.checkbox(key=editor_key(at, "global_show_text")).value
     assert not next(w for w in at.multiselect if w.label == "Fields on a word").disabled
 
 
@@ -183,7 +183,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     at.session_state["global_x_field"] = "order_in_trial"
     at.session_state["cmp1_marker_size_range"] = (5, 30)
     at.session_state["plot_menu_legends"] = True
-    at.session_state["global_duration_size_legend"] = True
+    at.session_state["global_show_duration_size_legend"] = True
     at.run()
     assert not at.exception
     view = next(w for w in at.segmented_control if w.label == "Layout")
@@ -193,7 +193,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     assert at.segmented_control(key=editor_key(at, "single_compare_stimulus")).disabled
     assert widget_named(at.checkbox, "Fixation sizes").disabled
     assert widget_named(at.selectbox, "Fixation sizes legend position").disabled
-    assert at.session_state["global_duration_size_legend"]
+    assert at.session_state["global_show_duration_size_legend"]
     at.selectbox(key=editor_key(at, "global_x_field")).set_value("x").run()
     assert not at.exception
     assert (
@@ -206,7 +206,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
 
 
 def test_shared_highlight_marker_requires_the_rule_on_a_displayed_reading():
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     at = _app(

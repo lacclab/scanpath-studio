@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -18,7 +18,7 @@ AppTest = streamlit_testing.AppTest
 
 
 def test_two_summary_fields_are_chips_by_default():
-    from scanpath_studio.trial_filters_ui import (
+    from scanpath_studio.ui.trial_filters_ui import (
         _CHIP_DEFAULT_SUMMARY,
         SUMMARY_CHIP_FIELDS,
         _default_chip_fields,
@@ -48,8 +48,8 @@ def test_trial_duration_is_onset_to_offset_and_named_apart_from_fixation_time():
     """Two different numbers never share the name "reading time"."""
     import pandas as pd
 
-    from scanpath_studio import tabs
-    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.trial_filters_ui import SUMMARY_CHIP_FIELDS
 
     fixations = pd.DataFrame(
         {"timestamp_ms": [1000.0, 1300.0, 2000.0], "duration_ms": [200.0, 250.0, 300.0]}
@@ -71,7 +71,7 @@ def _unclocked_fixations(n: int = 300):
     numbers the fixations 0, 1, 2, … and marks those numbers made up."""
     import pandas as pd
 
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     raw = pd.DataFrame(
         {
@@ -82,7 +82,7 @@ def _unclocked_fixations(n: int = 300):
             "duration_ms": [200.0] * n,
         }
     )
-    schema = data.propose_fix_schema(raw)
+    schema = data.propose_fixation_schema(raw)
     assert not schema.get("timestamp")
     fixations = data.normalize(TableKind.FIXATIONS, raw, schema).frame
     assert data.timestamps_synthesized(fixations)
@@ -95,8 +95,8 @@ def test_numbered_fixations_have_no_trial_duration():
     fixation time 103.5 · Trial duration 1.0*."""
     import pandas as pd
 
-    from scanpath_studio import tabs
-    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.trial_filters_ui import SUMMARY_CHIP_FIELDS
 
     fixations = _unclocked_fixations()
     rows = {
@@ -113,7 +113,7 @@ def test_onsets_too_close_for_their_durations_are_not_a_trial_duration():
     does not quote it either."""
     import pandas as pd
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     fixations = pd.DataFrame(
         {"timestamp_ms": [0.0, 1.0, 2.0], "duration_ms": [200.0, 250.0, 300.0]}
@@ -132,11 +132,11 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
     readout calls it the trial's duration (*Trial duration: 103.5s*)."""
     import pandas as pd
 
-    from scanpath_studio import tabs
-    from scanpath_studio.plots import (
+    from scanpath_studio.figures.plots import (
         animation_timeline_summary,
         make_scanpath_animation,
     )
+    from scanpath_studio.ui import tabs
 
     unclocked = _unclocked_fixations(5)
     summary = animation_timeline_summary([unclocked], 1.0)
@@ -182,7 +182,7 @@ def test_every_summary_field_is_still_pickable():
     """Dropping two from the default must not drop them from the picker."""
     import pandas as pd
 
-    from scanpath_studio.trial_filters_ui import (
+    from scanpath_studio.ui.trial_filters_ui import (
         SUMMARY_CHIP_FIELDS,
         _chip_field_options,
     )
@@ -198,7 +198,7 @@ def test_a_summary_field_renders_as_a_column_not_a_popover(monkeypatch):
     rows for a popover to show."""
     import pandas as pd
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     written: list[str] = []
     monkeypatch.setattr(
@@ -227,7 +227,7 @@ def test_a_summary_field_renders_as_a_column_not_a_popover(monkeypatch):
 
 
 def test_the_summary_stats_popover_is_gone():
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     assert not hasattr(tabs, "_render_trial_details_popover")
 
@@ -266,7 +266,7 @@ def test_the_picker_says_where_the_colours_are():
 def test_a_cropped_figure_says_it_is_cropped():
     """A figure cropped to its data shows part of the screen, and says so; the
     full screen hides nothing, so it carries no note."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     note = tabs._full_screen_note({"fit_to_monitor": False}, 2560, 1440)
     assert note.startswith("Cropped to the data") and "2560×1440" in note
@@ -279,7 +279,7 @@ def test_the_chip_editor_offers_each_role_once():
     """No second "Trial (unique_trial_id)" beside "Trial"."""
     import pandas as pd
 
-    from scanpath_studio import trial_filters_ui
+    from scanpath_studio.ui import trial_filters_ui
 
     fixations = pd.DataFrame(
         {
@@ -338,8 +338,8 @@ def test_a_link_picks_the_trial_summary_and_share_keeps_it(param, value, shown):
     figure made for a paper can hide the summary the app shows by default."""
     from urllib.parse import parse_qs
 
-    from scanpath_studio import tabs
-    from scanpath_studio.session_keys import TRIAL_SUMMARY_FIELDS
+    from scanpath_studio.shared.session_keys import TRIAL_SUMMARY_FIELDS
+    from scanpath_studio.ui import tabs
     from tests.conftest import APP_SCRIPT, SUBTAB_KEY
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=240)

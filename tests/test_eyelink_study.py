@@ -11,7 +11,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import eyelink, progress
+from scanpath_studio.dataio import eyelink
+from scanpath_studio.shared import progress
 from tests.eyelink_fixtures import EXPECTED, SESSION, write_experiment
 
 PIDS = ["p01", "p02", "p03"]

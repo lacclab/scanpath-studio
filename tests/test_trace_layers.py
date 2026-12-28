@@ -13,18 +13,19 @@ from collections import Counter
 
 import pytest
 
-from scanpath_studio import api, plots
+from scanpath_studio import api
+from scanpath_studio.figures import plots
 
 #: Each layer switch, and the layer it draws.
 SWITCHES = {
     "show_fixations": "fixations",
-    "show_order": "fixations",
+    "show_fixation_index": "fixations",
     "show_saccades": "saccades",
     "show_saccade_arrows": "saccades",
     "show_raw_gaze": "raw_gaze",
     "show_heatmap": "heatmap",
-    "show_word_labels": "labels",
-    "show_words": "word_boxes",
+    "show_text": "labels",
+    "show_word_boxes": "word_boxes",
     "show_plot_frame": "frame",
 }
 

@@ -6,10 +6,11 @@ import re
 
 import pytest
 
-from scanpath_studio import dialogs
-from scanpath_studio.icons import spoken
-from scanpath_studio.tour import SAMPLE_GUIDE, SAMPLE_INVITATION_TEXT
+from scanpath_studio.shared.icons import spoken
+from scanpath_studio.ui import dialogs
+from scanpath_studio.ui.tour import SAMPLE_GUIDE, SAMPLE_INVITATION_TEXT
 from tests.conftest import editor_key
+from tests.package_modules import MODULE_FILES
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -18,7 +19,7 @@ AppTest = streamlit_testing.AppTest
 def _wizard_guide_app():
     import streamlit as st
 
-    from scanpath_studio.tour import _arm_wizard_guide, render_spotlight_wizard_guide
+    from scanpath_studio.ui.tour import _arm_wizard_guide, render_spotlight_wizard_guide
 
     if not st.session_state.get("started"):
         st.session_state["started"] = True
@@ -29,7 +30,7 @@ def _wizard_guide_app():
 def _welcome_tour_app():
     import streamlit as st
 
-    from scanpath_studio.tour import (
+    from scanpath_studio.ui.tour import (
         _arm_tour,
         render_spotlight_tour,
         restore_sample_on_rerun,
@@ -49,7 +50,7 @@ def _welcome_tour_app():
 def _fresh_demo():
     import streamlit as st
 
-    from scanpath_studio.tour import (
+    from scanpath_studio.ui.tour import (
         maybe_show_welcome_tour,
         render_spotlight_tour,
         restore_sample_on_rerun,
@@ -105,7 +106,7 @@ class TestSampleInvitation:
 
         import streamlit as st
 
-        from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
+        from scanpath_studio.ui.tour import TOUR_OPTOUT_COOKIE
 
         with (
             patch.object(
@@ -126,7 +127,7 @@ class TestSampleInvitation:
         assert not at.button
 
     def test_no_offer_in_a_restored_session(self):
-        from scanpath_studio.persistence import _RESTORED_PAYLOAD_KEY
+        from scanpath_studio.dataio.persistence import _RESTORED_PAYLOAD_KEY
 
         at = AppTest.from_function(_fresh_demo)
         at.session_state[_RESTORED_PAYLOAD_KEY] = {}
@@ -145,8 +146,11 @@ class TestSampleInvitation:
     def test_guide_replays_and_returns_to_the_previous_figure_in_either_mode(
         self, mode
     ):
-        from scanpath_studio.constants import GUIDE_RETURN_KEY, VIEW_SCANPATH
-        from scanpath_studio.session_keys import SINGLE_ANIMATE, SINGLE_COMPARE_TOGGLE
+        from scanpath_studio.shared.constants import GUIDE_RETURN_KEY, VIEW_SCANPATH
+        from scanpath_studio.shared.session_keys import (
+            SINGLE_ANIMATE,
+            SINGLE_COMPARE_TOGGLE,
+        )
 
         at = AppTest.from_function(_fresh_demo)
         at.session_state["ui_mode"] = mode
@@ -186,7 +190,7 @@ class TestSampleInvitation:
     def test_a_guide_cannot_replace_the_open_dataset_or_escape_an_upload(self):
         from unittest.mock import patch
 
-        from scanpath_studio import tour
+        from scanpath_studio.ui import tour
 
         for state in (
             {"data_source_choice": "My study"},
@@ -203,7 +207,7 @@ class TestSampleInvitation:
 
 class TestWizardGuideSpotlight:
     def test_closing_and_finishing_each_end_the_guide(self):
-        from scanpath_studio.tour import SETUP_GUIDE
+        from scanpath_studio.ui.tour import SETUP_GUIDE
 
         at = AppTest.from_function(_wizard_guide_app).run()
         assert not at.exception, at.exception
@@ -251,8 +255,8 @@ def _surface_open_probe_app():
     """
     import streamlit as st
 
-    from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
-    from scanpath_studio.tour import TUTORIALS, Surface, _surface_is_open
+    from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
+    from scanpath_studio.ui.tour import TUTORIALS, Surface, _surface_is_open
 
     data_surface = next(
         s.surface
@@ -273,8 +277,8 @@ def _surface_open_probe_app():
 def _use_case_tutorial_app():
     import streamlit as st
 
-    from scanpath_studio.constants import SUBTAB_ANNOTATIONS, VIEW_CORPUS
-    from scanpath_studio.tour import _start_use_case, render_use_case_tutorial
+    from scanpath_studio.shared.constants import SUBTAB_ANNOTATIONS, VIEW_CORPUS
+    from scanpath_studio.ui.tour import _start_use_case, render_use_case_tutorial
 
     st.session_state.setdefault(
         "_tutorial_context",
@@ -302,7 +306,7 @@ def _choose_help_entry(at, entry: str) -> None:
 
     import streamlit as st
 
-    from scanpath_studio import menu
+    from scanpath_studio.ui import menu
 
     with patch.object(st, "session_state", at.session_state):
         menu._arm_help_action(entry)
@@ -313,7 +317,10 @@ def _tutorial_library_app():
     """Open the chooser from the same capability snapshot as the app."""
     import streamlit as st
 
-    from scanpath_studio.tour import maybe_show_tutorial_library, stash_tutorial_context
+    from scanpath_studio.ui.tour import (
+        maybe_show_tutorial_library,
+        stash_tutorial_context,
+    )
 
     st.session_state["tour_seen"] = True
     stash_tutorial_context(
@@ -329,7 +336,7 @@ def _tutorial_library_app():
 
 class TestUseCaseTutorials:
     def test_registry_is_unique_concise_and_outcome_oriented(self):
-        from scanpath_studio.tour import TUTORIALS
+        from scanpath_studio.ui.tour import TUTORIALS
 
         assert len({tutorial.id for tutorial in TUTORIALS}) == len(TUTORIALS)
         for tutorial in TUTORIALS:
@@ -340,7 +347,7 @@ class TestUseCaseTutorials:
     def test_availability_follows_the_frames_each_workspace_uses(self):
         import pandas as pd
 
-        from scanpath_studio.tour import (
+        from scanpath_studio.ui.tour import (
             _TUTORIAL_BY_ID,
             build_tutorial_context,
             tutorial_availability,
@@ -353,7 +360,7 @@ class TestUseCaseTutorials:
         raw_only = build_tutorial_context(empty, empty, combos)
         fix_only = build_tutorial_context(empty, combos, combos)
         words_only = build_tutorial_context(
-            combos.assign(first_fixation_ms=[80, 150]), empty, combos
+            combos.assign(first_fixation_duration_ms=[80, 150]), empty, combos
         )
         for context, corpus, compare in (
             (raw_only, False, False),
@@ -380,7 +387,7 @@ class TestUseCaseTutorials:
     def test_the_filter_is_named_when_it_hides_all_fixation_readings(self):
         import pandas as pd
 
-        from scanpath_studio.tour import (
+        from scanpath_studio.ui.tour import (
             _TUTORIAL_BY_ID,
             build_tutorial_context,
             filtered_reason,
@@ -399,8 +406,8 @@ class TestUseCaseTutorials:
     def test_one_primary_reading_can_follow_the_comparison_with_dataset_b(self):
         from pathlib import Path
 
-        from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
-        from scanpath_studio.session_keys import (
+        from scanpath_studio.shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+        from scanpath_studio.shared.session_keys import (
             COMPARE_SOURCE_STATE_KEY,
             SINGLE_COMPARE_TOGGLE,
         )
@@ -427,7 +434,7 @@ class TestUseCaseTutorials:
         """Starting a tutorial navigates to its first step's view right
         away, instead of leaving the card on the page you were already on and
         offering a "Show me / Open this panel" button to get there."""
-        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
+        from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         at = AppTest.from_function(_use_case_tutorial_app).run()
         assert not at.exception, at.exception
@@ -443,7 +450,7 @@ class TestUseCaseTutorials:
         assert at.session_state["main_nav"] == VIEW_CORPUS
 
     def test_progress_and_completion_are_per_tutorial(self):
-        from scanpath_studio.tour import TUTORIALS
+        from scanpath_studio.ui.tour import TUTORIALS
 
         at = AppTest.from_function(_use_case_tutorial_app).run()
         last = len(next(t for t in TUTORIALS if t.id == "filter_annotate").steps) - 1
@@ -454,7 +461,7 @@ class TestUseCaseTutorials:
         assert "load_inspect" not in at.session_state["tutorial_completed"]
 
     def test_the_card_links_to_its_own_docs_page(self):
-        from scanpath_studio.tour import TUTORIALS
+        from scanpath_studio.ui.tour import TUTORIALS
 
         tutorial = next(t for t in TUTORIALS if t.id == "filter_annotate")
         at = AppTest.from_function(_use_case_tutorial_app).run()
@@ -499,7 +506,7 @@ class TestUseCaseTutorials:
     def test_cold_start_uses_this_dataset_and_returns_to_the_original_corpus_view(self):
         from pathlib import Path
 
-        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
+        from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         script = Path(__file__).resolve().parents[1] / "streamlit_app.py"
         at = AppTest.from_file(str(script), default_timeout=60)
@@ -530,7 +537,7 @@ class TestUseCaseTutorials:
     def test_import_visits_the_library_editor_and_overview_then_returns_to_saved_work(
         self, experimental_off
     ):
-        from scanpath_studio.constants import (
+        from scanpath_studio.shared.constants import (
             DATA_CURRENT,
             DATA_INSPECTION_KEY,
             DATA_LIBRARY,
@@ -575,13 +582,13 @@ class TestUseCaseTutorials:
     def test_exit_restores_the_data_workspace_panel_and_editor(
         self, section, panel, editing, guide
     ):
-        from scanpath_studio.constants import (
+        from scanpath_studio.shared.constants import (
             DATA_INSPECTION_KEY,
             DATA_WORKSPACE_KEY,
             DATASET_EDITOR_OPEN_KEY,
             VIEW_DATA,
         )
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             EDITOR_NAME_FIELD_KEY,
         )
         from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
@@ -618,7 +625,7 @@ class TestUseCaseTutorials:
         assert at.session_state["ui_mode"] == "essentials"
 
     def test_paused_guide_can_exit_and_restore_mode(self):
-        from scanpath_studio.constants import VIEW_CORPUS
+        from scanpath_studio.shared.constants import VIEW_CORPUS
 
         at = AppTest.from_function(_use_case_tutorial_app).run()
         at.session_state["_tutorial_context"] = {"n_trials": 0}
@@ -631,7 +638,7 @@ class TestUseCaseTutorials:
     def test_starting_again_after_done_returns_to_first_step(self):
         from unittest.mock import patch
 
-        from scanpath_studio import tour
+        from scanpath_studio.ui import tour
 
         state = {
             "_tutorial_context": {"n_trials": 2},
@@ -668,12 +675,10 @@ def _keys_built_inside_a_popover() -> set[str]:
     into a popover.
     """
     import ast
-    from pathlib import Path
 
-    root = Path(__file__).resolve().parents[1] / "scanpath_studio"
     keys: set[str] = set()
     for module in TOUR_SOURCES:
-        tree = ast.parse((root / f"{module}.py").read_text(encoding="utf-8"))
+        tree = ast.parse(MODULE_FILES[module].read_text(encoding="utf-8"))
         for scope in ast.walk(tree):
             handles = {
                 node.targets[0].id
@@ -721,7 +726,7 @@ def _css_rules() -> list[tuple[list[str], dict[str, str]]]:
     """The app stylesheet's innermost rules: each one's selectors, split on
     top-level commas only (``:is(a, b)`` stays one selector), and its
     declarations by property."""
-    from scanpath_studio.styles import compact_css, get_app_css
+    from scanpath_studio.ui.styles import compact_css, get_app_css
 
     rules = []
     for head, body in re.findall(r"([^{}]+)\{([^{}]*)\}", compact_css(get_app_css())):
@@ -754,18 +759,15 @@ class TestSpotlightSelectorsResolve:
 
     def _keyed_containers(self) -> set[str]:
         import re
-        from pathlib import Path
 
-        root = Path(__file__).resolve().parents[1] / "scanpath_studio"
         source = "".join(
-            (root / f"{module}.py").read_text(encoding="utf-8")
-            for module in TOUR_SOURCES
+            MODULE_FILES[module].read_text(encoding="utf-8") for module in TOUR_SOURCES
         )
         keys = set(re.findall(r'key="([\w]+)"', source))
         # The mode switch's box is keyed by its constant, in ui_mode.py.
-        from scanpath_studio import ui_mode
+        from scanpath_studio.ui import ui_mode
 
-        switch = (root / "ui_mode.py").read_text(encoding="utf-8")
+        switch = MODULE_FILES["ui_mode"].read_text(encoding="utf-8")
         if "container(key=SWITCH_BOX_KEY)" in switch:
             keys.add(ui_mode.SWITCH_BOX_KEY)
         return keys
@@ -779,7 +781,7 @@ class TestSpotlightSelectorsResolve:
         ]
 
     def test_every_selector_has_a_container(self):
-        from scanpath_studio.tour import SAMPLE_GUIDE
+        from scanpath_studio.ui.tour import SAMPLE_GUIDE
 
         missing = self._unresolved(step.selector for step in SAMPLE_GUIDE.steps)
         assert not missing, (
@@ -788,7 +790,7 @@ class TestSpotlightSelectorsResolve:
         )
 
     def test_every_use_case_selector_has_a_container(self):
-        from scanpath_studio.tour import TUTORIALS
+        from scanpath_studio.ui.tour import TUTORIALS
 
         missing = self._unresolved(
             step.selector for tutorial in TUTORIALS for step in tutorial.steps
@@ -803,9 +805,9 @@ class TestSpotlightSelectorsResolve:
         "Export"), or no tab opens, the card claims it has, and the spotlight
         aims at a panel that never renders. The selector test above cannot see
         this — the container exists, just never on screen."""
-        from scanpath_studio import tabs
-        from scanpath_studio.session_keys import CorpusSection
-        from scanpath_studio.tour import TUTORIALS
+        from scanpath_studio.shared.session_keys import CorpusSection
+        from scanpath_studio.ui import tabs
+        from scanpath_studio.ui.tour import TUTORIALS
 
         scanpath = {
             tabs.SUBTAB_ANNOTATIONS,
@@ -827,8 +829,8 @@ class TestSpotlightSelectorsResolve:
         )
 
     def test_the_first_import_step_highlights_the_control_that_imports_files(self):
-        from scanpath_studio.constants import DATA_LIBRARY
-        from scanpath_studio.tour import _TUTORIAL_BY_ID
+        from scanpath_studio.shared.constants import DATA_LIBRARY
+        from scanpath_studio.ui.tour import _TUTORIAL_BY_ID
         from tests.conftest import APP_SCRIPT, pin_data_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
@@ -849,7 +851,7 @@ class TestSpotlightSelectorsResolve:
         Were the "narrow the pool" and "pick a trial" steps both to target a
         wrapper around *both* rows, each would highlight the other's subject.
         """
-        from scanpath_studio.tour import SAMPLE_GUIDE
+        from scanpath_studio.ui.tour import SAMPLE_GUIDE
 
         selectors = [s.selector for s in SAMPLE_GUIDE.steps if s.selector]
         duplicates = {s for s in selectors if selectors.count(s) > 1}
@@ -868,7 +870,7 @@ class TestSpotlightSelectorsResolve:
         not listed here, so the next control that moves into a popover fails
         this instead of going quiet in the browser.
         """
-        from scanpath_studio.tour import SAMPLE_GUIDE, TUTORIALS
+        from scanpath_studio.ui.tour import SAMPLE_GUIDE, TUTORIALS
 
         inside = _keys_built_inside_a_popover()
         assert "tour_grp_narrow_by" in inside, (
@@ -890,7 +892,7 @@ class TestSpotlightSelectorsResolve:
         """Both narrow-the-pool steps name the funnel trigger — in both of the
         layouts the picker row has (a pool of one drops the slider and puts the
         funnel in its own trailing column)."""
-        from scanpath_studio.tour import FUNNEL_TRIGGER, SAMPLE_GUIDE, TUTORIALS
+        from scanpath_studio.ui.tour import FUNNEL_TRIGGER, SAMPLE_GUIDE, TUTORIALS
 
         assert ".st-key-railbtn_single_filter " in FUNNEL_TRIGGER
         assert ".st-key-railbtn_single_filter_solo " in FUNNEL_TRIGGER
@@ -905,7 +907,7 @@ class TestSpotlightSelectorsResolve:
     def test_the_open_script_only_clicks_a_closed_trigger(self):
         """Opening is idempotent: a funnel the user already opened is left as
         it is, because a second click would close it."""
-        from scanpath_studio.tour import FUNNEL_TRIGGER, _popover_script
+        from scanpath_studio.ui.tour import FUNNEL_TRIGGER, _popover_script
 
         script = _popover_script(FUNNEL_TRIGGER)
         assert "aria-expanded" in script
@@ -920,7 +922,7 @@ class TestSpotlightSelectorsResolve:
         """Streamlit draws a popover's panel above the card, so an opened funnel
         covers the card's left edge and cuts the first word off every line
         (measured live at 1440x900). The card outranks it on those steps only."""
-        from scanpath_studio.tour import (
+        from scanpath_studio.ui.tour import (
             _CARD_OVER_POPOVER_CSS,
             _TUTORIAL_BY_ID,
             steps_of,
@@ -944,7 +946,7 @@ class TestSpotlightSelectorsResolve:
     def test_a_step_without_a_popover_closes_the_one_before_it(self):
         """The panel the previous step opened must not sit over this step's
         target, so every step's script knows every trigger the tour opens."""
-        from scanpath_studio.tour import FUNNEL_TRIGGER, _popover_script
+        from scanpath_studio.ui.tour import FUNNEL_TRIGGER, _popover_script
 
         script = _popover_script("")
         assert FUNNEL_TRIGGER in script
@@ -986,7 +988,7 @@ class TestSpotlightSelectorsResolve:
         inset that flips under it — the thumb (positioned with a physical
         `left: X%`) lands correctly, but the filled track segment leading up to
         it does not, so the two visibly disagree."""
-        from scanpath_studio.styles import get_app_css
+        from scanpath_studio.ui.styles import get_app_css
 
         css = get_app_css()
         assert 'html, body, [data-testid="stApp"] {' in css
@@ -1021,7 +1023,7 @@ class TestSpotlightSelectorsResolve:
         assert all(selector.startswith(row) for selector in outlines), outlines
 
     def test_mapping_confirm_css_does_not_hide_dialog_buttons(self):
-        from scanpath_studio.styles import get_app_css
+        from scanpath_studio.ui.styles import get_app_css
 
         css = get_app_css()
         assert '[class*="_cell_confirm"] button {' in css
@@ -1069,7 +1071,7 @@ class TestSpotlightSelectorsResolve:
 
     def test_corpus_canvas_controls_stay_inside_the_style_expander(self):
         """The collapsed Corpus style row must own every canvas/font field."""
-        from scanpath_studio.constants import VIEW_CORPUS
+        from scanpath_studio.shared.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, editor_key, keys_around, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
@@ -1099,7 +1101,7 @@ class TestSpotlightSelectorsResolve:
         and the reset is drawn after every control (creation order is what puts
         it at the foot of the rail's scroll area).
         """
-        from scanpath_studio.styles import get_app_css
+        from scanpath_studio.ui.styles import get_app_css
         from tests.conftest import find_keyed, keys_in_screen_order, page_nodes
 
         rail, _ = find_keyed(scanpath_page, "scanpath_rail")
@@ -1140,7 +1142,7 @@ def test_spotlight_helpers_are_plain_functions_that_return_their_css():
     the highlight outline from both the sample replay and the setup guide, and
     costs the tour its fragment so every Back/Next waits on a full app rerun.
     """
-    from scanpath_studio import tour
+    from scanpath_studio.ui import tour
 
     css = tour._highlight_css(".st-key-wiz_part_setup", "#1f77b4")
     assert "tour-pulse" in css and "outline: 3px solid #1f77b4" in css
@@ -1156,8 +1158,8 @@ def test_spotlight_helpers_are_plain_functions_that_return_their_css():
 
 def test_wizard_guide_steps_are_anchored_to_real_wizard_steps():
     """The guide drives the wizard instead of narrating beside it."""
-    from scanpath_studio import wizard_shell
-    from scanpath_studio.tour import SETUP_GUIDE
+    from scanpath_studio.ui import wizard_shell
+    from scanpath_studio.ui.tour import SETUP_GUIDE
 
     known = {s.id for s in wizard_shell.STEPS}
     anchored = [s for s in SETUP_GUIDE.steps if s.part]
@@ -1177,7 +1179,7 @@ def test_the_setup_guide_counts_the_parts_it_names(monkeypatch):
     contradict both). The fourth, Stimulus images, is a card only where the
     add screen draws that part, and the overview names no count, which
     would be wrong on one install or the other."""
-    from scanpath_studio import tour
+    from scanpath_studio.ui import tour
 
     for local, expected in (("1", 4), ("0", 3)):
         monkeypatch.setenv("SCANPATH_LOCAL_FS", local)
@@ -1200,7 +1202,7 @@ def test_the_setup_guide_counts_the_parts_it_names(monkeypatch):
 def test_the_setup_guide_ends_on_saving():
     """The guide's last card points at the footer that saves the dataset —
     ✅ Add dataset and ⬇️ Download setup file — not at Recording setup."""
-    from scanpath_studio import app, tour
+    from scanpath_studio.ui import app, tour
     from tests.conftest import APP_SCRIPT, keys_around
 
     save = tour.SETUP_GUIDE.steps[-1]
@@ -1218,7 +1220,7 @@ def test_the_setup_guide_ends_on_saving():
 def test_the_setup_guide_progress_names_the_save_step():
     at = AppTest.from_function(_wizard_guide_app)
     at.run()
-    from scanpath_studio.tour import SETUP_GUIDE
+    from scanpath_studio.ui.tour import SETUP_GUIDE
 
     at.session_state["wizard_guide_step"] = len(SETUP_GUIDE.steps) - 1
     at.run()
@@ -1278,7 +1280,7 @@ class TestEveryGuideCardFolds:
         at.button(key="guide_fold_wizard").click().run()
         from unittest.mock import patch
 
-        from scanpath_studio import tour
+        from scanpath_studio.ui import tour
 
         with patch.object(tour.st, "session_state", at.session_state):
             tour._arm_wizard_guide()
@@ -1286,7 +1288,7 @@ class TestEveryGuideCardFolds:
         assert "wizard_sp_next" in self._keys(at)
 
     def test_each_kind_remembers_its_own_spot(self):
-        from scanpath_studio.tour import _guide_drag_script
+        from scanpath_studio.ui.tour import _guide_drag_script
 
         for kind in ("tour", "tutorial", "wizard"):
             script = _guide_drag_script(kind)
@@ -1323,7 +1325,7 @@ class TestTutorialsFromSimple:
         """A tutorial that cannot start (nothing to compare) changes nothing."""
         from unittest.mock import patch
 
-        from scanpath_studio import tour
+        from scanpath_studio.ui import tour
 
         state = {"ui_mode": "essentials", "_tutorial_context": {"n_trials": 0}}
         with patch.object(tour.st, "session_state", state):
@@ -1335,8 +1337,8 @@ class TestTutorialsFromSimple:
         """Exit returns to the subtab the viewer was on: Essentials' first one."""
         from unittest.mock import patch
 
-        from scanpath_studio import tour
-        from scanpath_studio.constants import GUIDE_RETURN_KEY, SUBTAB_EXPORT
+        from scanpath_studio.shared.constants import GUIDE_RETURN_KEY, SUBTAB_EXPORT
+        from scanpath_studio.ui import tour
 
         state = {
             "ui_mode": "essentials",
@@ -1394,8 +1396,8 @@ def _tutorial_with_switch_app():
     """A tutorial armed once, beside the mode switch (as the header draws it)."""
     import streamlit as st
 
-    from scanpath_studio import ui_mode
-    from scanpath_studio.constants import VIEW_SCANPATH
+    from scanpath_studio.shared.constants import VIEW_SCANPATH
+    from scanpath_studio.ui import ui_mode
 
     st.session_state.setdefault("main_nav", VIEW_SCANPATH)
     if not st.session_state.get("_tutorial_armed_once"):
@@ -1403,11 +1405,11 @@ def _tutorial_with_switch_app():
         st.session_state["_tutorial_context"] = {
             "n_trials": 3,
         }
-        from scanpath_studio.tour import _start_use_case
+        from scanpath_studio.ui.tour import _start_use_case
 
         _start_use_case("filter_annotate")
     ui_mode.render_switch(st)
-    from scanpath_studio.tour import render_use_case_tutorial
+    from scanpath_studio.ui.tour import render_use_case_tutorial
 
     render_use_case_tutorial()
 
@@ -1416,7 +1418,7 @@ def _cookie_after_tutorial_app():
     """A viewer who chose Essentials, then started a tutorial in it."""
     import streamlit as st
 
-    from scanpath_studio import tour, ui_mode
+    from scanpath_studio.ui import tour, ui_mode
 
     st.session_state["ui_mode"] = ui_mode.SIMPLE
     ui_mode._choose_mode(ui_mode.SIMPLE)
@@ -1430,7 +1432,7 @@ def _cookie_after_tutorial_app():
 def _folded_rail_section():
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     st.session_state[controls._RAIL_FOLDED_KEY] = frozenset({"view"})
     controls.rail_section(st, "view", "Presets")

@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import docs_support  # noqa: E402
 
-from scanpath_studio import api, cli, tour  # noqa: E402
+from scanpath_studio import api, cli  # noqa: E402
+from scanpath_studio.ui import tour  # noqa: E402
 
 
 def test_whats_new_uses_fragments_only_in_dev(monkeypatch):
@@ -105,10 +106,13 @@ def test_figure_reference_names_the_views_that_draw_the_option():
         for line in docs_support.figure_options_reference().splitlines()
         if line.startswith("| `")
     }
-    assert "*Single plot, Single replay.*" in rows["order_font_color"]
-    assert "`fix_color` in `style_a` or `style_b`" in rows["order_font_color"]
-    assert "<br>*" not in rows["order_font_size"]
-    assert "<br>*" not in rows["order_label_position"]
+    assert "*Single plot, Single replay.*" in rows["fixation_index_font_color"]
+    assert (
+        "`fixation_color` in `style_a` or `style_b`"
+        in rows["fixation_index_font_color"]
+    )
+    assert "<br>*" not in rows["fixation_index_font_size"]
+    assert "<br>*" not in rows["fixation_index_position"]
     assert "unless its style supplies one" in rows["marker_size_range"]
     assert "*Single plot.*" in rows["heatmap_style"]
     assert "*Single plot, Compare.*" in rows["heatmap_colorbar_length"]
@@ -141,7 +145,7 @@ def test_the_views_table_lists_each_option_that_skips_a_view_once():
     }
     assert sorted(name for names in rows.values() for name in names) == sorted(partial)
     assert "heatmap_style" in rows["Single plot"]
-    assert "order_font_color" in rows["Single plot, Single replay"]
+    assert "fixation_index_font_color" in rows["Single plot, Single replay"]
     assert "grow_start" in rows["Single replay, Compare + Animate"]
 
 
@@ -262,12 +266,14 @@ def test_an_embedded_replay_carries_the_replay_player():
     import json
 
     from scanpath_studio import api
-    from scanpath_studio.plots import animation_player_post_script, replay_page
+    from scanpath_studio.figures.plots import animation_player_post_script, replay_page
 
     words, fixations = api.load_sample_data(names="canonical")
     pid, tid = api.list_trials(words, fixations).iloc[0]
-    replay = api.animate_scanpath(words, fixations, pid, tid, fix_index_range=(1, 5))
-    static = api.plot_scanpath(words, fixations, pid, tid, fix_index_range=(1, 5))
+    replay = api.animate_scanpath(
+        words, fixations, pid, tid, fixation_index_range=(1, 5)
+    )
+    static = api.plot_scanpath(words, fixations, pid, tid, fixation_index_range=(1, 5))
 
     def payload(fig) -> dict:
         page = docs_support.embed(fig)
@@ -294,9 +300,9 @@ def _names_by_field(table: str) -> dict[str, list[str]]:
 
 
 def test_the_column_names_page_lists_every_name_the_import_tries():
-    from scanpath_studio.data import FIX_OPTIONAL_FIELDS
-    from scanpath_studio.data_fields import FIELDS
-    from scanpath_studio.metadata import ID_CANDIDATES
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS
+    from scanpath_studio.dataio.data_fields import FIELDS
+    from scanpath_studio.dataio.metadata import ID_CANDIDATES
 
     page = (ROOT / "docs/guides/loading-data/column-names.md").read_text("utf-8")
     groups = re.findall(r'column_names_table\("(\w+)"\)', page)
@@ -321,7 +327,7 @@ def test_the_column_names_page_lists_the_names_with_rules_of_their_own():
 
 
 def test_the_first_extra_fixation_column_listed_is_the_one_read():
-    from scanpath_studio.data import FIX_OPTIONAL_FIELDS, _apply_optional_fields
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS, _apply_optional_fields
 
     rows = docs_support.column_names_table("extra_fixations").splitlines()
     pass_names = next(row for row in rows if row.startswith("| Reading pass |"))

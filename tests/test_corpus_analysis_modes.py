@@ -13,8 +13,8 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from scanpath_studio import corpus_tab
-from scanpath_studio.corpus_tab import CorpusView
+from scanpath_studio.ui import corpus_tab
+from scanpath_studio.ui.corpus_tab import CorpusView
 from tests.conftest import APP_SCRIPT, editor_owners, pin_view
 from tests.element_tree import snapshot, write_snapshot
 

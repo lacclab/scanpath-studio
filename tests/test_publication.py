@@ -12,9 +12,13 @@ import pytest
 from PIL import Image
 
 import scanpath_studio as sps
-from scanpath_studio import cli, publication
-from scanpath_studio.animation_export import chrome_available, chromium_browser_path
-from scanpath_studio.export import ExportOptions, _bundle_image
+from scanpath_studio import cli
+from scanpath_studio.figures import publication
+from scanpath_studio.figures.animation_export import (
+    chrome_available,
+    chromium_browser_path,
+)
+from scanpath_studio.figures.export import ExportOptions, _bundle_image
 
 needs_chrome = pytest.mark.skipif(
     not chrome_available(), reason="needs Chrome to draw the figure"
@@ -63,7 +67,9 @@ def _in_editor(doc: dict, *expressions: str, **page) -> list:
 def _replay_recipe(**kwargs) -> dict:
     words, fixations = sps.load_sample_data(names="canonical")
     pid, tid = sps.list_trials(words, fixations).iloc[0]
-    replay = sps.animate_scanpath(words, fixations, pid, tid, fix_index_range=(1, 40))
+    replay = sps.animate_scanpath(
+        words, fixations, pid, tid, fixation_index_range=(1, 40)
+    )
     return sps.publication_figure(replay, name="Replay", **kwargs)
 
 
@@ -180,7 +186,8 @@ def test_chromium_print_error_keeps_previous_pdf(tmp_path, monkeypatch):
     browser.__aenter__.return_value.create_tab = AsyncMock(return_value=tab)
     monkeypatch.setattr(choreographer, "Browser", lambda **kwargs: browser)
     monkeypatch.setattr(
-        "scanpath_studio.animation_export.chromium_browser_path", lambda: "test-browser"
+        "scanpath_studio.figures.animation_export.chromium_browser_path",
+        lambda: "test-browser",
     )
     monkeypatch.setattr(publication, "editor_html", lambda doc: "")
     with pytest.raises(RuntimeError, match="Printing failed"):
@@ -209,7 +216,8 @@ def test_a_browser_that_stops_answering_fails_the_render(monkeypatch):
     browser.__aenter__.return_value.create_tab = AsyncMock(return_value=tab)
     monkeypatch.setattr(choreographer, "Browser", lambda **kwargs: browser)
     monkeypatch.setattr(
-        "scanpath_studio.animation_export.chromium_browser_path", lambda: "test-browser"
+        "scanpath_studio.figures.animation_export.chromium_browser_path",
+        lambda: "test-browser",
     )
     monkeypatch.setattr(publication, "editor_html", lambda doc: "")
     monkeypatch.setattr(publication, "COMMAND_TIMEOUT_S", 0.05)
@@ -279,7 +287,7 @@ def test_batch_raster_records_measured_physical_size(fmt):
         fmt,
         600,
         300,
-        options=ExportOptions(print_width_mm=85, print_dpi=300),
+        options=ExportOptions(width_mm=85, dpi=300),
     )
     with Image.open(io.BytesIO(data)) as im:
         assert im.size == (1004, 502)
@@ -289,7 +297,7 @@ def test_batch_raster_records_measured_physical_size(fmt):
 def test_heatmap_without_colorbar_keeps_the_same_units_and_values():
     import pandas as pd
 
-    from scanpath_studio.plots import (
+    from scanpath_studio.figures.plots import (
         FigureSettings,
         _draw_word_value_heatmap,
         _WordMeasure,
@@ -472,7 +480,7 @@ def _corpus_chart_app():
     import plotly.graph_objects as go
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     st.session_state.setdefault("corpus_subtab", "Per text")
     if st.session_state.get("note"):
@@ -553,7 +561,8 @@ def test_open_workspaces_keep_their_own_editor_pages(monkeypatch):
 def _requested_export_app():
     import streamlit as st
 
-    from scanpath_studio import publication, publication_ui
+    from scanpath_studio.figures import publication
+    from scanpath_studio.ui import publication_ui
 
     publication_ui.workspace("scanpath", publication.project([]), "draft")
     st.write(st.session_state.get("rendered"))
@@ -569,7 +578,7 @@ def test_pdf_and_offline_editor_render_under_a_loading_card(monkeypatch, fmt, ti
     import streamlit as st
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import progress
+    from scanpath_studio.shared import progress
 
     def widget(*args, **kwargs):
         return lambda **kw: SimpleNamespace(action={"type": fmt, "value": {}})
@@ -591,7 +600,7 @@ def test_chromium_render_reports_each_stage(monkeypatch):
 
     import choreographer
 
-    from scanpath_studio import progress
+    from scanpath_studio.shared import progress
 
     async def reply(method, params):
         if method == "Page.getFrameTree":
@@ -606,7 +615,8 @@ def test_chromium_render_reports_each_stage(monkeypatch):
     browser.__aenter__.return_value.create_tab = AsyncMock(return_value=tab)
     monkeypatch.setattr(choreographer, "Browser", lambda **kwargs: browser)
     monkeypatch.setattr(
-        "scanpath_studio.animation_export.chromium_browser_path", lambda: "test-browser"
+        "scanpath_studio.figures.animation_export.chromium_browser_path",
+        lambda: "test-browser",
     )
     monkeypatch.setattr(publication, "editor_html", lambda doc: "")
     monkeypatch.setattr(publication.file_citation, "stamp", lambda data, fmt: data)
@@ -653,7 +663,8 @@ def test_clip_frames_of_different_sizes_are_refused(monkeypatch):
     browser.__aenter__.return_value.create_tab = AsyncMock(return_value=tab)
     monkeypatch.setattr(choreographer, "Browser", lambda **kwargs: browser)
     monkeypatch.setattr(
-        "scanpath_studio.animation_export.chromium_browser_path", lambda: "test-browser"
+        "scanpath_studio.figures.animation_export.chromium_browser_path",
+        lambda: "test-browser",
     )
     monkeypatch.setattr(publication, "editor_html", lambda doc: "")
     with pytest.raises(ValueError, match="changed size at frame 3 of the clip"):

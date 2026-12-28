@@ -1,15 +1,17 @@
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.analysis.illustration import (
+    illustration_reasons,
+    resolve_label_reasons,
+)
+from scanpath_studio.figures.plots import add_illustration_label
+from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
-    EXAMPLE_CHOICE,
     GENERATED_SOURCES,
     MANUAL_SAMPLE_CHOICES,
     SYNTHETIC_CHOICE,
 )
-from scanpath_studio.illustration import illustration_reasons, resolve_label_reasons
-from scanpath_studio.plots import add_illustration_label
 
 
 def test_substantive_transformations_trigger_label_but_cosmetics_do_not():
@@ -75,7 +77,6 @@ def test_the_api_does_not_label_a_snap_with_the_fixations_off():
 def test_the_apps_generated_datasets_are_its_own_made_up_ones():
     assert {
         SYNTHETIC_CHOICE,
-        EXAMPLE_CHOICE,
         AUTHOR_CHOICE,
         *MANUAL_SAMPLE_CHOICES,
     } == GENERATED_SOURCES
@@ -133,9 +134,9 @@ def test_the_api_illustration_preset_is_the_apps_illustration_view():
     """``illustration=True`` (the API, `render --illustration`, `app_link`)
     sets what picking *Illustration* in the app sets, over the same defaults."""
     from scanpath_studio.api import ILLUSTRATION_PRESET
-    from scanpath_studio.controls import _VIZ_WIDGET_DEFAULTS
-    from scanpath_studio.presets import VIEW_SETTINGS
-    from scanpath_studio.view_links import options_state
+    from scanpath_studio.figures.presets import VIEW_SETTINGS
+    from scanpath_studio.figures.view_links import options_state
+    from scanpath_studio.ui.controls import _VIZ_WIDGET_DEFAULTS
 
     raw_gaze_layer = "global_show_raw_gaze"
     api_state = options_state(ILLUSTRATION_PRESET)
@@ -152,8 +153,9 @@ def test_arc_room_above_the_screen_is_recorded_for_the_window_fit():
     """The Arc saccades' room above the screen grows the figure's height and
     is stamped on it, so the app fits the window by the rest of the height:
     Illustration keeps the width and scale of the same screen without arcs."""
-    from scanpath_studio import api, tabs
-    from scanpath_studio.plots import ARC_HEADROOM_META
+    from scanpath_studio import api
+    from scanpath_studio.figures.plots import ARC_HEADROOM_META
+    from scanpath_studio.ui import tabs
 
     words, fixations = api.load_sample_data(names="canonical")
     pid, tid = api.list_trials(words, fixations).iloc[0]

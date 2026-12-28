@@ -12,10 +12,13 @@ import streamlit
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, export, tabs, url_state
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.animation_export import chrome_available
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio import api, cli
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures import export
+from scanpath_studio.figures.animation_export import chrome_available
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.ui import tabs, url_state
+from tests import made_up_study
 
 
 def test_a_print_width_is_its_pixel_width():
@@ -44,6 +47,10 @@ def test_the_app_png_and_the_code_write_the_same_pixel_width(monkeypatch):
     assert round(960 * tabs._png_scale(960)) == 4252
     kwargs = url_state._snippet_save_kwargs()
     assert kwargs == {"width_mm": 180.0, "dpi": 600}
+    # 83 mm at 300 dpi is 980 px, which a plain quotient draws as 979.
+    size = {"export_figure_width": 83.0, "export_figure_dpi": 300}
+    monkeypatch.setattr(streamlit, "session_state", size)
+    assert int(960 * tabs._png_scale(960)) == 980
     monkeypatch.setattr(streamlit, "session_state", {})
     assert tabs._png_scale(960) == tabs.PNG_EXPORT_SCALE == export.SCREEN_PNG_SCALE
     assert url_state._snippet_save_kwargs() == {"scale": 3}
@@ -71,11 +78,30 @@ def test_save_figure_writes_the_print_size(tmp_path):
 
 
 @pytest.mark.skipif(not chrome_available(), reason="needs Chrome for Kaleido")
+@pytest.mark.parametrize(
+    ("size", "pixels"),
+    [
+        ({"width": 2560, "height": 1440}, (2560, 1440)),
+        ({"width": 999}, (999, 561)),
+        ({"width": 901, "height": 700}, (901, 700)),
+        ({"width": 1000, "scale": 2}, (2000, 1125)),
+    ],
+)
+def test_save_figure_writes_the_size_asked_for(tmp_path, size, pixels):
+    from PIL import Image
+
+    fig = sps.plot_scanpath(*sps.load_sample_data(), "l37_273", "l37_273_2_1_1_Ele")
+    path = sps.save_figure(fig, tmp_path / "a.png", **size)
+    with Image.open(path) as image:
+        assert image.size == pixels
+
+
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome for Kaleido")
 @pytest.mark.parametrize("framed", [True, False], ids=["default", "frame off"])
 def test_pdf_keeps_the_whole_scanpath_canvas(tmp_path, framed):
     options = {} if framed else {"show_plot_frame": False}
     fig = sps.plot_scanpath(
-        *sps.load_example_data(),
+        *made_up_study.load(),
         participant="p01",
         trial="ferry",
         screen="passage",
@@ -147,7 +173,7 @@ def test_the_snippet_cli_reparses():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["export_figure_width_unit"] = "mm"
@@ -180,7 +206,7 @@ def test_the_bundle_readme_says_its_local_time_and_offset():
 )
 def test_a_print_size_outside_the_links_bounds_is_refused(width, dpi):
     """render / save_figure accept what a link or the Width box accepts."""
-    from scanpath_studio.export import print_width_px
+    from scanpath_studio.figures.export import print_width_px
 
     with pytest.raises(ValueError, match="A print (dpi|width) must be"):
         print_width_px(width, "mm", dpi)

@@ -66,22 +66,17 @@ for _name in (
 ):
     logging.getLogger(_name).addFilter(_streamlit_message)
 
-from . import atomic_write, chart_axes, corpus_style  # noqa: E402
-from . import column_names as _cn  # noqa: E402
-from . import data as _data  # noqa: E402
-from . import export as _export  # noqa: E402
-from . import export_formats as _export_formats  # noqa: E402
-from . import text_files as _text_files  # noqa: E402
-from .authoring import is_authored  # noqa: E402
-from .build_info import BuildInfo  # noqa: E402
-from .caller_frames import (  # noqa: E402
+from .dataio import column_names as _cn  # noqa: E402
+from .dataio import data as _data  # noqa: E402
+from .dataio import text_files as _text_files  # noqa: E402
+from .dataio.caller_frames import (  # noqa: E402
     TableLike,  # noqa: F401 - public table input alias
     TablesLike,
     as_dataframe,
     call_names,
     column_preview,
     draws_positions,
-    list_parts,
+    list_screens,
     list_trials,  # noqa: F401
     named_in,
     named_out,
@@ -89,30 +84,8 @@ from .caller_frames import (  # noqa: E402
     resolve_trial,
     select_part,
 )
-from .column_names import ColumnNames  # noqa: E402
-from .compared_readings import (  # noqa: E402
-    ComparedReading,
-    CompareScanpath,
-    ReadingFiles,
-)
-from .constants import (  # noqa: E402
-    DEFAULT_STIMULUS_IMAGE_PATTERN,
-    EXPERIMENTAL_ENV_VAR,
-    RECORDED_SACCADE_ENDS,
-    carries_recorded_saccades,
-    computed_measures_enabled,
-    data_checks_enabled,
-    drift_correction_enabled,
-)
-from .corpus_figures import (  # noqa: E402
-    OVERVIEW_SPREADS,
-    make_corpus_overview_figure,
-    make_difference_profile_figure,
-    make_distribution_figure,
-    make_feature_scatter_figure,
-    make_word_profile_figure,
-)
-from .data_fields import (  # noqa: E402
+from .dataio.column_names import ColumnNames  # noqa: E402
+from .dataio.data_fields import (  # noqa: E402
     ALTERNATIVES,
     DELIMITER_KEY,
     DROP_REPEATED_KEY,
@@ -128,9 +101,9 @@ from .data_fields import (  # noqa: E402
     TableName,
     column_fields,
 )
-from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
-from .data_fields import Field as DataField  # noqa: E402
-from .derive_rules import (  # noqa: E402
+from .dataio.data_fields import FIELDS as DATA_FIELDS  # noqa: E402
+from .dataio.data_fields import Field as DataField  # noqa: E402
+from .dataio.derive_rules import (  # noqa: E402
     Derivation,
     Derived,
     DeriveLike,
@@ -139,12 +112,83 @@ from .derive_rules import (  # noqa: E402
     derived_schema,
     parse_derive,
 )
-from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
-from .export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
+from .dataio.experimental_setup import Provenance, SetupSnapshot  # noqa: E402
 
 # Re-exported: the experimental EyeLink import (`constants.eyelink_import_enabled`).
-from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
-from .figure_defaults import (  # noqa: E402
+from .dataio.eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
+from .dataio.item_annotations import (  # noqa: E402
+    ANNOTATED_COLUMNS,
+    FIXATIONS,
+    WORDS,
+    annotated_rules,
+    annotated_table,
+    highlighted_kinds,
+    with_columns,
+)
+from .dataio.multipart import (  # noqa: E402
+    SCREEN_ID,
+    SCREEN_INDEX,
+    DatasetCanvas,
+    apply_trial_screens_manifest,
+    extract_part,
+    part_catalog,
+    screen_canvas_size,
+    screen_rows,
+)
+
+# Re-exported: what `add_dataset` and `remove_dataset` raise for a name that
+# is already saved, or that is not.
+from .dataio.persistence import (  # noqa: E402, F401
+    StoredDatasetExistsError,
+    StoredDatasetNotFoundError,
+)
+from .dataio.readings import fixation_range  # noqa: E402
+from .dataio.setup_file import ImportSetup, SetupFileLike, read_setup_file  # noqa: E402
+from .dataio.source_tables import (  # noqa: E402
+    AGGREGATE_STEP,
+    KEPT_UPLOAD_KEY,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    file_columns,
+    kept_for_copies,
+    new_token,
+    pack_files,
+    read_as_text,
+    recorded_lines,
+)
+from .dataio.table_cleaning import as_setting, without_codes  # noqa: E402
+from .dataio.table_cleaning import missing_codes as read_codes  # noqa: E402
+from .dataio.text_files import TextFormat  # noqa: E402
+from .figures import chart_axes, corpus_style  # noqa: E402
+from .figures import export as _export  # noqa: E402
+from .figures import export_formats as _export_formats  # noqa: E402
+from .figures.authoring import is_authored  # noqa: E402
+from .figures.compared_readings import (  # noqa: E402
+    ComparedReading,
+    CompareScanpath,
+    ReadingFiles,
+)
+from .figures.corpus_figures import (  # noqa: E402
+    CORPUS_COLUMNS,
+    OVERVIEW_SPREADS,
+    individual_rows,
+    make_corpus_overview_figure,
+    make_density_scatter_figure,
+    make_difference_profile_figure,
+    make_distribution_figure,
+    make_feature_scatter_figure,
+    make_landing_curve_figure,
+    make_paired_bars_figure,
+    make_progression_figure,
+    make_small_multiples_figure,
+    make_word_matrix_heatmap,
+    make_word_profile_figure,
+    make_word_rate_figure,
+    trend_from_table,
+)
+from .figures.export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
+from .figures.figure_defaults import (  # noqa: E402
     ANIMATION_FIGURE_PARAMS,
     CANONICAL_FIGURE_DEFAULTS,
     COMPARISON_FIGURE_PARAMS,
@@ -155,15 +199,15 @@ from .figure_defaults import (  # noqa: E402
     figure_options,
     resolve_palette,
 )
-from .figure_fields import (  # noqa: E402
+from .figures.figure_fields import (  # noqa: E402
     ComparisonWindow,
     comparison_window,
     fixation_window,
     parse,
     parse_all,
 )
-from .figure_mode import Mode  # noqa: E402
-from .figure_output import (  # noqa: E402
+from .figures.figure_mode import Mode  # noqa: E402
+from .figures.figure_output import (  # noqa: E402
     FigureOutput,
     Image,
     Interactive,
@@ -174,7 +218,7 @@ from .figure_output import (  # noqa: E402
     Video,
     figure_output,
 )
-from .figure_style import (  # noqa: E402
+from .figures.figure_style import (  # noqa: E402
     CHART_FONT_FAMILY,
     COMPARE_SIDE_LETTERS,
     FONT_FAMILY,
@@ -183,35 +227,8 @@ from .figure_style import (  # noqa: E402
     UNIFORM_COLOR_FIELD,
     comparison_palette_style,
 )
-from .file_citation import stamp_file  # noqa: E402
-from .file_lock import file_lock  # noqa: E402
-from .item_annotations import (  # noqa: E402
-    ANNOTATED_COLUMNS,
-    FIXATIONS,
-    WORDS,
-    annotated_rules,
-    annotated_table,
-    highlighted_kinds,
-    with_columns,
-)
-from .multipart import (  # noqa: E402
-    SCREEN_ID,
-    SCREEN_INDEX,
-    DatasetCanvas,
-    apply_trial_parts_manifest,
-    extract_part,
-    part_catalog,
-    screen_canvas_size,
-    screen_rows,
-)
-
-# Re-exported: what `add_dataset` and `remove_dataset` raise for a name that
-# is already saved, or that is not.
-from .persistence import (  # noqa: E402, F401
-    StoredDatasetExistsError,
-    StoredDatasetNotFoundError,
-)
-from .plots import (  # noqa: E402
+from .figures.file_citation import stamp_file  # noqa: E402
+from .figures.plots import (  # noqa: E402
     SCANPATH_LAYER_ORDER,
     FigureSettings,
     add_illustration_label,
@@ -226,38 +243,33 @@ from .plots import (  # noqa: E402
     split_scanpath_layers,
     tagged_trace_layer,
 )
-from .readings import fixation_range  # noqa: E402
-from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
-from .setup_file import ImportSetup, SetupFileLike, read_setup_file  # noqa: E402
-from .source_tables import (  # noqa: E402
-    AGGREGATE_STEP,
-    KEPT_UPLOAD_KEY,
-    KeptFile,
-    KeptTable,
-    KeptUpload,
-    file_columns,
-    kept_for_copies,
-    new_token,
-    pack_files,
-    read_as_text,
-    recorded_lines,
+from .figures.replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
+from .shared import atomic_write  # noqa: E402
+from .shared.build_info import BuildInfo  # noqa: E402
+from .shared.constants import (  # noqa: E402
+    DEFAULT_STIMULUS_IMAGE_PATTERN,
+    EXPERIMENTAL_ENV_VAR,
+    RECORDED_SACCADE_ENDS,
+    carries_recorded_saccades,
+    computed_measures_enabled,
+    data_checks_enabled,
+    drift_correction_enabled,
 )
-from .table_cleaning import as_setting, without_codes  # noqa: E402
-from .table_cleaning import missing_codes as read_codes  # noqa: E402
-from .text_files import TextFormat  # noqa: E402
-from .updates import UpdateCheck  # noqa: E402
+from .shared.file_lock import file_lock  # noqa: E402
+from .shared.link_names import RENAMED_KEYWORDS  # noqa: E402
+from .shared.updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
-    from .data_health import HealthFinding
-    from .metadata import (
+    from .dataio.data_health import HealthFinding
+    from .dataio.metadata import (
         Grain,
         MetadataTable,
         ParticipantMetadata,
         TextMetadata,
         TrialMetadata,
     )
-    from .saved_view import SavedView
-    from .view_request import Comparison
+    from .figures.saved_view import SavedView
+    from .figures.view_request import Comparison
 
 
 def build_authored_scanpath(
@@ -274,12 +286,14 @@ def build_authored_scanpath(
             ``x``, ``y``, ``duration_ms``). Left out, each word gets one fixation at its
             center.
         **layout_options: Passed to `authoring.layout_text` (``canvas_width``,
-            ``margin``, ``character_width``, ``word_height``, ``line_height``, ``right_to_left``).
+            ``margin``, ``character_width``, ``word_height``, ``line_height``, ``right_to_left``,
+            and ``word_boxes``, a ``{word_id: (x, y, width, height)}`` of the words
+            with a box of their own).
 
     Returns:
         The ``(words, fixations)`` frames, ready to plot.
     """
-    from .authoring import (
+    from .figures.authoring import (
         AUTHORED_ATTR,
         DEFAULT_LAYOUT,
         authored_fixations,
@@ -299,29 +313,34 @@ def build_authored_scanpath(
     return words, fixations
 
 
-def example_reading_draft(participant_id: str, trial_id: str) -> str:
-    """One Example study reading's passage as a drawing draft.
+def sample_reading_draft(participant_id: str, trial_id: str) -> str:
+    """One Sample data reading's paragraph as a drawing draft.
 
-    The draft holds the reading's text in its own lines, laid out on its screen,
-    and its fixations, as the app's *Draw a scanpath* opens it from **Draw this
-    reading** or **Start from an Example study reading**. Edit the JSON, then
-    plot it with `load_authored_scanpath`, render it with the CLI's
-    ``--authoring``, or open it in the app with **Load a saved draft**.
+    The draft holds the paragraph in the lines the reader saw and the reader's
+    fixations, as the app's *Draw a scanpath* opens it from **Draw this
+    reading** or **Start from a Sample data reading**. Edit the JSON, then plot
+    it with `load_authored_scanpath`, render it with the CLI's ``--authoring``,
+    or open it in the app with **Load a saved draft**. The first call downloads
+    the sample data (see `load_sample_data`). Text and fixations come from
+    OneStop, so cite it when you publish a drawing made from them.
 
     Args:
-        participant_id: The reader, ``p01`` to ``p06``.
-        trial_id: The text they read: ``ferry``, ``bees``, ``maps`` or
-            ``fisherman``.
+        participant_id: The reader, as in `list_trials` of `load_sample_data`.
+        trial_id: The trial, with or without the reader's ID in front:
+            ``l7_183_2_2_5_Ele`` or ``2_2_5_Ele``.
 
     Returns:
         The draft, as the JSON the app's **Download draft (JSON)** saves.
 
     Raises:
-        ValueError: The Example study has no such reading.
+        ValueError: The Sample data has no such reading.
+        OSError: The sample data is not downloaded yet and the download failed.
     """
-    from .authoring import authoring_json
-    from .authoring import example_reading_draft as _draft
+    from .dataio.datasets import download_sample_data
+    from .figures.authoring import authoring_json
+    from .figures.authoring import sample_reading_draft as _draft
 
+    download_sample_data()
     text, layout, events = _draft(participant_id, trial_id)
     return authoring_json(text, events, layout=layout)
 
@@ -342,7 +361,7 @@ def load_authored_scanpath(
         The ``(words, fixations)`` frames. Each trial's timestamps start at zero.
         The optional ``trial_name`` and ``condition`` columns appear when supplied.
     """
-    from .authored_trials import parse_trials, trial_canvas, trial_frames
+    from .figures.authored_trials import parse_trials, trial_canvas, trial_frames
 
     raw = str(source)
     if raw.lstrip().startswith("{"):
@@ -377,7 +396,7 @@ class _SchemaSpec:
 
 _SCHEMA_SPECS: dict[TableKind, _SchemaSpec] = {
     TableKind.WORDS: _SchemaSpec("Words", "words", "word_schema"),
-    TableKind.FIXATIONS: _SchemaSpec("Fixations", "fixations", "fix_schema"),
+    TableKind.FIXATIONS: _SchemaSpec("Fixations", "fixations", "fixation_schema"),
     TableKind.RAW_GAZE: _SchemaSpec("Raw gaze", "raw gaze", "raw_gaze_schema"),
 }
 
@@ -641,7 +660,7 @@ def propose_schema(
 
     It is the mapping [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
     infers, so it is the place to start when detection got a field wrong or could not
-    find one: edit the dict and pass it back as ``word_schema=`` or ``fix_schema=``.
+    find one: edit the dict and pass it back as ``word_schema=`` or ``fixation_schema=``.
 
     Args:
         table: A raw, not yet normalized table: a DataFrame, a path, a glob or a list of
@@ -750,7 +769,7 @@ class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
         Load with `include_source_cells=True` to keep original inputs and row numbers.
         The report describes file records after parsing, with the header excluded.
         """
-        from .fixation_source import explain
+        from .dataio.fixation_source import explain
 
         words = _cn.to_canonical_frame(self.words)
         fixations = _cn.to_canonical_frame(self.fixations)
@@ -796,8 +815,8 @@ def load_scanpath_data(
     fixations: TablesLike | None = None,
     *,
     word_schema: dict[str, Any] | None = None,
-    fix_schema: dict[str, Any] | None = None,
-    trial_parts_manifest: dict[str, Any] | None = None,
+    fixation_schema: dict[str, Any] | None = None,
+    trial_screens_manifest: dict[str, Any] | None = None,
     image_root: str | Path | None = None,
     image_pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns: Iterable[str] | None = None,
@@ -867,8 +886,8 @@ def load_scanpath_data(
             [`propose_schema`][scanpath_studio.api.propose_schema].
             Set `word_order` to `"@rows"` or a position column to use exact
             Word IDs as labels. Omit it for automatic ordering.
-        fix_schema: The same for the Fixations table.
-        trial_parts_manifest: A nested parent-trial/parts definition, for datasets whose
+        fixation_schema: The same for the Fixations table.
+        trial_screens_manifest: A nested parent-trial/parts definition, for datasets whose
             tables identify screens through arbitrary selector columns. Explicit
             ``screen_id`` / ``screen_index`` columns can instead be mapped in each
             schema.
@@ -906,7 +925,7 @@ def load_scanpath_data(
             order, each reading the columns made before it. A derived column named
             like an ID (``participant``, ``trial``, ``stimulus``, ``text_id`` …)
             fills that ID when the mapping leaves it empty; any derived column can
-            also be named in ``word_schema`` / ``fix_schema``.
+            also be named in ``word_schema`` / ``fixation_schema``.
         screen_size: The screen, ``(width, height)`` in px or ``"1920x1080"``, that
             fixation positions recorded as fractions of the screen (Gazepoint's
             ``FPOGX``, Pupil Labs' normalized positions) are scaled to, when the
@@ -924,7 +943,7 @@ def load_scanpath_data(
             the number columns alone, never to the text of a word or the ID of a
             participant, trial, text or screen. A code only one table uses goes in
             that table's mapping instead, as ``"missing_codes": [-99]`` in
-            ``word_schema`` or ``fix_schema``. The load warns when a number column
+            ``word_schema`` or ``fixation_schema``. The load warns when a number column
             repeats a value that looks like a code. ``render --missing-code``.
         drop_repeated_rows: Leave out each row that repeats an earlier one of its
             table in every column loaded, as when a release holds the same rows
@@ -947,7 +966,7 @@ def load_scanpath_data(
         setup_file: A setup saved with the import screen's *Download setup file*:
             its path, or its contents as a dict. It loads the tables as that import
             did: each table's column mapping (where ``word_schema`` /
-            ``fix_schema`` is not given; fields it leaves out are auto-detected),
+            ``fixation_schema`` is not given; fields it leaves out are auto-detected),
             its *Extract IDs* lines (before ``derive``'s rules), its
             kept fields (with ``keep_columns``, kept from whichever table has
             them) and its character-box merge, which ``merge_character_boxes``
@@ -995,7 +1014,7 @@ def load_scanpath_data(
         word_schema=_plan_schema(word_schema, setup),
         keep_columns=_setup_keep_columns(keep_columns, setup),
         include_source_cells=include_source_cells,
-        trial_parts_manifest=trial_parts_manifest,
+        trial_screens_manifest=trial_screens_manifest,
         screen_size=screen_size,
         derive=_setup_derive(setup) + parse_derive(derive),
         merge_character_boxes=merge_character_boxes
@@ -1013,7 +1032,7 @@ def load_scanpath_data(
         name: (table, schema)
         for name, table, schema in (
             ("words", words, word_schema),
-            ("fixations", fixations, fix_schema),
+            ("fixations", fixations, fixation_schema),
         )
         if table is not None
     }
@@ -1071,7 +1090,7 @@ def load_scanpath_data(
         for table, names_map in pair.names.items()
     }
     if not include_source_cells:
-        from .fixation_source import without_source_cells
+        from .dataio.fixation_source import without_source_cells
 
         fixations_frame = without_source_cells(fixations_frame)
     if names == NAMES_SOURCE:
@@ -1108,7 +1127,7 @@ class _LoadOptions:
     word_schema: dict[str, Any] | None
     keep_columns: Iterable[str] | None
     include_source_cells: bool
-    trial_parts_manifest: dict[str, Any] | None
+    trial_screens_manifest: dict[str, Any] | None
     screen_size: tuple[int, int] | str | None
     derive: tuple[Derivation, ...] = ()
     merge_character_boxes: bool = False
@@ -1253,7 +1272,7 @@ def _load_table(
     problems = (
         _data.validate_word_schema(schema)
         if words
-        else _data.validate_fix_schema(schema)
+        else _data.validate_fixation_schema(schema)
     )
     if problems:
         raise _schema_error(name, frame, schema, problems, explicit=explicit)
@@ -1276,10 +1295,10 @@ def _load_table(
         row_counts[name] = _data.input_row_counts(
             kind, boxes, schema, len(normalized.frame), keep_columns=keep
         )
-    if options.trial_parts_manifest is not None:
+    if options.trial_screens_manifest is not None:
         normalized = normalized._replace(
-            frame=apply_trial_parts_manifest(
-                normalized.frame, boxes, options.trial_parts_manifest, kind=name
+            frame=apply_trial_screens_manifest(
+                normalized.frame, boxes, options.trial_screens_manifest, kind=name
             )
         )
     return normalized, schema
@@ -1374,7 +1393,7 @@ def load_participant_metadata(
     """Load a participant-level metadata table: one row per participant.
 
     Nothing is broadcast onto the words or fixations frames. Use
-    `scanpath_studio.metadata.project` to attach chosen columns to a per-trial frame, or
+    `scanpath_studio.dataio.metadata.project` to attach chosen columns to a per-trial frame, or
     ``.values_for(pid)`` for one participant.
 
     Args:
@@ -1399,7 +1418,7 @@ def load_participant_metadata(
         meta.names  # ('native_language', 'age')
         ```
     """
-    from .metadata import Grain
+    from .dataio.metadata import Grain
 
     return _load_metadata(
         Grain.PARTICIPANT, table, id_column=id_column, against=participants
@@ -1444,7 +1463,7 @@ def load_trial_metadata(
         meta.names  # ('list_name', 'comprehension_score')
         ```
     """
-    from .metadata import Grain
+    from .dataio.metadata import Grain
 
     return _load_metadata(
         Grain.TRIAL,
@@ -1487,7 +1506,7 @@ def load_text_metadata(
         meta.names  # ('genre', 'difficulty')
         ```
     """
-    from .metadata import Grain
+    from .dataio.metadata import Grain
 
     return _load_metadata(Grain.TEXT, table, id_column=id_column, against=texts)
 
@@ -1506,7 +1525,7 @@ def _load_metadata(
     ``against`` is the data to validate the join against — a normalized frame,
     whose ``grain`` ids are read off it, or the ids themselves.
     """
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     frame = as_dataframe(
         table,
@@ -1540,17 +1559,23 @@ def _load_metadata(
 def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     """Load the sample data, normalized and ready to plot.
 
-    Two participants, twelve trials each, every one with fixations. Each trial has
-    the screens its reader saw (``screen_id``: Title on an article's first paragraph,
-    Question_Preview, Paragraph, Questions, Answers, Feedback), each with the
-    experiment's stimulus image. The frames carry the recording's screen (2560×1440),
+    Four participants, 36 trials, two readers for each text, every trial with
+    fixations. Each trial has the screens its reader saw (``screen_id``: Title on an
+    article's first paragraph, Question_Preview for the readers who saw the question
+    first, Paragraph, Questions, Answers, Feedback), each with the experiment's
+    stimulus image. One more, QA, is the question and the answers as one screen: the
+    question appeared first and the answers joined it. Its rows are the Questions and
+    Answers rows again, so ``combined_screen`` is True on them: leave them out of
+    anything that adds screens up. The answers' letters, a) to d), are only in the
+    image, so draw an answer screen with ``show_stimulus_image=True,
+    show_text=False``. The frames carry the recording's screen (2560×1440),
     so ``plot_scanpath`` draws them on it without a ``canvas_size``, as
     ``scanpath-studio render --sample`` does. The readings are a subset of OneStop
     Eye Movements (Berzak et al., 2025), the corpus to cite for them.
 
     The package does not ship the sample data: the first call downloads it
-    (about 7 MB, once; see
-    [`download_sample_data`][scanpath_studio.datasets.download_sample_data]),
+    (about 13 MB, once; see
+    [`download_sample_data`][scanpath_studio.dataio.datasets.download_sample_data]),
     so it needs an internet connection.
 
     Args:
@@ -1565,8 +1590,8 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     Raises:
         OSError: The sample data is not downloaded yet and the download failed.
     """
-    from .code_snippet import SOURCE_DEMO, source_canvas
-    from .datasets import download_sample_data
+    from .dataio.datasets import download_sample_data
+    from .figures.code_snippet import SOURCE_DEMO, source_canvas
 
     data = load_scanpath_data(
         *_data.read_sample_tables(download_sample_data()), names=names
@@ -1580,19 +1605,6 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
 #: The `DataFrame.attrs` key a frame carries its dataset's recorded screen in,
 #: ``(width, height)`` px — read when no ``canvas_size`` is passed.
 RECORDED_SCREEN_ATTR = "scanpath_studio.recorded_screen"
-
-#: The `DataFrame.attrs` key that marks a frame the app generated
-#: (`load_example_data`, `load_example_raw_gaze`): nothing in it was recorded, so
-#: a figure drawn from it carries the Illustration label's "synthetic data"
-#: reason, as the app's own made-up sources do.
-GENERATED_ATTR = "scanpath_studio.generated"
-
-
-def _made_up(*frames: pd.DataFrame | None) -> bool:
-    """Whether any of ``frames`` was drawn by hand or generated, not recorded."""
-    return is_authored(*frames) or any(
-        frame is not None and frame.attrs.get(GENERATED_ATTR) for frame in frames
-    )
 
 
 def _recorded_screen(*frames: pd.DataFrame | None) -> tuple[int, int] | None:
@@ -1791,82 +1803,13 @@ def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
     Raises:
         OSError: The sample data is not downloaded yet and the download failed.
     """
-    from .code_snippet import SOURCE_DEMO, source_canvas
-    from .datasets import download_sample_data
+    from .dataio.datasets import download_sample_data
+    from .figures.code_snippet import SOURCE_DEMO, source_canvas
 
     samples = load_raw_gaze(
         _data.read_sample_raw_gaze(download_sample_data()), names=names
     )
     samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_DEMO)
-    return samples
-
-
-def load_example_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
-    """Load the example study: generated readings by fictional readers.
-
-    No person's eye movements are in it. The app generates it, with a fixed
-    seed, for trying the app out on a small complete study: six fictional
-    readers in two groups (``reader_group``: L1 or L2 readers of English),
-    each reading four short texts (three in English and one in Hebrew, laid out
-    right to left) in one of two conditions (``condition``: Reading or
-    Skimming). Each trial is a passage screen followed by a question screen
-    (``screen_id``), on a 1920×1080 screen the frames carry, as
-    [`load_sample_data`][scanpath_studio.api.load_sample_data] does. The Words
-    table brings its own reading measures (first fixation duration, gaze
-    duration, total fixation duration, skips and regressions). The frames are
-    marked as generated, so a figure drawn from them is labelled *Illustration ·
-    synthetic data*, as the app labels it (``illustration_label="hide"`` leaves
-    the label off).
-
-    Args:
-        names: ``"source"`` for the study's own column names, ``"canonical"`` for
-            the internal ones (see
-            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]).
-
-    Returns:
-        The ``(words, fixations)`` frames, as a
-            [`ScanpathData`][scanpath_studio.api.ScanpathData].
-
-    Examples:
-        ```python
-        words, fixations = sps.load_example_data()
-        fig = sps.plot_scanpath(words, fixations, "p04", "fisherman", screen="passage")
-        ```
-    """
-    from .code_snippet import SOURCE_EXAMPLE, source_canvas
-    from .example_study import read_table
-
-    data = load_scanpath_data(read_table("words"), read_table("fixations"), names=names)
-    screen = source_canvas(SOURCE_EXAMPLE)
-    for frame in data:
-        frame.attrs[RECORDED_SCREEN_ATTR] = screen
-        frame.attrs[GENERATED_ATTR] = True
-    return data
-
-
-def load_example_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
-    """Load the example study's generated 500 Hz gaze samples.
-
-    One sample every 2 ms for every screen of every reading in
-    [`load_example_data`][scanpath_studio.api.load_example_data], with the
-    screen it belongs to (``screen_id`` / ``screen_index``), screen x/y in
-    pixels and a pupil area. One reading has a blink, whose samples keep their
-    timestamps with no position or pupil value, and one drifts down the
-    screen as it goes on, the way a calibration can.
-
-    Args:
-        names: ``"source"`` or ``"canonical"``, as
-            [`load_example_data`][scanpath_studio.api.load_example_data] takes.
-
-    Returns:
-        The normalized samples.
-    """
-    from .code_snippet import SOURCE_EXAMPLE, source_canvas
-    from .example_study import read_table
-
-    samples = load_raw_gaze(read_table("raw_gaze"), names=names)
-    samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_EXAMPLE)
-    samples.attrs[GENERATED_ATTR] = True
     return samples
 
 
@@ -1922,7 +1865,7 @@ def check_data_health(
             "check_data_health is experimental and off by default. Set "
             f"{EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
         )
-    from .data_health import findings_frame
+    from .dataio.data_health import findings_frame
 
     return findings_frame(_health_findings(words, fixations, raw_gaze))
 
@@ -1937,7 +1880,7 @@ def _health_findings(
     these; :func:`check_data_health` tabulates them."""
     from dataclasses import replace
 
-    from .data_health import check_data_health as _check
+    from .dataio.data_health import check_data_health as _check
 
     named = {}
     for table, frame in (
@@ -2002,7 +1945,7 @@ def compute_word_metrics(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Dat
     return named_out(_data.compute_word_metrics(words, fixations), "words", word_names)
 
 
-def texts_table(
+def list_texts(
     words: pd.DataFrame,
     fixations: pd.DataFrame | None = None,
     *,
@@ -2020,8 +1963,8 @@ def texts_table(
     without that screen keeps its row, with no words. ``fixations`` and
     ``raw_gaze`` add the texts that only they name and count the readers.
     """
-    from .dataset_overview import Recordings, ids_from_data, stimuli_table
-    from .metadata import recording_keys
+    from .dataio.dataset_overview import Recordings, ids_from_data, stimuli_table
+    from .dataio.metadata import recording_keys
 
     words, _word_names = named_in(words, "words", optional=True)
     if fixations is None:
@@ -2044,7 +1987,7 @@ def trial_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
 
     Experimental: raises unless ``SCANPATH_EXPERIMENTAL=1``."""
     _require_computed_measures("trial_summary")
-    from .aggregation import summary_inputs, trial_summary_table
+    from .analysis.aggregation import summary_inputs, trial_summary_table
 
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
@@ -2062,7 +2005,7 @@ def reader_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
 
     Experimental: raises unless ``SCANPATH_EXPERIMENTAL=1``."""
     _require_computed_measures("reader_summary")
-    from .aggregation import reader_summary_table, summary_inputs
+    from .analysis.aggregation import reader_summary_table, summary_inputs
 
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
@@ -2091,8 +2034,8 @@ def preprocess_data(
     if not enabled:
         return words, fixations, pd.DataFrame()
 
-    from .measures import assign_fixations_to_words, enrich_fixations
-    from .preprocessing import preprocess_fixations
+    from .analysis.measures import assign_fixations_to_words, enrich_fixations
+    from .analysis.preprocessing import preprocess_fixations
 
     given_words = words
     words, _word_names = named_in(words, "words", optional=True)
@@ -2143,7 +2086,7 @@ def analysis_tables(
     builds them (`aggregation.derived_tables`).
     """
     _require_computed_measures("analysis_tables")
-    from .aggregation import derived_tables
+    from .analysis.aggregation import derived_tables
 
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
@@ -2193,7 +2136,7 @@ def alignment_sensitivity(
             "drift correction is not fully integrated yet). Set "
             f"{EXPERIMENTAL_ENV_VAR}=1 to enable it."
         )
-    from .preprocessing import measure_sensitivity
+    from .analysis.preprocessing import measure_sensitivity
 
     words, word_names = named_in(words, "words")
     fixations, fix_names = named_in(fixations, "fixations")
@@ -2209,28 +2152,17 @@ def alignment_sensitivity(
     )
 
 
-#: The columns each corpus-figure kind reads; ``"<value>"`` stands for
-#: ``value_col``. Without the check a table lacking one would surface as a
-#: bare ``KeyError: 'value'`` from inside the builder.
-_CORPUS_COLUMNS = {
-    "overview": ("<series>", "<value>", "lo", "hi"),
-    "profile": ("word_id", "<value>"),
-    "distribution": ("<value>",),
-    # The builder draws its "no data" placeholder for a table with no `diff` —
-    # right for the app's empty states, but headless it would mean a figure
-    # with nothing on it and an exit code of 0.
-    "difference": ("word_id", "diff"),
-    "feature": ("feature", "<value>"),
-}
-
-
 def _require_corpus_columns(
     data: pd.DataFrame, kind: str, value_col: str, series_col: str, overview_spread: str
 ) -> None:
     if overview_spread not in OVERVIEW_SPREADS:
         raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
     names = {"<value>": value_col, "<series>": series_col}
-    columns = _CORPUS_COLUMNS.get(kind, ())
+    if kind not in CORPUS_COLUMNS:
+        raise ValueError(f"kind must be one of {', '.join(CORPUS_COLUMNS)}.")
+    if kind == "rates" and not {"skip_rate", "regression_in_rate"}.intersection(data):
+        raise ValueError("A rates chart needs skip_rate or regression_in_rate.")
+    columns = CORPUS_COLUMNS[kind]
     if overview_spread != "range":
         if kind != "overview":
             raise ValueError(
@@ -2306,11 +2238,11 @@ def run_analysis_recipe(
             "difference_profile_tfd.recipe.json",
             words,
             fixations,
-            compared_datasets={"Example study": sps.load_example_data()},
+            compared_datasets={"My study": sps.load_scanpath_data("ia.csv", "fix.csv")},
         )
         ```
     """
-    from .analysis_recipe import analysis_recipe_table
+    from .analysis.analysis_recipe import analysis_recipe_table
 
     if isinstance(recipe, (str, Path)):
         recipe = json.loads(Path(recipe).read_bytes())
@@ -2408,13 +2340,13 @@ def combine_datasets(datasets: Mapping[str, DatasetLike]) -> ScanpathData:
         words, fixations = sps.combine_datasets(
             {
                 "Sample data": sps.load_sample_data(),
-                "Example study": sps.load_example_data(),
+                "My study": sps.load_scanpath_data("ia.csv", "fix.csv"),
             }
         )
         words.groupby("dataset")["total_fixation_duration_ms"].mean()
         ```
     """
-    from .aggregation import combine_datasets as combine
+    from .analysis.aggregation import combine_datasets as combine
 
     tables = _canonical_datasets(datasets) or {}
     return ScanpathData(*combine(tables))
@@ -2445,7 +2377,7 @@ def plot_analysis_recipe(
             `plot_corpus_figure` does not take, or the table lacks the figure's
             columns.
     """
-    from .analysis_recipe import read_recipe_table, recipe_figure
+    from .analysis.analysis_recipe import read_recipe_table, recipe_figure
 
     if isinstance(recipe, (str, Path)):
         recipe = json.loads(Path(recipe).read_bytes())
@@ -2471,6 +2403,14 @@ def plot_corpus_figure(
     group_labels: Sequence[str] | None = None,
     feature_label: str = "Feature",
     categorical: bool = False,
+    highlight_rank: int | None = None,
+    subject: str | None = None,
+    spread_label: str = "SD",
+    aggregate: str = "mean",
+    distribution_kind: str = "violin",
+    row_label: str | None = None,
+    colorscale: str = "Blues",
+    stimulus_settings: Mapping[str, Any] | None = None,
     height: int | None = None,
     chart_title: str | None = None,
     x_axis_title: str | None = None,
@@ -2494,8 +2434,7 @@ def plot_corpus_figure(
     error_bar_width: float | None = None,
     axis_lines: bool = False,
 ) -> go.Figure:
-    """Plot a corpus overview, profile, distribution, difference or measure vs
-    feature chart from a tidy table.
+    """Draw a Corpus Analysis chart from a tidy table.
 
     The headless form of Corpus Analysis's figures, in the same colors. The
     style options are those of the app's :material/grid_on: **Chart layout**, and
@@ -2513,10 +2452,30 @@ def plot_corpus_figure(
             It plots the 12 highest means. ``"feature"`` reads each word's
             ``feature`` and its value in ``value_col`` (and optional ``word_text``
             for the hover).
-        kind: ``"overview"``, ``"profile"``, ``"distribution"``, ``"difference"``
-            or ``"feature"`` (Per text's Measure vs feature: a numeric feature as a
-            scatter with its trend line and Pearson r, a categorical one as a box
-            per category).
+            A ``"trend"`` reads ``trial_index``, ``value_col`` and optionally ``sem``.
+            For a group trend, supply one summary row per trial position. To
+            overlay individual lines, add rows with a ``participant_id`` and
+            leave that column blank on the summary rows. A single participant
+            or a summary alone can omit the column. A ``"time"`` chart reads
+            ``x`` in place of ``trial_index``. In the app, **Code for this chart**
+            supplies the input table for each kind.
+        kind: ``"overview"``, ``"profile"``, ``"distribution"``, ``"difference"``,
+            ``"feature"``, ``"trend"``, ``"time"``, ``"rates"``, ``"readers"``,
+            ``"matrix"``, ``"stimulus"``, ``"density"``, ``"landing"``,
+            ``"progression"`` or ``"bars"``. A feature chart shows a scatter
+            with a trend line and Pearson r for a numeric feature or one box
+            per category. A readers chart uses ``participant_id`` for each
+            reader's rows and missing IDs for the optional cohort line.
+        highlight_rank: The overview row to mark with a diamond, counting
+            from 1 in descending order. Zero leaves room for the app's toolbar
+            with no row selected.
+        subject: Text or screen named in a word profile's title.
+        spread_label: Name of the band around a profile.
+        aggregate: Statistic shown in profiles or group bars.
+        distribution_kind: "violin" or "box".
+        row_label: Heading for a word matrix's rows.
+        colorscale: Color scale of a word matrix.
+        stimulus_settings: Display settings for a word-box heatmap.
         measure_label: The measure's label, and the series' name when the table has no
             ``series_col``.
         series_col: The group ID for an overview, or the column naming each overlaid series.
@@ -2629,7 +2588,22 @@ def plot_corpus_figure(
         group_labels=group_labels,
         feature=(feature_label, categorical),
         fonts=fonts,
+        detail=_CorpusDetail(
+            subject,
+            spread_label,
+            aggregate,
+            distribution_kind,
+            row_label,
+            colorscale,
+            stimulus_settings,
+            highlight_rank,
+            style.chart_title,
+            style.x_axis_title,
+        ),
     )
+    if kind in ("trend", "time") and style.chart_title:
+        # The trend builder already used this title and marks an empty result.
+        style = replace(style, chart_title=None)
     return corpus_style.apply(fig, style, kind)
 
 
@@ -2650,6 +2624,92 @@ def _series(data: pd.DataFrame, columns: _CorpusColumns) -> dict[str, pd.DataFra
     return {str(name): group for name, group in table.groupby(series_col, sort=False)}
 
 
+class _CorpusDetail(NamedTuple):
+    subject: str | None
+    spread_label: str
+    aggregate: str
+    distribution_kind: str
+    row_label: str | None
+    colorscale: str
+    stimulus_settings: Mapping[str, Any] | None
+    highlight_rank: int | None
+    title: str | None
+    x_label: str | None
+
+
+def _detail_figure(
+    table: pd.DataFrame,
+    kind: str,
+    columns: _CorpusColumns,
+    detail: _CorpusDetail,
+    fonts: dict[str, Any],
+    *,
+    group_labels: Sequence[str] | None,
+) -> go.Figure:
+    """The charts which use their own palette and the stimulus plot."""
+    fonts = {k: v for k, v in fonts.items() if k != "colors"}
+    data = table.rename(columns={columns.value_col: "value"})
+    label = columns.measure_label
+    if kind in ("trend", "time"):
+        return trend_from_table(
+            data,
+            trial_order=kind == "trend",
+            label=label,
+            title=detail.title,
+            x_label=detail.x_label,
+            fonts=fonts,
+        )
+    if kind == "matrix":
+        return make_word_matrix_heatmap(
+            data,
+            row_col=columns.series_col,
+            row_label=detail.row_label,
+            measure_label=label,
+            row_order=group_labels,
+            colorscale=detail.colorscale,
+            **fonts,
+        )
+    if kind == "readers":
+        individual = individual_rows(data)
+        cohort = data.loc[~individual, ["word_id", "value"]]
+        return make_small_multiples_figure(
+            data.loc[individual],
+            measure_label=label,
+            aggregate=detail.aggregate,
+            cohort=cohort,
+            **fonts,
+        )
+    if kind == "stimulus":
+        from .figures.corpus_code import stimulus_figure
+
+        return stimulus_figure(data, label, detail.stimulus_settings, fonts)
+    return _summary_figure(data, kind, detail.aggregate, fonts)
+
+
+def _summary_figure(
+    data: pd.DataFrame, kind: str, aggregate: str, fonts: dict[str, Any]
+) -> go.Figure:
+    """Charts whose columns and axis titles follow directly from the measure."""
+    if kind == "density":
+        return make_density_scatter_figure(
+            data,
+            x_col="duration_ms",
+            y_col="saccade_amplitude",
+            x_label="Fixation duration (ms)",
+            y_label="Incoming saccade amplitude (px)",
+            **fonts,
+        )
+    if kind == "landing":
+        return make_landing_curve_figure(data["value"].to_numpy(), **fonts)
+    if kind == "progression":
+        return make_progression_figure(data, **fonts)
+    if kind == "rates":
+        return make_word_rate_figure(data, **fonts)
+    if kind == "bars":
+        return make_paired_bars_figure(data, aggregate=aggregate, **fonts)
+    raise ValueError(f"Unknown corpus figure kind {kind!r}.")
+
+
 def _corpus_figure(
     data: pd.DataFrame,
     kind: str,
@@ -2660,13 +2720,14 @@ def _corpus_figure(
     group_labels: Sequence[str] | None,
     feature: tuple[str, bool],
     fonts: dict[str, Any],
+    detail: _CorpusDetail,
 ) -> go.Figure:
     """`plot_corpus_figure`'s figure of ``kind``, before its style.
     ``feature`` is a measure vs feature chart's feature label and whether it
     is categorical."""
     label = columns.measure_label
     if kind == "overview":
-        return make_corpus_overview_figure(
+        fig = make_corpus_overview_figure(
             data,
             group_col=columns.series_col,
             value_col=columns.value_col,
@@ -2675,17 +2736,37 @@ def _corpus_figure(
             measure_label=label,
             **fonts,
         )
+        if detail.highlight_rank is not None:
+            # On touchscreens the toolbar stays visible above the first point.
+            fig.update_layout(margin_t=32)
+            if detail.highlight_rank and fig.data:
+                fig.update_traces(
+                    marker_symbol=[
+                        "diamond" if rank == detail.highlight_rank else "circle"
+                        for rank in range(1, len(fig.data[0].x) + 1)
+                    ]
+                )
+        return fig
     if kind == "profile":
         return make_word_profile_figure(
-            _series(data, columns), measure_label=label, **fonts
+            _series(data, columns),
+            measure_label=label,
+            subject=detail.subject,
+            spread_label=detail.spread_label,
+            aggregate=detail.aggregate,
+            **fonts,
         )
     if kind == "distribution":
         groups = {
             name: group["value"].dropna().to_numpy()
             for name, group in _series(data, columns).items()
         }
-        return make_distribution_figure(groups, metric_label=label, **fonts)
+        return make_distribution_figure(
+            groups, metric_label=label, kind=detail.distribution_kind, **fonts
+        )
     if kind == "difference":
+        if group_labels is not None and len(group_labels) != 2:
+            raise ValueError("A difference needs two group labels.")
         label_a, label_b = group_labels or ("Group A", "Group B")
         return make_difference_profile_figure(
             data, measure_label=label, label_a=label_a, label_b=label_b, **fonts
@@ -2699,18 +2780,16 @@ def _corpus_figure(
             categorical=categorical,
             **fonts,
         )
-    raise ValueError(
-        "kind must be 'overview', 'profile', 'distribution', 'difference' or 'feature'."
-    )
+    return _detail_figure(data, kind, columns, detail, fonts, group_labels=group_labels)
 
 
 def _requested_window(value: object) -> tuple[int, int] | None:
     return fixation_window(value) if value is not None else None
 
 
-def _apply_fix_index_range(
+def _apply_fixation_index_range(
     trial_fixations: pd.DataFrame,
-    fix_index_range: tuple[int, int] | None,
+    fixation_index_range: tuple[int, int] | None,
     pid: str,
     tid: str,
 ) -> pd.DataFrame:
@@ -2719,14 +2798,14 @@ def _apply_fix_index_range(
     The headless form of the app's fixation-index slider: both bounds inclusive,
     1-based, and applied only to the frame that feeds the figure. Raises rather
     than silently drawing an empty scanpath when the window misses the trial."""
-    if fix_index_range is None:
+    if fixation_index_range is None:
         return trial_fixations
-    lo, hi = fix_index_range
+    lo, hi = fixation_index_range
     if trial_fixations.empty:
         return trial_fixations
     if "order_in_trial" not in trial_fixations.columns:
         raise ValueError(
-            "fix_index_range needs the 'order_in_trial' column, which "
+            "fixation_index_range needs the 'order_in_trial' column, which "
             "load_scanpath_data() adds during normalization — pass the frames it "
             "returns."
         )
@@ -2734,7 +2813,7 @@ def _apply_fix_index_range(
     if windowed.empty:
         order = trial_fixations["order_in_trial"]
         raise ValueError(
-            f"fix_index_range=({lo}, {hi}) selects no fixations: participant={pid!r}, "
+            f"fixation_index_range=({lo}, {hi}) selects no fixations: participant={pid!r}, "
             f"trial={tid!r} has {len(trial_fixations)} fixations "
             f"(order_in_trial {int(order.min())}–{int(order.max())})."
         )
@@ -2764,7 +2843,7 @@ _NAMED_FIGURE_PARAMS = frozenset(
         "raw_gaze",
         "illustration",
         "illustration_label",
-        "fix_index_range",
+        "fixation_index_range",
         "column_names",
     }
 )
@@ -2783,6 +2862,9 @@ def _reject_unknown_options(
     parts = []
     for key in unknown:
         # The builders' named parameters too: `canvas=` means `canvas_size=`.
+        if (name := RENAMED_KEYWORDS.get(key)) in {*valid, *_NAMED_FIGURE_PARAMS}:
+            parts.append(f"{key!r} (it is now {name!r})")
+            continue
         close = difflib.get_close_matches(
             key, sorted(set(valid) | _NAMED_FIGURE_PARAMS), n=3, cutoff=0.6
         )
@@ -2829,14 +2911,14 @@ _ONE_COLUMN_OPTIONS = (
     "highlight_column",
     "heatmap_metric",
     "word_hover_measure",
-    "word_heatmap_col",
+    "heatmap_column",
     "x_field",
     "y_field",
 )
 _COLUMN_LIST_OPTIONS = ("word_hover_fields", "fixation_hover_fields")
 #: …and of those, the ones naming a column of the words table.
 _WORD_OPTIONS = frozenset(
-    ("highlight_column", "word_hover_measure", "word_heatmap_col", "word_hover_fields")
+    ("highlight_column", "word_hover_measure", "heatmap_column", "word_hover_fields")
 )
 
 
@@ -2974,7 +3056,7 @@ def _check_picked_items(
 ) -> None:
     """Raise when ``selected_fixations`` or ``selected_words`` names an item
     the reading does not have. An empty table is not checked."""
-    from .selection import fixation_names, names_of_words, picked_names
+    from .dataio.selection import fixation_names, names_of_words, picked_names
 
     if not (overrides.get("selected_fixations") or overrides.get("selected_words")):
         return
@@ -3027,7 +3109,7 @@ def _apply_drift_correction(
             f"drift correction is not fully integrated yet). Set "
             f"{EXPERIMENTAL_ENV_VAR}=1 to enable it, or pass drift_correction=None."
         )
-    from . import alignment as _alignment  # local: pulls in scipy
+    from .analysis import alignment as _alignment  # local: pulls in scipy
 
     name = str(method).lower()
     if name not in _alignment.ALGORITHMS:
@@ -3115,10 +3197,10 @@ def _check_canvas_size(canvas_size: Iterable[object] | None) -> None:
 #: `illustration_shows_raw_gaze`, not an entry here: a link carrying the preset
 #: leaves the layer to the app, which applies the same rule.
 ILLUSTRATION_PRESET = {
-    "show_words": False,
-    "show_word_labels": True,
+    "show_word_boxes": False,
+    "show_text": True,
     "show_fixations": True,
-    "show_order": False,
+    "show_fixation_index": False,
     "show_saccades": True,
     "show_saccade_arrows": False,
     "show_heatmap": False,
@@ -3143,7 +3225,7 @@ def _declared_font_family(words: pd.DataFrame | None, font_family: str | None) -
     as the app's font control snaps to it."""
     if font_family is not None:
         return font_family
-    from .data import declared_font_family
+    from .dataio.data import declared_font_family
 
     return declared_font_family(words) or FONT_FAMILY
 
@@ -3189,7 +3271,7 @@ def figure_from_settings(
     """
     from dataclasses import replace
 
-    from .saved_view import read_view
+    from .figures.saved_view import read_view
 
     requested_mode = overrides.pop("mode", None)
     view = read_view(
@@ -3237,7 +3319,7 @@ def figure_from_settings(
         overrides=overrides,
     )
     if not report.empty:
-        from .preprocessing import annotate_report, report_row
+        from .analysis.preprocessing import annotate_report, report_row
 
         pid, tid = resolve_trial(
             words,
@@ -3319,7 +3401,7 @@ def _draw_saved_view(
     extra_tables: Mapping[str, Mapping[str, Any]],
     overrides: dict[str, Any],
 ) -> go.Figure:
-    from .saved_view import drawable_extras
+    from .figures.saved_view import drawable_extras
 
     options: dict[str, Any] = dict(view.call_arguments(explicit=False))
     if isinstance(view.canvas, DatasetCanvas):
@@ -3424,7 +3506,7 @@ def _saved_extra_options(
     """Add a saved comparison's drawable scanpaths C and D (``extras``) to
     ``options``, each on the tables its dataset was given (``extra_tables``,
     by letter)."""
-    from .saved_view import extra_scanpaths
+    from .figures.saved_view import extra_scanpaths
 
     if extras:
         options["extra_scanpaths"] = [
@@ -3450,7 +3532,7 @@ def plot_scanpath(
     raw_gaze: pd.DataFrame | None = None,
     drift_correction: str | None = None,
     drift_connectors: bool = False,
-    fix_index_range: tuple[int, int] | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
     illustration: bool = False,
     illustration_label: str = "auto",
     title: str = "",
@@ -3502,7 +3584,7 @@ def plot_scanpath(
         drift_correction: Experimental. Without ``SCANPATH_EXPERIMENTAL=1``, anything
             but ``None`` or ``"off"`` raises ``ValueError``.
         drift_connectors: Experimental, with ``drift_correction``.
-        fix_index_range: ``(start, end)``: draw only fixations ``start`` to ``end`` of
+        fixation_index_range: ``(start, end)``: draw only fixations ``start`` to ``end`` of
             the trial, 1-based and both inclusive. The app's **Filters & highlights** →
             **Fixations** → *Index range*.
         illustration: Apply the Illustration design: fixations snapped to their lines,
@@ -3530,7 +3612,7 @@ def plot_scanpath(
               rows carry (from ``load_scanpath_data(image_root=…)`` or
               [`attach_stimulus_images`][scanpath_studio.api.attach_stimulus_images];
               the sample data ships its pages), at its ``image_x`` / ``image_y``. A
-              ``background_image=`` you pass wins.
+              ``stimulus_image=`` you pass wins.
             - ``fixation_snap_to_line=True`` moves each fixation up or down onto its
               text line, keeping its x: its word's line, else the nearest.
               ``fixation_snap_position`` says where, in line heights from the line's
@@ -3601,12 +3683,14 @@ def plot_scanpath(
     # Window first, correct second — the app's order (tabs._slice_fix_range runs
     # before alignment.correct), so a windowed correction sees only the kept
     # fixations.
-    fix_index_range = _requested_window(fix_index_range)
-    trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
+    fixation_index_range = _requested_window(fixation_index_range)
+    trial_fixations = _apply_fixation_index_range(
+        trial_fixations, fixation_index_range, pid, tid
+    )
     settings = _figure_kwargs(figure_overrides)
     label_mode = _label_mode(illustration_label)
     if "illustration_reasons" not in figure_overrides:
-        from .illustration import illustration_reasons, resolve_label_reasons
+        from .analysis.illustration import illustration_reasons, resolve_label_reasons
 
         settings["illustration_reasons"] = resolve_label_reasons(
             label_mode,
@@ -3616,8 +3700,8 @@ def plot_scanpath(
                     "align_algorithm": drift_correction,
                     "playback_speed": 1.0,
                 },
-                synthetic=_made_up(words, fixations, raw_gaze),
-                fix_index_range=fixation_range(trial_fixations),
+                synthetic=is_authored(words, fixations, raw_gaze),
+                fixation_index_range=fixation_range(trial_fixations),
                 full_fixation_range=full_fix_range,
             ),
         )
@@ -3737,8 +3821,8 @@ def animate_scanpath(
     compact: bool | None = None,
     playback_speed: float = 1.0,
     autoplay: bool = True,
-    fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: ComparisonWindow | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
+    fixation_index_range_b: ComparisonWindow | None = None,
     illustration_label: str = "auto",
     title: str = "",
     caption: str = "",
@@ -3813,10 +3897,10 @@ def animate_scanpath(
         autoplay: Start the saved HTML's replay when it opens, at ``playback_speed``.
             ``False`` saves it paused, to start with ▶ Play. A GIF or MP4 always plays
             from its first frame.
-        fix_index_range: ``(start, end)``: replay only that window of the trial's
+        fixation_index_range: ``(start, end)``: replay only that window of the trial's
             fixations, 1-based and inclusive. In a co-animation it windows A only, as in
             the app, where A's slider never cuts B.
-        fix_index_range_b: B's window, in a co-animation. ``"all"`` keeps every fixation.
+        fixation_index_range_b: B's window, in a co-animation. ``"all"`` keeps every fixation.
         illustration_label: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         title: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         caption: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -3843,8 +3927,8 @@ def animate_scanpath(
               hold one trial.
             - ``style_a`` / ``style_b``: each scanpath's style, with the keys
               [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] takes for
-              markers and saccades (``fix_color``, ``marker_size_range``, ``opacity``,
-              ``hollow``, ``saccade_color``, ``saccade_style``, ``saccade_width``), so
+              markers and saccades (``fixation_color``, ``marker_size_range``, ``fixation_opacity``,
+              ``hollow_fixations``, ``saccade_color``, ``saccade_style``, ``saccade_width``), so
               the replay and the static comparison draw each trial alike. A lone replay
               ignores them.
             - ``fixation_flags_b``: B's own fixation flags. ``None`` uses A's
@@ -3864,7 +3948,7 @@ def animate_scanpath(
         ValueError: The selected reading has neither visible fixations nor
             timestamped gaze samples to replay.
         ValueError: An option the replay does not take (the message names the valid
-            ones), a style naming ``saccade_classes`` (the replay has no saccade-class
+            ones), a style naming ``saccade_types`` (the replay has no saccade-class
             filter), or B frames holding several trials without ``trial_b``.
         MissingOnsetsError: Some fixation has no recorded start time and
             ``estimate_onsets`` is off. A ``ValueError``.
@@ -3909,7 +3993,7 @@ def animate_scanpath(
         or animation_overrides.get("show_saccades", True)
         or (
             animation_overrides.get("highlight_current_word", False)
-            and animation_overrides.get("show_word_labels", True)
+            and animation_overrides.get("show_text", True)
             and not animation_overrides.get("redact_text", False)
         )
     )
@@ -3918,7 +4002,7 @@ def animate_scanpath(
             participant=participant,
             trial=trial,
             screen=screen,
-            window=fix_index_range,
+            window=fixation_index_range,
             setup=setup,
             canvas_size=canvas_size,
         ),
@@ -3934,7 +4018,7 @@ def animate_scanpath(
         screen=screen_b,
         dataset=dataset_b,
         setup=setup_b,
-        window=fix_index_range_b,
+        window=fixation_index_range_b,
     )
     reading_b = _select_replay_b(request_b, reading_a, (words, fixations, raw_gaze))
     show_samples = animation_overrides["show_raw_gaze"]
@@ -4086,8 +4170,14 @@ def _replay_options(
     overrides = {k: v for k, v in overrides.items() if k in valid or k in explicit}
     unknown = explicit - valid
     if unknown:
+        named = [
+            f"{name} (it is now {RENAMED_KEYWORDS[name]})"
+            if RENAMED_KEYWORDS.get(name) in valid
+            else name
+            for name in sorted(unknown)
+        ]
         raise ValueError(
-            f"animate_scanpath() does not support: {', '.join(sorted(unknown))}. "
+            f"animate_scanpath() does not support: {', '.join(named)}. "
             "figure_options('animation') lists the options it takes."
         )
     styles = [
@@ -4099,9 +4189,9 @@ def _replay_options(
         ),
     ]
     for side, style in styles:
-        if isinstance(style, dict) and style.get("saccade_classes") is not None:
+        if isinstance(style, dict) and style.get("saccade_types") is not None:
             raise ValueError(
-                f"{side}['saccade_classes'] filters a comparison figure's "
+                f"{side}['saccade_types'] filters a comparison figure's "
                 "saccades; the co-animation has no saccade-class filter. Drop "
                 "it, or draw the pair with compare_scanpaths."
             )
@@ -4134,7 +4224,7 @@ class _ReplayA:
 @dataclass(frozen=True)
 class _ReplayRequestA:
     """The scanpath A ``animate_scanpath`` was asked to replay: its
-    ``participant``, ``trial`` and ``screen``, its ``fix_index_range``, and
+    ``participant``, ``trial`` and ``screen``, its ``fixation_index_range``, and
     the ``setup`` / ``canvas_size`` that state its screen."""
 
     participant: str | None
@@ -4175,7 +4265,7 @@ def _select_replay_a(
         )
     full_fix_range = fixation_range(trial_fixations)
     window = _requested_window(request.window)
-    trial_fixations = _apply_fix_index_range(trial_fixations, window, pid, tid)
+    trial_fixations = _apply_fixation_index_range(trial_fixations, window, pid, tid)
     trial_samples = _samples_in_window(
         trial_samples, trial_fixations, window, full_fix_range
     )
@@ -4226,7 +4316,7 @@ def _samples_in_window(
 class _ReplayRequestB:
     """The scanpath B ``animate_scanpath`` was asked to co-animate: its
     ``trial_b``, ``words_b`` / ``fixations_b`` / ``raw_gaze_b``, ``screen_b``,
-    ``dataset_b``, ``setup_b`` and ``fix_index_range_b``."""
+    ``dataset_b``, ``setup_b`` and ``fixation_index_range_b``."""
 
     trial: tuple[str, str] | None
     words: pd.DataFrame | None
@@ -4267,7 +4357,7 @@ class _ReplayB:
 
     def qualified(self, dataset: str) -> Self:
         """B with its participant IDs prefixed by its ``dataset``'s name."""
-        from .readings import qualify_for_compare
+        from .dataio.readings import qualify_for_compare
 
         words, fixations = (
             None if frame is None else qualify_for_compare(frame, dataset)
@@ -4320,7 +4410,7 @@ def _select_replay_b(
     window = None if requested == "all" else requested
     if window is not None and fixations_b is not None:
         pid_b, tid_b = (str(v) for v in (request.trial or ("B", "B")))
-        fixations_b = _apply_fix_index_range(fixations_b, window, pid_b, tid_b)
+        fixations_b = _apply_fixation_index_range(fixations_b, window, pid_b, tid_b)
         samples_b = _samples_in_window(samples_b, fixations_b, window, full_range)
     return _ReplayB(words_b, fixations_b, samples_b, window, full_range)
 
@@ -4425,7 +4515,7 @@ def _render_replay_labels(
     """Fill in a saved `ReplayLabel` (``label_a`` / ``label_b``) for the
     reading it labels as drawn: its ids, frames, requested screen and
     window."""
-    from .saved_view import ReplayLabel
+    from .figures.saved_view import ReplayLabel
 
     reading_a, reading_b = readings
     for key, ids, tables, page, window in (
@@ -4477,21 +4567,21 @@ def _replay_illustration_reasons(
     """The co-animation's Illustration label reasons under ``label_mode``:
     each reading's flags and window against its whole range, and whether any
     of ``frames`` is made up."""
-    from .illustration import illustration_reasons, resolve_label_reasons
+    from .analysis.illustration import illustration_reasons, resolve_label_reasons
 
     reading_a, reading_b = readings
     reasons = illustration_reasons(
         settings,
-        synthetic=_made_up(*frames),
+        synthetic=is_authored(*frames),
         # The replay draws neither the snap nor the arcs.
         static=False,
-        fix_index_range=reading_a.window,
+        fixation_index_range=reading_a.window,
         full_fixation_range=reading_a.full_range,
         # B's own flags and window, when it co-animates.
         fixation_flags_b=settings.get("fixation_flags_b")
         if reading_b.fixations is not None
         else None,
-        fix_index_range_b=reading_b.window,
+        fixation_index_range_b=reading_b.window,
         full_fixation_range_b=reading_b.full_range,
         extra_filters=[
             (extra.fixation_flags, reading.window, reading.full_range)
@@ -4683,7 +4773,7 @@ def _refuse_co_animation_across_screens(
     off its data (``frames_b``: its words and fixations) when the caller did not
     state it. ``side`` is the reading's letter, C or D for a later one.
     """
-    from .experimental_setup import IncomparableScreensError, setups_comparable
+    from .dataio.experimental_setup import IncomparableScreensError, setups_comparable
 
     words_b, fixations_b = frames_b
     setup_param = _reading_params(
@@ -4838,13 +4928,13 @@ def _windowed_extra(
         fixations.get("order_in_trial", pd.Series(dtype=float)), errors="coerce"
     ).dropna()
     full_range = None if order.empty else (int(order.min()), int(order.max()))
-    requested = comparison_window(extra.fix_index_range)
+    requested = comparison_window(extra.fixation_index_range)
     window = None if requested == "all" else requested
     if window is not None:
         pid, tid = (str(value) for value in extra.trial)
-        fixations = _apply_fix_index_range(fixations, window, pid, tid)
+        fixations = _apply_fixation_index_range(fixations, window, pid, tid)
     if qualify and extra.dataset is not None:
-        from .readings import qualify_for_compare
+        from .dataio.readings import qualify_for_compare
 
         fixations = qualify_for_compare(fixations, extra.dataset)
         if words is not None:
@@ -4852,7 +4942,7 @@ def _windowed_extra(
     return _ExtraReplay(words, fixations, window, full_range, position=0)
 
 
-def render_parent_trial(
+def render_trial_screens(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
     participant: str | None = None,
@@ -4896,7 +4986,7 @@ def render_parent_trial(
             no screens to choose from, a screen named in ``screens`` with no
             fixations to replay, or a replay of a trial no screen of which has any.
     """
-    return _render_parent_trial(
+    return _render_trial_screens(
         words,
         fixations,
         participant,
@@ -4967,7 +5057,7 @@ def _time_transition(previous: go.Figure, fig: go.Figure) -> None:
         prev_meta["transition_after_ms"] = max(0.0, start - prev_start - times[-1])
 
 
-def _render_parent_trial(
+def _render_trial_screens(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
     participant: str | None,
@@ -4992,7 +5082,7 @@ def _render_parent_trial(
     # Read here under the internal names; the renderers take the frames as
     # given and name their figures as they were named.
     catalog = _cn.to_canonical_frame(
-        list_parts(words, fixations, pid, tid, raw_gaze=raw_gaze)
+        list_screens(words, fixations, pid, tid, raw_gaze=raw_gaze)
     )
     if catalog.empty:
         if screens is not None:
@@ -5125,8 +5215,8 @@ def compare_scanpaths(
     extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]] = (),
     base_font_size: int = 16,
     font_family: str | None = None,
-    fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: ComparisonWindow | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
+    fixation_index_range_b: ComparisonWindow | None = None,
     drift_correction: str | None = None,
     title: str = "",
     caption: str = "",
@@ -5138,7 +5228,7 @@ def compare_scanpaths(
 
     **Multipart trials.** Each scanpath is one screen, never a whole multipart trial:
     every screen is its own coordinate space, so pooling them would draw saccades across
-    page boundaries. ``list_parts()`` lists the screens.
+    page boundaries. ``list_screens()`` lists the screens.
 
     **A B without fixations.** B may be any reading ``list_trials`` lists: one only
     the words or the raw gaze has is drawn without a scanpath (its word boxes and
@@ -5171,17 +5261,17 @@ def compare_scanpaths(
 
     | Key | What it sets | Left out |
     | --- | --- | --- |
-    | ``fix_color`` | Fixation markers and index numbers | The scanpath's palette color |
+    | ``fixation_color`` | Fixation markers and index numbers | The scanpath's palette color |
     | ``saccade_color`` | Saccade lines | The scanpath's palette color |
     | ``marker_size_range`` | Smallest and largest fixation markers | The figure's ``marker_size_range`` |
-    | ``opacity``, ``hollow`` | Its fixation markers | Its default |
+    | ``fixation_opacity``, ``hollow_fixations`` | Its fixation markers | Its default |
     | ``saccade_style``, ``saccade_width`` | Its saccade lines | Its default |
-    | ``box_color`` | The outline of that reading's word boxes | Its ``fix_color`` |
-    | ``box_fill_color`` | Their fill | ``word_box_fill_color`` |
-    | ``box_line_opacity``, ``box_fill_opacity`` | Their outline's and fill's opacity, 0–1 (0 hides it) | ``word_box_line_opacity``, ``word_box_fill_opacity`` |
-    | ``raw_gaze_color`` | That reading's raw-gaze samples | Its ``fix_color`` |
+    | ``word_box_color`` | The outline of that reading's word boxes | Its ``fixation_color`` |
+    | ``word_box_fill_color`` | Their fill | ``word_box_fill_color`` |
+    | ``word_box_line_opacity``, ``word_box_fill_opacity`` | Their outline's and fill's opacity, 0–1 (0 hides it) | ``word_box_line_opacity``, ``word_box_fill_opacity`` |
+    | ``raw_gaze_color`` | That reading's raw-gaze samples | Its ``fixation_color`` |
     | ``heatmap_colorscale`` | That reading's word-box heatmap color scale, on the range both share; two different scales get a color bar each | ``heatmap_colorscale`` |
-    | ``fixation_flags``, ``saccade_classes`` | That scanpath's own filters, in place of the figure's | The figure's |
+    | ``fixation_flags``, ``saccade_types`` | That scanpath's own filters, in place of the figure's | The figure's |
 
     For a replay of two scanpaths, see
     [`animate_scanpath`][scanpath_studio.api.animate_scanpath] for the supported styles.
@@ -5233,9 +5323,9 @@ def compare_scanpaths(
         base_font_size: The base font size in px.
         font_family: The font family. Left out, the font the data declares for
             its stimulus (OneStop's Lucida Sans Typewriter), else ``monospace``.
-        fix_index_range: ``(start, end)``: draw only that window of both scanpaths'
+        fixation_index_range: ``(start, end)``: draw only that window of both scanpaths'
             fixations.
-        fix_index_range_b: B's own window, as the app's B slider sets it. Pass
+        fixation_index_range_b: B's own window, as the app's B slider sets it. Pass
             ``"all"`` to keep every fixation on B when A has a window.
         drift_correction: Experimental, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -5248,11 +5338,11 @@ def compare_scanpaths(
         **figure_overrides: Any figure option a comparison takes
             (``figure_options("comparison")``). Some act per scanpath:
 
-            - ``fixation_flags`` and ``saccade_classes`` filter both scanpaths, unless a
+            - ``fixation_flags`` and ``saccade_types`` filter both scanpaths, unless a
               style gives one its own.
-            - ``background_image`` is A's page. A split layout draws B's panel over
-              ``background_image_b`` (with ``background_image_size_b`` /
-              ``background_image_origin_b``), and over nothing without it, never A's,
+            - ``stimulus_image`` is A's page. A split layout draws B's panel over
+              ``stimulus_image_b`` (with ``stimulus_image_size_b`` /
+              ``stimulus_image_origin_b``), and over nothing without it, never A's,
               since sharing a dataset says nothing about sharing a page.
             - ``show_stimulus_image=True`` takes each reading's own page from its rows:
               a split layout draws A's and B's, each in its panel, and an overlay the
@@ -5310,7 +5400,7 @@ def compare_scanpaths(
         raw_gaze=raw_gaze,
         screen=screen,
         setup=setup,
-        window=_requested_window(fix_index_range),
+        window=_requested_window(fixation_index_range),
     )
     # B and the extras read alike: their own frames make them another
     # dataset's, namespaced by its name; without them they are A's dataset's.
@@ -5323,7 +5413,7 @@ def compare_scanpaths(
             screen=screen_b,
             raw_gaze=raw_gaze_b,
             setup=setup_b,
-            fix_index_range=fix_index_range_b,
+            fixation_index_range=fixation_index_range_b,
         ),
         *extras,
     ]
@@ -5361,7 +5451,7 @@ def compare_scanpaths(
 
     for reading in readings:
         _finish_compare_reading(
-            reading, _requested_window(fix_index_range), fields, drift_correction
+            reading, _requested_window(fixation_index_range), fields, drift_correction
         )
     labels = _with_extra_labels(readings, labels, extras)
     merged_words, merged_fix, merged_raw = _merged_compare_frames(readings)
@@ -5506,7 +5596,7 @@ def _merged_compare_frames(
     readings: Sequence[_CompareReading],
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
     """Keep each occurrence in its own slot for every layer."""
-    from .readings import comparison_frame
+    from .dataio.readings import comparison_frame
 
     samples = [r.trial_raw for r in readings]
     return (
@@ -5523,8 +5613,8 @@ def _compare_illustration_reasons(
     drift_correction: str | None,
 ) -> list[str]:
     """Use each drawn path's own effective filter and actual fixation range."""
-    from .illustration import illustration_reasons, resolve_label_reasons
-    from .plots import scanpath_styles
+    from .analysis.illustration import illustration_reasons, resolve_label_reasons
+    from .figures.plots import scanpath_styles
 
     styles = scanpath_styles(settings, len(readings))
     return resolve_label_reasons(
@@ -5541,7 +5631,7 @@ def _compare_illustration_reasons(
                 for reading, style in zip(readings, styles, strict=True)
                 if not reading.trial_fix.empty
             ],
-            synthetic=_made_up(
+            synthetic=is_authored(
                 *(
                     frame
                     for r in readings
@@ -5718,7 +5808,7 @@ def _later_reading(
         dataset=spec.dataset or f"Dataset {letter}",
         screen=spec.screen,
         setup=spec.setup,
-        window=spec.fix_index_range,
+        window=spec.fixation_index_range,
     )
 
 
@@ -5801,7 +5891,7 @@ def _resolve_later_screen(
 
 def _gate_compare_overlay(reading: _CompareReading, screen_a: _ScreenA) -> None:
     """Refuse an overlay of ``reading`` on a screen of another size than A's."""
-    from .experimental_setup import IncomparableScreensError, setups_comparable
+    from .dataio.experimental_setup import IncomparableScreensError, setups_comparable
 
     comparable, note = setups_comparable(
         screen_a.setup, cast("SetupSnapshot", reading.resolved)
@@ -5841,7 +5931,7 @@ def _finish_compare_reading(
 ) -> None:
     """Namespace, window, drift-correct and place ``reading``'s frames as the
     figure draws them."""
-    from .readings import qualified_participant, qualify_for_compare
+    from .dataio.readings import qualified_participant, qualify_for_compare
 
     if reading.cross:
         dataset = cast("str", reading.dataset)
@@ -5860,7 +5950,7 @@ def _finish_compare_reading(
         # have no slider and keep every fixation, in the replay as here.
         window = window_a if reading.letter == "B" else "all"
     reading.full_range = fixation_range(reading.trial_fix)
-    reading.trial_fix = _apply_fix_index_range(
+    reading.trial_fix = _apply_fixation_index_range(
         reading.trial_fix,
         None if window == "all" else window,
         reading.pid,
@@ -5874,7 +5964,7 @@ def _finish_compare_reading(
                 f"{EXPERIMENTAL_ENV_VAR}=1 to enable it, or pass "
                 "drift_correction=None."
             )
-        from .alignment import correct
+        from .analysis.alignment import correct
 
         reading.trial_fix, _ = correct(
             reading.trial_fix, reading.trial_words, drift_correction
@@ -5929,7 +6019,7 @@ def publication_figure(
     Use the returned recipe with save_publication or open its JSON in Prepare figure.
     The recipe includes the plotted data and embedded images.
     """
-    from .publication import project, source
+    from .figures.publication import project, source
 
     def kind(fig: go.Figure) -> str:
         meta = fig.layout.meta or {}
@@ -5959,7 +6049,7 @@ def publication_figure(
 
 def save_publication(recipe: dict[str, Any], path: str | Path) -> Path:
     """Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4."""
-    from .publication import save
+    from .figures.publication import save
 
     return save(recipe, path)
 
@@ -5970,7 +6060,7 @@ def save_panel_proof(fig: go.Figure, path: str | Path, *, width_mm: float) -> Pa
     Both readings must have matching screen dimensions. The panel order, letters,
     shared scales, legends and relative size of the stimulus come from `compare_scanpaths`.
     """
-    from .panel_proof import svg
+    from .figures.panel_proof import svg
 
     path = Path(path)
     if path.suffix.lower() != ".svg":
@@ -6012,15 +6102,21 @@ def save_figure(
             FAQ](faq.md#export-fails) for its setup.
             Use ``.publication.json`` for an editable recipe or ``.publication.html``
             for the offline figure editor.
-        scale: The render's scale factor: 2 for a static image and 1 (the
-            on-screen size) for a GIF or MP4 unless given.
-        width: The image width in px, overriding the figure's own. Ignored for
-            ``.html``; a GIF or MP4 refuses it, keeping the replay's own size.
-        height: The image height in px, likewise.
+        scale: The size of the file against the figure's own: 2 for a static image and
+            1 (the on-screen size) for a GIF or MP4 unless given. Beside ``width`` or
+            ``height`` it multiplies them, and is 1 unless given.
+        width: The image width in px. The whole figure is enlarged or shrunk to it,
+            text, markers and lines included: ``width=2560, height=1440`` draws a
+            2560 x 1440 screen at its own size, if the figure has no title or
+            caption around it. The height follows the figure's shape unless given.
+            Ignored for ``.html``; a GIF or MP4 refuses it, keeping the replay's own
+            size.
+        height: The image height in px, likewise. A width and height of another shape
+            than the figure's leave room around a scanpath, and stretch a chart's axes.
         width_mm: A PNG's print width in mm, as the app's Export → *Current figure* sets
             it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the
-            figure's aspect, with the dpi written into the file. It replaces ``scale``,
-            which is refused beside it.
+            figure's aspect, with the dpi written into the file. It replaces ``width``,
+            ``height`` and ``scale``, which are refused beside it.
         width_in: The same in inches.
         dpi: The resolution for ``width_mm`` / ``width_in``. Default 300.
         proof_width_mm: Total manuscript width of a split comparison SVG, as in
@@ -6086,18 +6182,17 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
             _write_html(fig, staged)
             stamp_file(staged)
         case Image(fmt=fmt, width=width, height=height, scale=scale):
-            staged.write_bytes(_static_bytes(fig, fmt, width, height, scale))
-        case PrintImage(
-            print_width=value, unit=unit, dpi=given, width=width, height=height
-        ):
+            layout = _export.sized_layout(_layout_size(fig), width, height, scale)
+            staged.write_bytes(_static_bytes(fig, fmt, *layout))
+        case PrintImage(print_width=value, unit=unit, dpi=given):
             dpi = int(given or _export.DEFAULT_PRINT_DPI)
-            base = int(width or fig.layout.width or 700)
-            scale = _export.print_scale(base, value, unit, dpi)
-            staged.write_bytes(_static_bytes(fig, "png", width, height, scale))
+            size = _layout_size(fig)
+            scale = _export.print_scale(size[0], value, unit, dpi)
+            staged.write_bytes(_static_bytes(fig, "png", *size, scale))
             _export.set_png_dpi(staged, dpi)
             stamp_file(staged)
         case Video(fmt=fmt, scale=scale, frame_cap=cap):
-            from .animation_export import export_animation
+            from .figures.animation_export import export_animation
 
             staged.write_bytes(
                 export_animation(fig, fmt=fmt, scale=scale, max_frames=cap)
@@ -6108,21 +6203,26 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
             assert_never(spec)
     if isinstance(spec, Image | PrintImage) and spec.compact:
         # Last, over the finished file: it keeps the dpi and the citation.
-        from .export_png import compact_png as compress
+        from .figures.export_png import compact_png as compress
 
         staged.write_bytes(compress(staged.read_bytes()))
 
 
+def _layout_size(fig: go.Figure) -> tuple[float, float]:
+    """The size in px ``fig`` is laid out at."""
+    return (
+        float(fig.layout.width or pio.defaults.default_width),
+        float(fig.layout.height or pio.defaults.default_height),
+    )
+
+
 def _static_bytes(
-    fig: go.Figure, fmt: str, width: int | None, height: int | None, scale: float
+    fig: go.Figure, fmt: str, width: float, height: float, scale: float
 ) -> bytes:
-    """``fig`` rendered by Kaleido, at ``width`` x ``height`` px when given."""
+    """``fig`` laid out at ``width`` x ``height`` px and rendered by Kaleido at
+    ``scale``."""
     return _export.render_static_figure_bytes(
-        fig,
-        fmt=fmt,
-        width=width or fig.layout.width or pio.defaults.default_width,
-        height=height or fig.layout.height or pio.defaults.default_height,
-        scale=scale,
+        fig, fmt=fmt, width=width, height=height, scale=scale
     )
 
 
@@ -6323,7 +6423,7 @@ def export_bundle(
         path: The ``.zip`` file to write. An existing file is replaced only once
             the new bundle is complete.
         options: What goes in, as an
-            [`ExportOptions`][scanpath_studio.export.ExportOptions]: the figure
+            [`ExportOptions`][scanpath_studio.figures.export.ExportOptions]: the figure
             formats, tables, file names, trials and screens. Left out, a PNG
             and an SVG of every trial's figure and its settings file.
         raw_gaze: Samples from [`load_raw_gaze`][scanpath_studio.api.load_raw_gaze],
@@ -6445,8 +6545,7 @@ def export_bundle(
     # What the app's settings file records beside the figure options.
     settings.update(
         illustration_label=label_mode,
-        stimulus_image_opacity=settings["background_image_opacity"],
-        synthetic_source=_made_up(words, fixations, raw_gaze),
+        synthetic_source=is_authored(words, fixations, raw_gaze),
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
     )
@@ -6454,7 +6553,7 @@ def export_bundle(
         settings.setdefault(
             "show_raw_gaze", not illustration or illustration_shows_raw_gaze(fixations)
         )
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     tables = _metadata_by_grain(metadata)
     _check_metadata_fields(options, tables)
@@ -6639,8 +6738,8 @@ def _check_bundle_option_values(options: ExportOptions) -> None:
         )
     for name, value, low, high in (
         ("png_scale", options.png_scale, 1, 4),
-        ("print_dpi", options.print_dpi, 50, 1200),
-        ("print_width_mm", options.print_width_mm, 1, 1000),
+        ("dpi", options.dpi, 50, 1200),
+        ("width_mm", options.width_mm, 1, 1000),
     ):
         if value is not None and not low <= value <= high:
             raise ValueError(f"options.{name} is {low} to {high}; got {value}.")
@@ -6651,7 +6750,7 @@ def _bundle_annotations(annotations: object) -> list[dict[str, Any]] | None:
     `write_annotations` reads them, or ``None`` for no ``annotations.json``."""
     if annotations is None:
         return None
-    from .annotations import store_to_records
+    from .dataio.annotations import store_to_records
 
     return store_to_records(_annotation_entries(annotations)[0])
 
@@ -6660,7 +6759,7 @@ def _check_metadata_fields(
     options: ExportOptions, tables: dict[Grain, MetadataTable]
 ) -> None:
     """Refuse a metadata field the options name that its table lacks."""
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     for grain in _metadata.Grain:
         fields = options.metadata_fields_for(grain)
@@ -6700,8 +6799,8 @@ def _bundle_trials(
 ) -> pd.DataFrame:
     """The trial list the app's bundle starts from: every trial any table has,
     in the trial picker's order, with the metadata fields joined on."""
-    from . import metadata as _metadata
-    from .readings import bundle_readings
+    from .dataio import metadata as _metadata
+    from .dataio.readings import bundle_readings
 
     combos = bundle_readings(fixations, words, raw_gaze)
     readings = (
@@ -6738,7 +6837,7 @@ _COMPARE_SOURCE_KEYS = (
     "fixations",
     "raw_gaze",
     "word_schema",
-    "fix_schema",
+    "fixation_schema",
     "raw_gaze_schema",
     "derive",
 )
@@ -6747,7 +6846,7 @@ _COMPARE_SOURCE_KEYS = (
 def _named_loader(loader: str, options: dict[str, Any], param: str) -> ReadingFiles:
     """The `ReadingFiles` of a built-in or public dataset, which ``param`` names
     by ``source`` as ``figure_code`` names A's, with its loader's options."""
-    from .code_snippet import dataset_loaders
+    from .figures.code_snippet import dataset_loaders
 
     loaders = dataset_loaders()
     if not isinstance(loader, str) or loader not in loaders:
@@ -6764,8 +6863,8 @@ def _named_loader(loader: str, options: dict[str, Any], param: str) -> ReadingFi
     return ReadingFiles(
         loader=loader,
         loader_options=options,
-        # The sample data and the example study have samples of their own.
-        raw_gaze=() if loader in ("demo", "example") else None,
+        # The sample data has samples of its own.
+        raw_gaze=() if loader == "demo" else None,
     )
 
 
@@ -6806,7 +6905,7 @@ def _snippet_compare_tables(
         "fixations": paths("fixations"),
         "schemas": {
             option: dict(options[option])
-            for option in ("word_schema", "fix_schema", "raw_gaze_schema")
+            for option in ("word_schema", "fixation_schema", "raw_gaze_schema")
             if options.get(option)
         },
     }
@@ -6828,7 +6927,7 @@ _COMPARE_EXTRA_KEYS = (
     "screen",
     "label",
     "style",
-    "fix_index_range",
+    "fixation_index_range",
     "fixation_flags",
     "dataset",
     "canvas",
@@ -6874,7 +6973,7 @@ def _snippet_extra(
         screen=str(screen) if screen else None,
         dataset=dataset or None,
         canvas=_snippet_canvas(canvas, files),
-        window=_requested_window(given.get("fix_index_range")),
+        window=_requested_window(given.get("fixation_index_range")),
         slot=slot,
         label=str(label) if label else None,
         style=style,
@@ -6887,7 +6986,7 @@ def _snippet_canvas(
 ) -> tuple[int, int] | None:
     """The screen of a reading of another dataset: the one given, else the one
     its dataset was recorded on, when ``figure_code`` names it by ``source``."""
-    from .code_snippet import source_canvas
+    from .figures.code_snippet import source_canvas
 
     canvas = canvas or source_canvas(files.loader)
     return (int(canvas[0]), int(canvas[1])) if canvas else None
@@ -6951,8 +7050,8 @@ def figure_code(
     font_family: str | None = None,
     title: str = "",
     caption: str = "",
-    fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: ComparisonWindow | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
+    fixation_index_range_b: ComparisonWindow | None = None,
     illustration_label: str = "auto",
     drift_correction: str | None = None,
     drift_connectors: bool = False,
@@ -6977,15 +7076,14 @@ def figure_code(
     Args:
         kind: ``"static"``, ``"animation"`` or ``"comparison"``: the builder the snippet
             calls.
-        source: How the data is loaded: ``"demo"``, ``"example"`` (the example
-            study), ``"synthetic"``, ``"files"``,
+        source: How the data is loaded: ``"demo"``, ``"synthetic"``, ``"files"``,
             ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
             "fixations": [...]}`` and so on. With ``show_raw_gaze=True``, ``"raw_gaze"``
             (and an optional ``"raw_gaze_schema"``) names the raw-gaze files; the
-            sample data and the example study use their own.
+            sample data uses its own.
         participant: The participant ID. Left empty, the snippet renders the first
             available trial, as ``render`` does.
         trial: The trial ID, likewise.
@@ -7009,7 +7107,7 @@ def figure_code(
         compare_source_options: How B's tables load when B is a second dataset, as
             ``source_options`` says it for A's files: ``"words"`` / ``"fixations"``
             / ``"raw_gaze"`` paths in place of the placeholders, and
-            ``"word_schema"`` / ``"fix_schema"`` / ``"raw_gaze_schema"`` mappings
+            ``"word_schema"`` / ``"fixation_schema"`` / ``"raw_gaze_schema"`` mappings
             (``--compare-word-schema`` and its siblings), and ``"derive"``, the
             rules that make columns from B's file names (``derive=`` in its
             loads, ``--compare-derive``). For a built-in or public dataset, give
@@ -7020,7 +7118,7 @@ def figure_code(
         compare_extras: Scanpaths C and D (at most two), drawn or co-animated after B
             (``extra_scanpaths=``, ``--compare-extra``). Each is a ``(participant,
             trial)`` pair, or a dict with that pair under ``"trial"`` and any of
-            ``"screen"``, ``"label"``, ``"style"``, ``"fix_index_range"`` and
+            ``"screen"``, ``"label"``, ``"style"``, ``"fixation_index_range"`` and
             ``"fixation_flags"``, as
             [`CompareScanpath`][scanpath_studio.api.CompareScanpath] takes them. For
             one of another dataset, ``"dataset"`` names it, ``"canvas"`` is its screen
@@ -7036,11 +7134,11 @@ def figure_code(
         font_family: As the builders take it.
         title: As the builders take it.
         caption: As the builders take it.
-        fix_index_range: As the builders take it.
-        fix_index_range_b: B's window, with ``compare``, as
+        fixation_index_range: As the builders take it.
+        fixation_index_range_b: B's window, with ``compare``, as
             [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] and
             [`animate_scanpath`][scanpath_studio.api.animate_scanpath] take it
-            (``--compare-fix-index-range``).
+            (``--compare-fixation-index-range``).
         illustration_label: As the builders take it.
         drift_correction: Experimental, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -7081,7 +7179,7 @@ def figure_code(
         )
         ```
     """
-    from . import code_snippet as _snippet
+    from .figures import code_snippet as _snippet
 
     if flavor not in ("python", "cli", "both"):
         raise ValueError(f"flavor must be 'python', 'cli' or 'both', got {flavor!r}.")
@@ -7175,8 +7273,8 @@ def figure_code(
         font_named=font_family is not None,
         title=title,
         caption=caption,
-        fix_index_range=_requested_window(fix_index_range),
-        fix_index_range_b=comparison_window(fix_index_range_b)
+        fixation_index_range=_requested_window(fixation_index_range),
+        fixation_index_range_b=comparison_window(fixation_index_range_b)
         if compare is not None and mode.compares
         else None,
         illustration_label=illustration_label,
@@ -7273,9 +7371,9 @@ def bundle_code(
         )
         ```
     """
-    from . import bundle_snippet as _bundle
-    from . import code_snippet as _snippet
-    from .metadata import Grain
+    from .dataio.metadata import Grain
+    from .figures import bundle_snippet as _bundle
+    from .figures import code_snippet as _snippet
 
     if flavor not in ("python", "cli", "both"):
         raise ValueError(f"flavor must be 'python', 'cli' or 'both', got {flavor!r}.")
@@ -7356,7 +7454,7 @@ def cache_status() -> dict[str, Any]:
         The status, as a dict with the keys above. Delete the cache with
             [`clear_cache`][scanpath_studio.api.clear_cache].
     """
-    from .persistence import cache_status as _cache_status
+    from .dataio.persistence import cache_status as _cache_status
 
     return _cache_status(url="http://localhost")
 
@@ -7373,7 +7471,7 @@ def clear_cache() -> dict[str, Any]:
         The cache's status afterwards, as
             [`cache_status`][scanpath_studio.api.cache_status] gives it.
     """
-    from .persistence import clear_local_state
+    from .dataio.persistence import clear_local_state
 
     clear_local_state()
     return cache_status()
@@ -7395,9 +7493,9 @@ def add_dataset(
     *,
     raw_gaze: TablesLike | None = None,
     word_schema: dict[str, Any] | None = None,
-    fix_schema: dict[str, Any] | None = None,
+    fixation_schema: dict[str, Any] | None = None,
     raw_gaze_schema: dict[str, Any] | None = None,
-    trial_parts_manifest: dict[str, Any] | None = None,
+    trial_screens_manifest: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
     derive: DeriveLike | None = None,
     merge_character_boxes: bool = False,
@@ -7428,7 +7526,7 @@ def add_dataset(
     A copy of the files the tables were read from is saved in the cache with the
     dataset, so ✏️ **Edit dataset** can read them again under another mapping,
     every column included. It never leaves the app. A dataset with any table
-    given as a data frame, or with a ``trial_parts_manifest``, keeps no copy:
+    given as a data frame, or with a ``trial_screens_manifest``, keeps no copy:
     the editor then offers only the columns the dataset kept.
 
     It works for a local app only: the app on this computer, the desktop app, or a
@@ -7443,10 +7541,10 @@ def add_dataset(
         word_schema: The Words table's column mapping, replacing auto-detection, as
             ``load_scanpath_data`` takes it. The app shows it as the dataset's
             mapping, and ✏️ **Edit dataset** starts from it.
-        fix_schema: The same for the Fixations table.
+        fixation_schema: The same for the Fixations table.
         raw_gaze_schema: The same for the Raw gaze table, as ``load_raw_gaze`` takes
             it.
-        trial_parts_manifest: As ``load_scanpath_data`` takes it.
+        trial_screens_manifest: As ``load_scanpath_data`` takes it.
         keep_columns: As ``load_scanpath_data`` takes it.
         derive: Columns to make from the file names, as ``load_scanpath_data``
             takes it. The dataset keeps the rules, so ✏️ **Edit dataset** makes the
@@ -7505,7 +7603,7 @@ def add_dataset(
         that is already open right away: changes made in it after the dataset was
         added are not saved, as when two tabs change the same saved work.
     """
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     _check_add_arguments(
         (words, fixations, raw_gaze), canvas_size=canvas_size, setup=setup
@@ -7542,8 +7640,8 @@ def add_dataset(
             words,
             fixations,
             word_schema=word_schema,
-            fix_schema=fix_schema,
-            trial_parts_manifest=trial_parts_manifest,
+            fixation_schema=fixation_schema,
+            trial_screens_manifest=trial_screens_manifest,
             keep_columns=keep_columns,
             derive=derive,
             screen_size=screen,
@@ -7609,7 +7707,7 @@ def add_dataset(
     recipe = _cn.stored_source_recipe({"schemas": schemas, "column_names": names})
     recipe["steps"] = [
         *([AGGREGATE_STEP] if merge else []),
-        *(["trial_parts_manifest"] if trial_parts_manifest else []),
+        *(["trial_screens_manifest"] if trial_screens_manifest else []),
     ]
     recipe.update(_derive_recipe(derived, schemas))
     if keep := kept_for_copies(
@@ -7637,7 +7735,7 @@ def add_dataset(
                 TableKind.WORDS: (words, _plan_schema(word_schema, imported)),
                 TableKind.FIXATIONS: (
                     fixations,
-                    _plan_schema(fix_schema, imported, TableKind.FIXATIONS),
+                    _plan_schema(fixation_schema, imported, TableKind.FIXATIONS),
                 ),
                 TableKind.RAW_GAZE: (
                     raw_gaze,
@@ -7645,7 +7743,7 @@ def add_dataset(
                 ),
             },
             keep_columns,
-            trial_parts_manifest,
+            trial_screens_manifest,
             derived,
             schemas=schemas,
             aggregate=merge,
@@ -7671,7 +7769,7 @@ def _check_add_arguments(
     setup: SetupSnapshot | None,
 ) -> None:
     """Refuse what ``add_dataset`` cannot save, before reading any table."""
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     if not _persistence.persistence_enabled("http://localhost"):
         raise RuntimeError(
@@ -7730,7 +7828,7 @@ def _derive_recipe(
 def _kept_files(
     tables: dict[TableKind, tuple[TablesLike | None, dict[str, Any] | None]],
     keep_columns: Iterable[str] | None,
-    trial_parts_manifest: dict[str, Any] | None,
+    trial_screens_manifest: dict[str, Any] | None,
     derived: Mapping[TableKind, Derived] | None = None,
     *,
     schemas: Mapping[str, Any] | None = None,
@@ -7741,9 +7839,9 @@ def _kept_files(
     reads again as the add read them, under an edited mapping (``schemas``, each
     table's mapping in full, states how its text files are written) — or ``{}`` when
     a converted copy would not give the dataset: any table given as a data
-    frame, or the frames shaped by a trial parts manifest after
+    frame, or the frames shaped by a trial-screens manifest after
     normalization."""
-    if trial_parts_manifest:
+    if trial_screens_manifest:
         return {}
     kept = {}
     registries = {
@@ -7793,7 +7891,7 @@ def _trial_metadata_payload(
     trial_metadata: TrialMetadata | pd.DataFrame | bool | None,
 ) -> dict[str, Any] | None:
     """``trial_metadata`` as the payload the app saves a trial table under."""
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     if trial_metadata is None:
         return None
@@ -7863,7 +7961,7 @@ def add_eyelink_dataset(
             has no raw gaze in the study, or as ``add_dataset`` raises.
         FileNotFoundError: ``study_dir`` is not a study folder.
     """
-    from . import eyelink as _eyelink
+    from .dataio import eyelink as _eyelink
 
     _eyelink.require_enabled("add_eyelink_dataset")
     study_dir = Path(study_dir).resolve()
@@ -7958,7 +8056,7 @@ def remove_dataset(name: str, *, missing_ok: bool = False) -> bool:
         sps.remove_dataset("Pilot 3")
         ```
     """
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     if not _persistence.persistence_enabled("http://localhost"):
         raise RuntimeError(
@@ -8002,7 +8100,7 @@ def _annotation_entries(annotations: object) -> tuple[dict[Any, Any], tuple[str,
     """What ``write_annotations`` was given, as `annotations.frame_entries` /
     `record_entries` read it, and the `annotations.PARTS` it speaks for: a
     table one of them, a file's records all."""
-    import scanpath_studio.annotations as _annotations
+    import scanpath_studio.dataio.annotations as _annotations
 
     def table_entries(
         table: pd.DataFrame,
@@ -8034,14 +8132,12 @@ def _builtin_frames(token: str) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     on first use) and the synthetic trial's. A public corpus is not loaded (it
     may not be downloaded, and is large), and a hand-drawn sample's readings
     are whatever the app's editor made of it, so those give ``None``."""
-    from .constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
+    from .shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
 
     if token == DEMO_CHOICE:
         words, fixations = load_sample_data(names=NAMES_CANONICAL)
-    elif token == EXAMPLE_CHOICE:
-        words, fixations = load_example_data(names=NAMES_CANONICAL)
     elif token == SYNTHETIC_CHOICE:
-        from .synthetic import load_synthetic_data
+        from .dataio.synthetic import load_synthetic_data
 
         words, fixations = load_scanpath_data(
             *load_synthetic_data(), names=NAMES_CANONICAL
@@ -8100,8 +8196,8 @@ def read_annotations(dataset: str, table: str = "trials") -> pd.DataFrame:
         to_check = fixations[fixations["flagged"]]
         ```
     """
-    from . import persistence as _persistence
-    from .annotations import PARTS, TRIALS, store_to_frame
+    from .dataio import persistence as _persistence
+    from .dataio.annotations import PARTS, TRIALS, store_to_frame
 
     if table not in PARTS:
         raise ValueError(f"table must be one of {', '.join(PARTS)}, not {table!r}.")
@@ -8200,7 +8296,7 @@ def write_annotations(
         print(result.written, "readings tagged;", len(result.unknown), "not found")
         ```
     """
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     if mode not in ("merge", "replace"):
         raise ValueError(f"mode must be 'merge' or 'replace', not {mode!r}.")
@@ -8371,14 +8467,14 @@ def app_link(
         eye: One eye, ``"L"`` or ``"R"``, of a recording with both: the app's
             *Eye* filter (``None`` or ``"Both"`` for every eye).
         **figure_options: Figure options, as ``plot_scanpath`` takes them, with
-            its ``fix_index_range`` and ``illustration_label``, plus ``palette``
+            its ``fixation_index_range`` and ``illustration_label``, plus ``palette``
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
             ``grow_fixations``, ``fade_fixations``, ``grow_start``,
             ``fade_opacity``, ``trail_fixations``, ``trail_length``,
             ``estimate_onsets``, ``fixation_gap_ms``, ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
             value, except where it is a choice of its own (``heatmap_metric``
             counts fixations, ``fixation_flags`` turns them off). A link carries
-            no file, so ``background_image`` and its size and origin are
+            no file, so ``stimulus_image`` and its size and origin are
             refused (``show_stimulus_image=True`` draws the dataset's own
             pages), and no ``title`` or ``caption``, which the app writes from
             its own patterns.
@@ -8400,9 +8496,9 @@ def app_link(
         import webbrowser; webbrowser.open(url)
         ```
     """
-    from . import persistence as _persistence
-    from .view_links import LinkSource, link_query, local_url, reading_id
-    from .view_request import ViewRequest
+    from .dataio import persistence as _persistence
+    from .figures.view_links import LinkSource, link_query, local_url, reading_id
+    from .figures.view_request import ViewRequest
 
     options = (
         {**ILLUSTRATION_PRESET, **figure_options}
@@ -8482,7 +8578,7 @@ def version_info() -> BuildInfo:
     Returns:
         The build, as a `BuildInfo`. Its ``describe()`` says it in a sentence.
     """
-    from .build_info import build_info
+    from .shared.build_info import build_info
 
     return build_info()
 
@@ -8510,7 +8606,7 @@ def check_for_updates(timeout: float = 5.0) -> UpdateCheck:
     Returns:
         The answer, as an `UpdateCheck`.
     """
-    from .updates import check_for_updates as _check
+    from .shared.updates import check_for_updates as _check
 
     return _check(timeout)
 
@@ -8541,6 +8637,6 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
     Raises:
         ValueError: For an unknown ``format`` or ``corpus``.
     """
-    from .citation import cite as _cite
+    from .shared.citation import cite as _cite
 
     return _cite(format, corpus)

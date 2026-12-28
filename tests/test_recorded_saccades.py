@@ -14,12 +14,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, eyelink
-from scanpath_studio.constants import RECORDED_SACCADE_COLUMNS
-from scanpath_studio.data import normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.preprocessing import saccade_table
-from tests.conftest import infer_fix_schema
+from scanpath_studio import api
+from scanpath_studio.analysis.preprocessing import saccade_table
+from scanpath_studio.dataio import eyelink
+from scanpath_studio.dataio.data import normalize
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.shared.constants import RECORDED_SACCADE_COLUMNS
+from tests.conftest import infer_fixation_schema
 from tests.eyelink_fixtures import write_experiment
 
 _WORDS = pd.DataFrame(
@@ -77,7 +78,9 @@ def _lines(fig) -> list:
 
 def test_data_viewer_columns_normalize_to_the_recorded_saccade():
     fixations = _fixations()
-    frame = normalize(TableKind.FIXATIONS, fixations, infer_fix_schema(fixations)).frame
+    frame = normalize(
+        TableKind.FIXATIONS, fixations, infer_fixation_schema(fixations)
+    ).frame
     for column in (*RECORDED_SACCADE_COLUMNS, "next_saccade_amplitude_deg"):
         assert column in frame, column
     assert frame["next_saccade_start_x"].tolist()[:2] == [125.0, 255.0]
@@ -133,14 +136,14 @@ def test_recorded_saccades_follow_the_reading_class_filter():
     kept = _plot(
         backwards,
         saccade_source="Recorded",
-        saccade_classes=["forward"],
+        saccade_types=["forward"],
     )
     assert _lines(kept) == []
 
 
 def test_saccade_table_holds_the_recorded_saccade_beside_the_derived():
     fixations = normalize(
-        TableKind.FIXATIONS, _fixations(), infer_fix_schema(_fixations())
+        TableKind.FIXATIONS, _fixations(), infer_fixation_schema(_fixations())
     ).frame
     table = saccade_table(fixations)
     assert table["xs"].tolist() == [120.0, 250.0]
@@ -168,7 +171,9 @@ def test_compare_draws_the_recorded_saccades_too():
 
 def test_saccade_table_without_recorded_saccades_has_no_recorded_columns():
     plain = _plain()
-    fixations = normalize(TableKind.FIXATIONS, plain, infer_fix_schema(plain)).frame
+    fixations = normalize(
+        TableKind.FIXATIONS, plain, infer_fixation_schema(plain)
+    ).frame
     assert not any(c.startswith("recorded_") for c in saccade_table(fixations))
 
 

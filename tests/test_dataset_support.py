@@ -12,11 +12,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import data as data_module
-from scanpath_studio import datasets as datasets_module
-from scanpath_studio import onestop, potec, progress
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.plots import make_scanpath_figure
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio import datasets as datasets_module
+from scanpath_studio.dataio import onestop, potec
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.plots import make_scanpath_figure
+from scanpath_studio.shared import progress
 from tests.multipleye_fixtures import IMAGE, MONITOR, OFF_X, OFF_Y, write_screen_config
 
 # ---------------------------------------------------------------------------
@@ -143,7 +144,7 @@ def test_read_table_zip_same_stem_in_different_folders_stays_distinct():
         "reader-b/fixations",
         "words",
     ]
-    schema = data_module.propose_fix_schema(raw)
+    schema = data_module.propose_fixation_schema(raw)
     schema["participant"] = data_module.SOURCE_FILE_COLUMN
     normalized = data_module.normalize(TableKind.FIXATIONS, raw, schema).frame
     readings = normalized[["participant_id", "trial_id"]].drop_duplicates()
@@ -321,21 +322,21 @@ def test_words_only_heatmap_uses_preaggregated_measures(sample_words_df):
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=show_heatmap,
             color_by="duration_ms",
             heatmap_metric="duration_ms",
             marker_size_range=(6, 30),
-            order_font_size=12,
-            order_font_color="#000",
+            fixation_index_font_size=12,
+            fixation_index_font_color="#000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         return len(fig.layout.shapes or [])
 
@@ -432,7 +433,7 @@ def test_a_repeated_reading_gets_the_stimulus_words_too(stimulus_words_df):
     words, fixations = sps.load_scanpath_data(
         words=stimulus_words_df,
         fixations=fixations,
-        fix_schema={
+        fixation_schema={
             "participant": "reader_id",
             "trial": "TRIAL_INDEX",
             "text_id": "text_id",
@@ -478,7 +479,7 @@ def test_aoi_fixations_without_words_raise_on_plot(aoi_fixations_df):
         sps.plot_scanpath(words, fixations, "7", "t1")
 
 
-def test_fix_schema_requires_xy_or_word_id():
+def test_fixation_schema_requires_xy_or_word_id():
     no_position = pd.DataFrame(
         {"participant_id": ["p"], "trial_id": ["t"], "duration_ms": [100]}
     )
@@ -650,7 +651,7 @@ def test_the_app_maps_potec_trials_as_reader_and_text(potec_root, monkeypatch):
     Trial ID is the reader + text the headless loader uses, not the text alone."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app, dataset_registry
+    from scanpath_studio.ui import app, dataset_registry
     from tests.conftest import APP_SCRIPT, pin_data_view
 
     label = next(k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
@@ -694,7 +695,7 @@ def test_potec_reports_each_fixation_file(potec_root, monkeypatch):
     snapshot, since a cancel checkpoint needs the intermediate reports to
     actually have happened, in order, one per file. The first, "0 of 2", comes
     before any file is read (see the next test)."""
-    from scanpath_studio.potec import potec_raw_frames
+    from scanpath_studio.dataio.potec import potec_raw_frames
 
     calls = []
     real_report = progress.report
@@ -896,9 +897,9 @@ def test_onestop_raw_frames_auto_detect_and_plot(onestop_offline, tmp_path):
         tmp_path, regime="repeated", download=True
     )
     ws = data_module.propose_word_schema(words)
-    fs = data_module.propose_fix_schema(fixations)
+    fs = data_module.propose_fixation_schema(fixations)
     assert data_module.validate_word_schema(ws) == []
-    assert data_module.validate_fix_schema(fs) == []
+    assert data_module.validate_fixation_schema(fs) == []
     nw = data_module.normalize(TableKind.WORDS, words, ws).frame
     nf = data_module.normalize(TableKind.FIXATIONS, fixations, fs).frame
     nw, nf = data_module.harmonize_frames(nw, nf)
@@ -1040,7 +1041,7 @@ def test_onestop_parts_are_screens_of_one_trial(onestop_offline, tmp_path):
 
 
 def test_onestop_qa_deduplicates(tmp_path):
-    """QA repeats rows with the same IA_ID; the loader drops exact duplicates so
+    """QA repeats rows with the same IA_ID; the loader keeps the first of each so
     word ids stay unique per trial."""
     ia = pd.DataFrame(
         {
@@ -1075,7 +1076,7 @@ def test_onestop_qa_deduplicates(tmp_path):
         "fixations_QA.csv",
     )
     words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", parts=["QA"])
-    # The exact-duplicate IA_ID=1 row is gone → 2 unique words.
+    # The second IA_ID=1 row is gone → 2 unique words.
     assert len(words) == 2
     assert list(words["IA_ID"]) == [1, 2]
 
@@ -1206,7 +1207,7 @@ def test_onestop_composed_ids_match_the_bundled_demo(onestop_offline, tmp_path):
     """The composed ids are the same strings update_sample_data writes into the
     bundled demo — the demo IS a subset of this corpus, so a trial must not
     change identity depending on which of the two you opened."""
-    from scanpath_studio import update_sample_data
+    from scanpath_studio.dataio import update_sample_data
 
     words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", download=True)
     demo = update_sample_data.add_unique_ids(
@@ -1232,7 +1233,7 @@ def test_onestop_composed_ids_match_the_bundled_demo(onestop_offline, tmp_path):
 def test_bundled_demo_trial_ids_are_reader_and_paragraph(table, suffix):
     """The demo holds first readings only, so each trial id is the reader and
     the paragraph, with no reading suffix, in every bundled table and format."""
-    from scanpath_studio import update_sample_data
+    from scanpath_studio.dataio import update_sample_data
 
     path = update_sample_data.DEFAULT_OUTPUT_DIR / f"{table}.{suffix}"
     frame = pd.read_csv(path) if suffix == "csv" else pd.read_parquet(path)
@@ -1248,7 +1249,7 @@ def test_bundled_demo_trial_ids_are_reader_and_paragraph(table, suffix):
 
 
 def test_demo_builder_composes_reader_and_paragraph():
-    from scanpath_studio import update_sample_data
+    from scanpath_studio.dataio import update_sample_data
 
     demo = update_sample_data.add_unique_ids(
         _onestop_public_words().assign(repeated_reading_trial=[False, False])
@@ -1677,19 +1678,21 @@ def test_multipleye_raw_frames_auto_detect_path(multipleye_root):
         multipleye_root, sessions=["001_ZH_CH_1_ET1"]
     )
     word_schema = data_module.propose_word_schema(words_raw)
-    fix_schema = data_module.propose_fix_schema(fix_raw)
+    fixation_schema = data_module.propose_fixation_schema(fix_raw)
     assert not data_module.validate_word_schema(word_schema)
-    assert not data_module.validate_fix_schema(fix_schema)
+    assert not data_module.validate_fixation_schema(fixation_schema)
     assert word_schema["participant"] is None  # stimulus-level -> broadcast
-    assert fix_schema["participant"] == "participant_id"  # the session string
+    assert fixation_schema["participant"] == "participant_id"  # the session string
 
     # The screen columns auto-detect too ("page" is a SCREEN_ID candidate), so the
     # app's public-dataset path gets the same multipart identity.
     assert word_schema["screen_id"] == "page"
-    assert fix_schema["screen_id"] == "page"
+    assert fixation_schema["screen_id"] == "page"
 
     words = data_module.normalize(TableKind.WORDS, words_raw, word_schema).frame
-    fixations = data_module.normalize(TableKind.FIXATIONS, fix_raw, fix_schema).frame
+    fixations = data_module.normalize(
+        TableKind.FIXATIONS, fix_raw, fixation_schema
+    ).frame
     words, fixations = data_module.harmonize_frames(words, fixations)
     assert set(words["text_id"]) == {"Lit_Demo_1"}
     assert set(words["participant_id"]) == {"001_ZH_CH_1_ET1"}  # broadcast worked
@@ -1855,7 +1858,7 @@ def test_auto_detect_multipleye_columns():
             "word_idx": [3],
         }
     )
-    sf = data_module.propose_fix_schema(fix)
+    sf = data_module.propose_fixation_schema(fix)
     assert sf["x"] == "location_x"
     assert sf["y"] == "location_y"
     assert sf["timestamp"] == "onset"
@@ -2288,7 +2291,7 @@ def test_generic_wizard_tools_reproduce_multipleye_upload_recipe():
         "screen_id": "page",
     }
     aoi_raw = data_module.aggregate_char_boxes(aoi_raw, word_schema)
-    fix_schema = {
+    fixation_schema = {
         "participant": "session",
         "trial": "stimulus",
         "text_id": "stimulus",
@@ -2303,7 +2306,7 @@ def test_generic_wizard_tools_reproduce_multipleye_upload_recipe():
         words=aoi_raw,
         fixations=fix_raw,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
 
@@ -2722,7 +2725,9 @@ def test_load_multipleye_real_sample_side_data():
     )
     # Per-reader words with pre-aggregated reading measures (IA_* → canonical).
     assert "participant_id" in words.columns
-    assert words["first_fixation_ms"].notna().any()  # FFD → IA_FIRST_FIXATION_DURATION
+    assert (
+        words["first_fixation_duration_ms"].notna().any()
+    )  # FFD → IA_FIRST_FIXATION_DURATION
     assert words["total_fixation_duration_ms"].notna().any()  # TFT → IA_DWELL_TIME
     # Reader metadata + image path on the fixations, the questions on the words.
     assert fixations["pp_age"].notna().any()
@@ -2808,7 +2813,7 @@ def test_categorize_columns_splits_mapped_detected_unclaimed():
 def _secondary_options_app():
     import streamlit as st
 
-    from scanpath_studio.data_source import (
+    from scanpath_studio.ui.data_source import (
         load_secondary_dataset,
         secondary_dataset_options,
     )
@@ -2843,7 +2848,7 @@ def test_a_missing_public_corpus_is_offered_but_disabled_never_loaded():
 
 
 def test_this_dataset_and_unknown_names_load_to_none():
-    from scanpath_studio.data_source import THIS_DATASET, load_secondary_dataset
+    from scanpath_studio.ui.data_source import THIS_DATASET, load_secondary_dataset
 
     assert load_secondary_dataset(None) is None
     assert load_secondary_dataset(THIS_DATASET) is None
@@ -2853,7 +2858,7 @@ def _secondary_load_app():
     """Load the bundled demo as a comparison source and inspect what came back."""
     import streamlit as st
 
-    from scanpath_studio.data_source import load_secondary_dataset
+    from scanpath_studio.ui.data_source import load_secondary_dataset
 
     source = load_secondary_dataset("Bundled demo")
     st.session_state["_name"] = source.name
@@ -2884,9 +2889,9 @@ def _secondary_stored_upload_app():
     import streamlit as st
 
     from scanpath_studio import api
-    from scanpath_studio.data import load_sample_data
-    from scanpath_studio.data_source import load_secondary_dataset
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.data import load_sample_data
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.ui.data_source import load_secondary_dataset
 
     words, fixations = api.load_scanpath_data(*load_sample_data(), names="canonical")
     st.session_state["_datasets"] = {
@@ -2987,7 +2992,7 @@ def test_a_screen_only_one_report_has_is_dropped_not_fatal(tmp_path, caplog):
         pd.concat([_onestop_public_fixations(), orphan], ignore_index=True),
         part="Answers",
     )
-    with caplog.at_level("WARNING", logger="scanpath_studio.datasets"):
+    with caplog.at_level("WARNING", logger="scanpath_studio.dataio.datasets"):
         words, fixations = onestop.load_onestop(
             tmp_path,
             regime="ordinary",
@@ -3001,7 +3006,10 @@ def test_a_screen_only_one_report_has_is_dropped_not_fatal(tmp_path, caplog):
 
 
 def test_characters_do_not_assign_the_space_between_two_rectangles():
-    from scanpath_studio.measures import assign_word_ids_single, fixation_in_text_mask
+    from scanpath_studio.analysis.measures import (
+        assign_word_ids_single,
+        fixation_in_text_mask,
+    )
 
     chars = pd.DataFrame(
         dict(

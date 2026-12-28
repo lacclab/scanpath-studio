@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.readings import reading_key
+from scanpath_studio.dataio.readings import reading_key
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(180)
@@ -18,9 +19,10 @@ pytestmark = pytest.mark.timeout(180)
 TRIAL_KEY = "single_trial_id"
 
 
-def _boot():
+def _boot(prepare=lambda at: None):
     testing = pytest.importorskip("streamlit.testing.v1")
     at = testing.AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    prepare(at)
     at.run()
     assert not at.exception
     return at
@@ -51,17 +53,17 @@ def test_the_browser_is_told_the_current_label_every_run():
 
 def test_switching_datasets_away_and_back_restores_the_trial():
     """Dataset → another → back lands on the trial you left, not trial 1."""
-    from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
-    at = _boot()
+    at = _boot(lambda at: made_up_study.open_in(at, select=False))
     for _ in range(3):
         at.button(key="single_next_trial").click().run()
     trial = _picker(at).value
     picker = at.selectbox(key="data_source_picker")
     assert picker.value == DEMO_CHOICE
-    picker.select(EXAMPLE_CHOICE).run()
+    picker.select(made_up_study.NAME).run()
     assert not at.exception
-    assert at.selectbox(key="data_source_picker").value == EXAMPLE_CHOICE
+    assert at.selectbox(key="data_source_picker").value == made_up_study.NAME
     at.selectbox(key="data_source_picker").select(DEMO_CHOICE).run()
     assert not at.exception
     assert _picker(at).value == trial
@@ -72,8 +74,8 @@ def _two_dataset_picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.annotations import OWNER_KEY
-    from scanpath_studio.trial_picker import select_trial
+    from scanpath_studio.dataio.annotations import OWNER_KEY
+    from scanpath_studio.ui.trial_picker import select_trial
 
     st.session_state[OWNER_KEY] = st.session_state.get("_test_dataset", "A")
     combos = pd.DataFrame(

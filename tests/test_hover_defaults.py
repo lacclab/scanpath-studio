@@ -8,8 +8,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from scanpath_studio import api, figure_fields, plots
-from scanpath_studio.figure_style import (
+from scanpath_studio import api
+from scanpath_studio.figures import figure_fields, plots
+from scanpath_studio.figures.figure_style import (
     DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_WORD_HOVER_MEASURE,
     WORD_HOVER_BASE_FIELDS,
@@ -29,9 +30,9 @@ def test_the_api_opens_on_the_declared_hover_fields():
 def test_the_word_hover_adds_its_measure_only_when_there_is_one():
     assert default_word_hover_fields(None) == list(WORD_HOVER_BASE_FIELDS)
     assert default_word_hover_fields("") == list(WORD_HOVER_BASE_FIELDS)
-    assert default_word_hover_fields("first_fixation_ms") == [
+    assert default_word_hover_fields("first_fixation_duration_ms") == [
         *WORD_HOVER_BASE_FIELDS,
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
     ]
 
 
@@ -76,7 +77,7 @@ def _hover_list_copies(source: str) -> list[tuple[str, ...]]:
 def test_no_other_module_spells_out_a_default_hover_list():
     copies = {
         path.name: found
-        for path in PACKAGE.glob("*.py")
+        for path in PACKAGE.rglob("*.py")
         if path.name != "figure_style.py"
         and (found := _hover_list_copies(path.read_text("utf-8")))
     }
@@ -85,7 +86,7 @@ def test_no_other_module_spells_out_a_default_hover_list():
 
 def test_the_guard_catches_a_lengthened_or_shortened_copy():
     assert _hover_list_copies(
-        'x = ["text", "word_id", "line_idx", "first_fixation_ms"]'
+        'x = ["text", "word_id", "line_idx", "first_fixation_duration_ms"]'
     )
     assert _hover_list_copies('x = ("order_in_trial", "duration_ms", "word_id", "eye")')
     assert not _hover_list_copies(

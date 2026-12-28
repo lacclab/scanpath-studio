@@ -17,7 +17,7 @@ import json
 
 import pytest
 
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figures.figure_mode import Mode
 from tests.element_tree import nodes, snapshot, write_snapshot
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -36,14 +36,14 @@ CASES: dict[str, dict] = {
     "static_numeric": {
         "state": {
             "global_color_by": "duration_ms",
-            "global_show_order": True,
+            "global_show_fixation_index": True,
             "global_fixation_snap_to_line": True,
             "global_show_heatmap": True,
             "global_hollow_fixations": True,
             "global_saccade_style": "Dashed",
             "global_saccade_color_mode": "By type",
             "global_highlight_column": "flag",
-            "global_critical_span_style": "Mark border",
+            "global_highlight_style": "Mark border",
         },
     },
     "static_recorded_saccades": {
@@ -51,7 +51,7 @@ CASES: dict[str, dict] = {
         "state": {
             "global_saccade_color_mode": "Forward / regression",
             "global_highlight_column": "flag",
-            "global_critical_span_style": "Underline",
+            "global_highlight_style": "Underline",
         },
     },
     "static_line": {
@@ -105,7 +105,7 @@ CASES: dict[str, dict] = {
         "state": {
             "single_compare_toggle": True,
             "global_color_by": "duration_ms",
-            "global_show_order": True,
+            "global_show_fixation_index": True,
         },
     },
     "comparison_line": {
@@ -114,7 +114,7 @@ CASES: dict[str, dict] = {
         "state": {
             "single_compare_toggle": True,
             "global_color_by": "line",
-            "cmp1_hollow": True,
+            "cmp1_hollow_fixations": True,
         },
     },
     "replay": {
@@ -155,8 +155,8 @@ def _gaze(participant: str):
 def _rail_app():
     import streamlit as st
 
-    from scanpath_studio import controls
-    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.figures.figure_mode import Mode
+    from scanpath_studio.ui import controls
     from tests.test_rail_every_menu import CASES, _gaze
     from tests.test_rail_mode_choices import _pair
 

@@ -15,8 +15,9 @@ def _comparison_app(width_a: int, width_b: int, layout: str) -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import api, tabs
-    from scanpath_studio.plots import FigureSettings
+    from scanpath_studio import api
+    from scanpath_studio.figures.plots import FigureSettings
+    from scanpath_studio.ui import tabs
 
     def reading(trial, text, screen, width):
         words, fixations = api.build_authored_scanpath("First page")
@@ -112,7 +113,8 @@ def test_one_screen_size_overlays_as_before():
 
 
 def test_b_on_a_screen_without_its_own_canvas_takes_its_datasets():
-    from scanpath_studio import api, tabs
+    from scanpath_studio import api
+    from scanpath_studio.ui import tabs
 
     words, fixations = api.build_authored_scanpath("First page")
     words = words.assign(participant_id="p", trial_id="t2")
@@ -146,9 +148,10 @@ def _image_app(folder: str, scenario: str) -> None:
     import streamlit as st
     from PIL import Image
 
-    from scanpath_studio import api, tabs
-    from scanpath_studio.plots import FigureSettings, _background_image_spec
-    from scanpath_studio.readings import comparison_frame
+    from scanpath_studio import api
+    from scanpath_studio.dataio.readings import comparison_frame
+    from scanpath_studio.figures.plots import FigureSettings, _stimulus_image_spec
+    from scanpath_studio.ui import tabs
 
     def png(name, color):
         path = f"{folder}/{name}.png"
@@ -156,7 +159,7 @@ def _image_app(folder: str, scenario: str) -> None:
         return path
 
     def source(path):
-        return _background_image_spec(path, (800, 900), (0, 0))["source"]
+        return _stimulus_image_spec(path, (800, 900), (0, 0))["source"]
 
     red, blue = png("red", "red"), png("blue", "blue")
 
@@ -221,9 +224,9 @@ def _image_app(folder: str, scenario: str) -> None:
                 canvas_width=800,
                 canvas_height=900,
                 base_font_size=16,
-                background_image=a_image,
-                background_image_size=(800.0, 900.0),
-                background_image_origin=(0.0, 0.0),
+                stimulus_image=a_image,
+                stimulus_image_size=(800.0, 900.0),
+                stimulus_image_origin=(0.0, 0.0),
             ),
             viz_settings=viz,
             layout="side_by_side",

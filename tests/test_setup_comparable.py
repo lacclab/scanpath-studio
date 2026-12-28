@@ -13,7 +13,7 @@ both are choices a later reader would otherwise be tempted to "fix".
 
 from __future__ import annotations
 
-from scanpath_studio.experimental_setup import (
+from scanpath_studio.dataio.experimental_setup import (
     Provenance,
     SetupSnapshot,
     setups_comparable,
@@ -160,7 +160,7 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
     """
     import pandas as pd
 
-    from scanpath_studio import dataset_registry, dataset_setup
+    from scanpath_studio.ui import dataset_registry, dataset_setup
 
     words = pd.DataFrame(
         {
@@ -195,22 +195,24 @@ def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
     reproduced from Share → Code frames the reading as the app did."""
     import pandas as pd
 
-    from scanpath_studio import dataset_registry, dataset_setup, url_state
-    from scanpath_studio.code_snippet import source_canvas
-    from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE
-    from scanpath_studio.corpora import CORPORA
+    from scanpath_studio.dataio.corpora import CORPORA
+    from scanpath_studio.figures.code_snippet import source_canvas
+    from scanpath_studio.shared.constants import (
+        DEMO_CHOICE,
+        ONESTOP_CHOICE,
+    )
+    from scanpath_studio.ui import dataset_registry, dataset_setup, url_state
 
     words = pd.DataFrame({"x": [100.0], "y": [50.0], "width": [90.0], "height": [40.0]})
     fixations = pd.DataFrame({"x": [120.0], "y": [70.0]})
     tokens = [
         DEMO_CHOICE,
-        EXAMPLE_CHOICE,
         ONESTOP_CHOICE,
         *dataset_registry.public_dataset_registry(),
     ]
     # The snippet kinds of sources that publish their screen; every other kind
     # reads the screen off the data.
-    publishes_screen = {"demo", "example", *(corpus.key for corpus in CORPORA)}
+    publishes_screen = {"demo", *(corpus.key for corpus in CORPORA)}
     compared = set()
     for token in tokens:
         kind = url_state._snippet_source(token).kind

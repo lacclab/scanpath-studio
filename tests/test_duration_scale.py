@@ -25,13 +25,13 @@ from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
 from scanpath_studio import api, cli
-from scanpath_studio import export as export_mod
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures import export as export_mod
+from scanpath_studio.figures.figure_style import (
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
 )
-from scanpath_studio.plots import compute_marker_sizes
+from scanpath_studio.figures.plots import compute_marker_sizes
 
 LO_SIZE, HI_SIZE = DEFAULT_MARKER_SIZE_RANGE
 
@@ -51,7 +51,7 @@ def test_default_is_fixed_sqrt_50_to_600():
     options = api.figure_options("static")
     assert options["marker_size_scale"] == "sqrt"
     assert tuple(options["marker_duration_range"]) == (50, 600)
-    assert options["duration_size_legend"] is False
+    assert options["show_duration_size_legend"] is False
     for kind in ("animation", "comparison"):
         assert api.figure_options(kind)["marker_size_scale"] == "sqrt"
 
@@ -286,7 +286,7 @@ def test_bulk_export_figures_share_the_scale(sample, contrasting_trials, monkeyp
         "marker_size_range": DEFAULT_MARKER_SIZE_RANGE,
         "marker_size_scale": "sqrt",
         "marker_duration_range": DEFAULT_MARKER_DURATION_RANGE,
-        "duration_size_legend": True,
+        "show_duration_size_legend": True,
     }
     options = export_mod.ExportOptions(
         include_png=False, include_svg=False, include_html=True
@@ -320,7 +320,7 @@ def test_bulk_export_figures_share_the_scale(sample, contrasting_trials, monkeyp
             sizing = json.loads(zf.read(name))["settings"]
             assert sizing["marker_size_scale"] == "sqrt"
             assert sizing["marker_duration_range"] == [50, 600]
-            assert sizing["duration_size_legend"] is True
+            assert sizing["show_duration_size_legend"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +335,7 @@ def _key_labels(fig):
 def test_the_key_labels_the_bounds_and_round_durations(sample, contrasting_trials):
     words, fixations = sample
     pid, tid = contrasting_trials[0]
-    fig = sps.plot_scanpath(words, fixations, pid, tid, duration_size_legend=True)
+    fig = sps.plot_scanpath(words, fixations, pid, tid, show_duration_size_legend=True)
     assert _key_labels(fig) == ["≤50", "100", "200", "400 ms"]
     circles = [s for s in fig.layout.shapes if s.type == "circle"]
     diameters = [s.x1 - s.x0 for s in circles]
@@ -354,11 +354,13 @@ def test_the_key_is_on_every_fixed_scale_figure_and_toggles(sample, contrasting_
         (sps.compare_scanpaths, ((pa, ta), (pb, tb))),
     ):
         assert not _key_labels(build(words, fixations, *trials))
-        assert _key_labels(build(words, fixations, *trials, duration_size_legend=True))
+        assert _key_labels(
+            build(words, fixations, *trials, show_duration_size_legend=True)
+        )
     for off in (dict(marker_size_scale="relative"), dict(show_fixations=False)):
         assert not _key_labels(
             sps.plot_scanpath(
-                words, fixations, pa, ta, duration_size_legend=True, **off
+                words, fixations, pa, ta, show_duration_size_legend=True, **off
             )
         )
     # Two scanpaths at different px ranges have no single key to share.
@@ -368,7 +370,7 @@ def test_the_key_is_on_every_fixed_scale_figure_and_toggles(sample, contrasting_
         (pa, ta),
         (pb, tb),
         style_b={"marker_size_range": (4, 12)},
-        duration_size_legend=True,
+        show_duration_size_legend=True,
     )
     assert not _key_labels(split)
 
@@ -379,7 +381,10 @@ def _illustration_stamp(fig):
 
 
 def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
-    from scanpath_studio.plots import _add_duration_size_key, add_illustration_label
+    from scanpath_studio.figures.plots import (
+        _add_duration_size_key,
+        add_illustration_label,
+    )
 
     words, fixations = sample
     pid, tid = contrasting_trials[0]
@@ -387,13 +392,13 @@ def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
     key_top = float(compute_marker_sizes(pd.Series([50, 400]))[1]) + 8 + 16
 
     # Key first, stamp after.
-    fig = sps.plot_scanpath(words, fixations, pid, tid, duration_size_legend=True)
+    fig = sps.plot_scanpath(words, fixations, pid, tid, show_duration_size_legend=True)
     assert _key_labels(fig)
     add_illustration_label(fig, ["schematic"])
     assert _illustration_stamp(fig).yshift >= key_top
 
     # Stamp first, key after (the app's replay order).
-    fig = sps.plot_scanpath(words, fixations, pid, tid, duration_size_legend=False)
+    fig = sps.plot_scanpath(words, fixations, pid, tid, show_duration_size_legend=False)
     add_illustration_label(fig, ["schematic"])
     assert not _illustration_stamp(fig).yshift
     _add_duration_size_key(
@@ -408,8 +413,8 @@ def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
 
 
 def test_a_design_file_is_read_as_written_and_an_older_one_refused():
-    from scanpath_studio import presets
-    from scanpath_studio.documents import DocumentError
+    from scanpath_studio.figures import presets
+    from scanpath_studio.shared.documents import DocumentError
 
     current = presets.designs_to_json({"New": {"global_show_fixations": True}})
     assert json.loads(current)["schema"] == presets.DESIGNS_FILE_SCHEMA == 2
@@ -427,8 +432,9 @@ def test_a_design_file_is_read_as_written_and_an_older_one_refused():
 
 
 def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
-    from scanpath_studio import persistence, presets
-    from scanpath_studio.session_keys import DESIGN_PRESETS
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.figures import presets
+    from scanpath_studio.shared.session_keys import DESIGN_PRESETS
 
     library = {"Sparse": {"global_fixation_color": "#123456"}}
     session = {
@@ -443,8 +449,8 @@ def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
 def test_a_cached_session_without_the_scale_gets_the_current_default():
     """A session or design saved without a scale gains none, so it opens on
     the current default; one saved with a scale keeps it."""
-    from scanpath_studio.persistence import _restorable_session
-    from scanpath_studio.session_keys import DESIGN_PRESETS
+    from scanpath_studio.dataio.persistence import _restorable_session
+    from scanpath_studio.shared.session_keys import DESIGN_PRESETS
 
     restored = _restorable_session(
         {
@@ -465,7 +471,7 @@ def test_a_cached_session_without_the_scale_gets_the_current_default():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_seen"] = {
@@ -473,7 +479,7 @@ def _link_app():
         for key in (
             "global_marker_size_scale",
             "global_marker_duration_range",
-            "global_duration_size_legend",
+            "global_show_duration_size_legend",
         )
     }
 
@@ -494,7 +500,7 @@ def test_a_link_without_the_scale_gets_the_default():
 
 
 def test_a_v2_link_can_leave_the_current_scale_at_its_default():
-    seen = _open_link({"v": "2", "show_word_labels": "0"})
+    seen = _open_link({"v": "2", "show_text": "0"})
     assert seen["global_marker_size_scale"] is None
 
 
@@ -504,13 +510,13 @@ def test_a_link_with_the_scale_reopens_on_it():
             "show_fixations": "1",
             "marker_size_scale": "log",
             "marker_duration_range": "80,900",
-            "duration_size_legend": "0",
+            "show_duration_size_legend": "0",
         }
     )
     assert seen == {
         "global_marker_size_scale": "log",
         "global_marker_duration_range": (80, 900),
-        "global_duration_size_legend": False,
+        "global_show_duration_size_legend": False,
     }
 
 
@@ -535,20 +541,20 @@ def _round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["global_show_fixations"] = True
     st.session_state["global_marker_size_scale"] = "linear"
     st.session_state["global_marker_duration_range"] = (70, 800)
-    st.session_state["global_duration_size_legend"] = True
+    st.session_state["global_show_duration_size_legend"] = True
     query, _ = _build_share_query(DEMO_CHOICE)
     st.session_state["_query"] = query
     for key in (
         "global_marker_size_scale",
         "global_marker_duration_range",
-        "global_duration_size_legend",
+        "global_show_duration_size_legend",
     ):
         del st.session_state[key]
     st.query_params.clear()
@@ -564,7 +570,7 @@ def test_the_share_link_round_trips_the_scale():
     assert "marker_size_scale=linear" in at.session_state["_query"]
     assert at.session_state["global_marker_size_scale"] == "linear"
     assert at.session_state["global_marker_duration_range"] == (70, 800)
-    assert at.session_state["global_duration_size_legend"] is True
+    assert at.session_state["global_show_duration_size_legend"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -600,7 +606,7 @@ def test_the_cli_draws_what_the_api_draws(monkeypatch, sample, contrasting_trial
             "--marker-duration-range",
             "80",
             "900",
-            "--no-duration-size-legend",
+            "--no-show-duration-size-legend",
             "-o",
             "unused.html",
         ]
@@ -613,7 +619,7 @@ def test_the_cli_draws_what_the_api_draws(monkeypatch, sample, contrasting_trial
         tid,
         marker_size_scale="log",
         marker_duration_range=(80, 900),
-        duration_size_legend=False,
+        show_duration_size_legend=False,
     )
     sizes = _marker_trace(rendered).marker.size
     assert list(sizes) == pytest.approx(list(_marker_trace(expected).marker.size))

@@ -25,11 +25,11 @@ import shlex
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.compared_readings import ComparedReading
-from scanpath_studio.figure_fields import drawn_in
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures.compared_readings import ComparedReading
+from scanpath_studio.figures.figure_fields import drawn_in
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.figure_style import SACCADE_CLASS_COLORS
 
 #: A 1x1 PNG, for the stimulus-image flags.
 _PNG_1x1 = bytes.fromhex(
@@ -46,10 +46,10 @@ OTHER = ("l7_183", "l7_183_2_2_2_Adv")
 #: asserts this covers `api.figure_options(kind)` for every kind, so adding an
 #: option means adding it here — and then giving it a `render` flag.
 NON_DEFAULT = {
-    "show_words": True,
-    "show_word_labels": False,
+    "show_word_boxes": True,
+    "show_text": False,
     "show_fixations": False,
-    "show_order": True,
+    "show_fixation_index": True,
     "show_saccades": False,
     "show_heatmap": True,
     "show_saccade_arrows": True,
@@ -59,9 +59,9 @@ NON_DEFAULT = {
     "heatmap_metric": None,  # "counts" at the figure level
     "heatmap_sigma_px": 15.0,
     "heatmap_colorscale": "Greens",
-    "heatmap_range": (0.0, 900.0),
-    "word_heatmap_col": "gpt2_surprisal",
-    "word_heatmap_title": "Surprisal",
+    "heatmap_color_range": (0.0, 900.0),
+    "heatmap_column": "gpt2_surprisal",
+    "heatmap_title": "Surprisal",
     "x_field": "order_in_trial",
     "y_field": "duration_ms",
     "reverse_x_axis": True,
@@ -88,7 +88,7 @@ NON_DEFAULT = {
     "marker_size_range": (5, 20),
     "marker_size_scale": "log",
     "marker_duration_range": (80.0, 900.0),
-    "duration_size_legend": True,
+    "show_duration_size_legend": True,
     "legend_layout": {
         "saccades": {
             "position": "right-outside",
@@ -104,10 +104,10 @@ NON_DEFAULT = {
     "fixation_flags_b": {"long": {"mode": "Highlight", "threshold_ms": 700.0}},
     "fixation_hover_fields": ["duration_ms"],
     "word_hover_fields": ["text"],
-    "word_hover_measure": "first_fixation_ms",
-    "order_font_size": 14,
-    "order_font_color": "#222222",
-    "order_label_position": "inside",
+    "word_hover_measure": "first_fixation_duration_ms",
+    "fixation_index_font_size": 14,
+    "fixation_index_font_color": "#222222",
+    "fixation_index_position": "inside",
     "saccade_color": "#123456",
     "saccade_style": "dash",
     "saccade_width": 3.0,
@@ -129,19 +129,19 @@ NON_DEFAULT = {
     "heatmap_colorbar_thickness": 24,
     "heatmap_colorbar_length": 0.75,
     "saccade_color_mode": "By type",
-    "saccade_class_colors": {**SACCADE_CLASS_COLORS, "regression": "#abcdef"},
-    "saccade_type_legend": False,
+    "saccade_type_colors": {**SACCADE_CLASS_COLORS, "regression": "#abcdef"},
+    "show_saccade_type_legend": False,
     "show_color_legend": False,
     "show_highlight_legend": False,
-    "saccade_classes": ["forward", "regression"],
+    "saccade_types": ["forward", "regression"],
     "saccade_render_mode": "Arc",
     "saccade_source": "Recorded",
-    "critical_span_style": "Mark border",
+    "highlight_style": "Mark border",
     "highlight_column": "is_in_aspan",
     "highlight_tags": ("Target",),
     "text_color": "#333333",
     "highlight_text_color": "#444444",
-    "span_border_color": "#555555",
+    "highlight_border_color": "#555555",
     "selected_fixations": ("2", "3"),
     "selected_fixation_symbol": "square-open",
     "selected_fixation_color": "#009e73",
@@ -163,10 +163,10 @@ NON_DEFAULT = {
     "heatmap_colorbar_orientation": "Horizontal",
     "heatmap_colorbar_tickangle": -30,
     "heatmap_colorbar_tickfont_size": 10,
-    "background_image": "page.png",
-    "background_image_size": (1200, 800),
-    "background_image_origin": (10.0, 20.0),
-    "background_image_opacity": 0.5,
+    "stimulus_image": "page.png",
+    "stimulus_image_size": (1200, 800),
+    "stimulus_image_origin": (10.0, 20.0),
+    "stimulus_image_opacity": 0.5,
     "show_stimulus_image": True,
     "raw_gaze_color_mode": "One color",
     "raw_gaze_color": "#666666",
@@ -207,16 +207,16 @@ NON_DEFAULT = {
     "compare_stimulus": "b",
     "label_a": "A",
     "label_b": "B",
-    "style_a": {"fix_color": "#aa0000", "opacity": 0.5},
+    "style_a": {"fixation_color": "#aa0000", "fixation_opacity": 0.5},
     "style_b": {
         "saccade_style": "dot",
-        "hollow": True,
-        "box_line_opacity": 0.25,
-        "box_fill_opacity": 0,
+        "hollow_fixations": True,
+        "word_box_line_opacity": 0.25,
+        "word_box_fill_opacity": 0,
     },
-    "background_image_b": "page_b.png",
-    "background_image_size_b": (1000, 700),
-    "background_image_origin_b": (5.0, 6.0),
+    "stimulus_image_b": "page_b.png",
+    "stimulus_image_size_b": (1000, 700),
+    "stimulus_image_origin_b": (5.0, 6.0),
 }
 
 #: What no settings dict can make a flag out of: the derived keywords the app
@@ -296,7 +296,7 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     assert "--palette" not in command
     assert "--text-color '#333333'" in command
 
-    from scanpath_studio.figure_style import palette_settings
+    from scanpath_studio.figures.figure_style import palette_settings
 
     greyscale = palette_settings("Print / grayscale")
     settings = {
@@ -351,8 +351,8 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
             "marker_duration_range",
             (80.0, 900.0),
         ),
-        (["--duration-size-legend"], "duration_size_legend", True),
-        (["--no-duration-size-legend"], "duration_size_legend", False),
+        (["--show-duration-size-legend"], "show_duration_size_legend", True),
+        (["--no-show-duration-size-legend"], "show_duration_size_legend", False),
         (["--no-color-legend"], "show_color_legend", False),
         (["--no-highlight-legend"], "show_highlight_legend", False),
         (
@@ -376,13 +376,17 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
         (["--redact-text"], "redact_text", True),
         (["--color-by-line"], "color_by_line", True),
         (["--fixation-color-range", "100", "400"], "fixation_color_range", (100, 400)),
-        (["--heatmap-range", "0", "900"], "heatmap_range", (0.0, 900.0)),
-        (["--order-font-size", "14"], "order_font_size", 14),
-        (["--order-font-color", "#222222"], "order_font_color", "#222222"),
-        (["--order-label-position", "below"], "order_label_position", "below"),
+        (["--heatmap-color-range", "0", "900"], "heatmap_color_range", (0.0, 900.0)),
+        (["--fixation-index-font-size", "14"], "fixation_index_font_size", 14),
+        (
+            ["--fixation-index-font-color", "#222222"],
+            "fixation_index_font_color",
+            "#222222",
+        ),
+        (["--fixation-index-position", "below"], "fixation_index_position", "below"),
         (["--text-color", "#333333"], "text_color", "#333333"),
         (["--highlight-text-color", "#444444"], "highlight_text_color", "#444444"),
-        (["--span-border-color", "#555555"], "span_border_color", "#555555"),
+        (["--highlight-border-color", "#555555"], "highlight_border_color", "#555555"),
         (["--selected-fixations", "2,3"], "selected_fixations", ["2", "3"]),
         (["--selected-words", '["4", "5"]'], "selected_words", ["4", "5"]),
         (["--highlight-tags", "Target,Review"], "highlight_tags", ["Target", "Review"]),
@@ -391,9 +395,9 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
         (["--line-spacing", "2.5"], "line_spacing", 2.5),
         (["--no-scale-text-to-boxes"], "scale_text_to_boxes", False),
         (
-            ["--word-hover-measure", "first_fixation_ms"],
+            ["--word-hover-measure", "first_fixation_duration_ms"],
             "word_hover_measure",
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
         ),
         (["--x-field", "order_in_trial"], "x_field", "order_in_trial"),
         (["--y-field", "duration_ms"], "y_field", "duration_ms"),
@@ -450,11 +454,11 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
         (["--word-box-fill-opacity", "0.3"], "word_box_fill_opacity", 0.3),
         (["--word-box-line-opacity", "0.4"], "word_box_line_opacity", 0.4),
         (
-            ["--word-heatmap-col", "gpt2_surprisal"],
-            "word_heatmap_col",
+            ["--heatmap-column", "gpt2_surprisal"],
+            "heatmap_column",
             "gpt2_surprisal",
         ),
-        (["--word-heatmap-title", "Surprisal"], "word_heatmap_title", "Surprisal"),
+        (["--heatmap-title", "Surprisal"], "heatmap_title", "Surprisal"),
         (["--show-stimulus-image"], "show_stimulus_image", True),
     ],
 )
@@ -480,7 +484,7 @@ _LAYERS_ON = {
     "show_fixations": True,
     "show_saccades": True,
     "show_plot_frame": True,
-    "critical_span_style": "Mark text",
+    "highlight_style": "Mark text",
 }
 
 
@@ -518,7 +522,7 @@ def _command_reaches_builder(kind, settings, monkeypatch) -> tuple[set, list]:
 #: Options no command for that figure writes as their own flags, each with why;
 #: every other option the builder takes must be written and checked.
 _NOT_WRITTEN_ALONE = {
-    "saccade_class_colors": "merged into --saccade-type-color pairs, checked in "
+    "saccade_type_colors": "merged into --saccade-type-color pairs, checked in "
     "test_each_static_flag_reaches_its_keyword",
     "style_b": "a single replay writes a reduced --style-b spec",
     "highlight_tags": "written only beside a highlight of the tagged words, which "
@@ -587,7 +591,7 @@ def test_a_raw_gaze_file_reaches_the_builder(monkeypatch, tmp_path):
 
 
 def test_a_raw_gaze_mapping_names_the_columns(monkeypatch, tmp_path):
-    """`--raw-gaze-schema` is `--fix-schema`'s twin: a table whose columns
+    """`--raw-gaze-schema` is `--fixation-schema`'s twin: a table whose columns
     auto-detection can't read is mapped by hand."""
     path = tmp_path / "gaze.csv"
     frame = (
@@ -613,7 +617,7 @@ def test_a_raw_gaze_mapping_names_the_columns(monkeypatch, tmp_path):
         (["--sample-raw-gaze", "--raw-gaze", "x.csv"], "not both"),
         (["--raw-gaze-schema", "{}"], "pass --raw-gaze too"),
         (["--compare-legend"], "--compare-participant"),
-        (["--style-a", "opacity=0.5"], "--compare-participant"),
+        (["--style-a", "fixation_opacity=0.5"], "--compare-participant"),
         (["--stimulus-image-b", "b.png"], "--compare-participant"),
     ],
 )
@@ -648,13 +652,13 @@ def test_the_comparison_flags_reach_compare_scanpaths(monkeypatch, tmp_path):
             "side-by-side",
             "--compare-legend",
             "--style-a",
-            "fix_color=#aa0000,saccade_style=dashdot",
+            "fixation_color=#aa0000,saccade_style=dashdot",
             "--style-a",
-            "opacity=0.5,marker_size_range=6:18,hollow=true",
+            "fixation_opacity=0.5,marker_size_range=6:18,hollow_fixations=true",
             "--style-b",
-            "saccade_color=#00aa00,saccade_width=2.5,box_line_opacity=0.25",
+            "saccade_color=#00aa00,saccade_width=2.5,word_box_line_opacity=0.25",
             "--style-b",
-            "box_fill_opacity=0",
+            "word_box_fill_opacity=0",
             "--stimulus-image-b",
             str(image),
             "--stimulus-image-size-b",
@@ -665,31 +669,31 @@ def test_the_comparison_flags_reach_compare_scanpaths(monkeypatch, tmp_path):
     )
     assert seen["show_legend"] is True
     assert seen["style_a"] == {
-        "fix_color": "#aa0000",
+        "fixation_color": "#aa0000",
         "saccade_style": "dashdot",
-        "opacity": 0.5,
+        "fixation_opacity": 0.5,
         "marker_size_range": (6, 18),
-        "hollow": True,
+        "hollow_fixations": True,
     }
     assert seen["style_b"] == {
         "saccade_color": "#00aa00",
         "saccade_width": 2.5,
-        "box_line_opacity": 0.25,
-        "box_fill_opacity": 0.0,
+        "word_box_line_opacity": 0.25,
+        "word_box_fill_opacity": 0.0,
     }
-    assert seen["background_image_b"] == str(image)
-    assert seen["background_image_size_b"] == (800, 600)
-    assert seen["background_image_origin_b"] == (10.0, 20.0)
+    assert seen["stimulus_image_b"] == str(image)
+    assert seen["stimulus_image_size_b"] == (800, 600)
+    assert seen["stimulus_image_origin_b"] == (10.0, 20.0)
 
 
 @pytest.mark.parametrize(
     "spec",
     [
-        "fix_color=red",  # colours are #RRGGBB only
+        "fixation_color=red",  # colours are #RRGGBB only
         "saccade_style=wavy",
         "marker_size_range=6",
-        "hollow=maybe",
-        "opacity",
+        "hollow_fixations=maybe",
+        "fixation_opacity",
         "bogus=1",
     ],
 )
@@ -777,21 +781,21 @@ STATIC_FLAGS = [
     "--fixation-color-range",
     "100",
     "400",
-    "--heatmap-range",
+    "--heatmap-color-range",
     "0",
     "900",
-    "--order-font-size",
+    "--fixation-index-font-size",
     "14",
-    "--order-font-color",
+    "--fixation-index-font-color",
     "#222222",
     "--text-color",
     "#333333",
     "--redact-text",
     "--highlight-text-color",
     "#444444",
-    "--critical-span-style",
+    "--highlight-style",
     "mark-border",
-    "--span-border-color",
+    "--highlight-border-color",
     "#555555",
     "--background-color",
     "#fafafa",
@@ -799,7 +803,7 @@ STATIC_FLAGS = [
     "2.5",
     "--no-scale-text-to-boxes",
     "--word-hover-measure",
-    "first_fixation_ms",
+    "first_fixation_duration_ms",
     "--no-full-monitor",
     "--no-fixation-colorbar",
     "--fixation-colorbar-orientation",
@@ -864,9 +868,9 @@ def test_every_new_comparison_option_round_trips(monkeypatch, capsys, tmp_path):
             "side-by-side",
             "--compare-legend",
             "--style-a",
-            "fix_color=#aa0000,saccade_style=dashdot,opacity=0.5",
+            "fixation_color=#aa0000,saccade_style=dashdot,fixation_opacity=0.5",
             "--style-b",
-            "saccade_color=#00aa00,marker_size_range=6:18,hollow=true",
+            "saccade_color=#00aa00,marker_size_range=6:18,hollow_fixations=true",
             "--stimulus-image-b",
             str(image),
             "--stimulus-image-size-b",
@@ -879,7 +883,7 @@ def test_every_new_comparison_option_round_trips(monkeypatch, capsys, tmp_path):
             "#fafafa",
         ],
     )
-    assert "--style-a" in printed and "--background-image-b" in printed
+    assert "--style-a" in printed and "--stimulus-image-b" in printed
     assert first.to_json() == second.to_json()
 
 
@@ -918,9 +922,9 @@ def test_b_fixation_window_round_trips(monkeypatch, capsys, replay):
     """B's window is a builder parameter, so the printed recipe names it, in
     both languages."""
     mode = ["--animate", "--anim-max-frames", "8"] if replay else []
-    flags = [*_COMPARE, *mode, "--compare-fix-index-range", "5:30"]
+    flags = [*_COMPARE, *mode, "--compare-fixation-index-range", "5:30"]
     original, from_cli, command = _round_trip(monkeypatch, capsys, flags)
-    assert "--fix-index-range-b 5:30" in command
+    assert "--fixation-index-range-b 5:30" in command
     assert original.to_json() == from_cli.to_json()
     (whole,) = _figures(monkeypatch, [[*_BASE[:-2], *_COMPARE, *mode, "-o", "a.html"]])
     assert whole.to_json() != original.to_json()
@@ -929,7 +933,7 @@ def test_b_fixation_window_round_trips(monkeypatch, capsys, replay):
         monkeypatch, [[*_BASE[:-2], *flags, "--print-code", "python", "-o", "a.html"]]
     )
     python = capsys.readouterr().out
-    assert "fix_index_range_b=(5, 30)" in python
+    assert "fixation_index_range_b=(5, 30)" in python
     namespace = {}
     exec(compile(python, "<snippet>", "exec"), namespace)  # noqa: S102
     assert namespace["fig"].to_json() == original.to_json()
@@ -942,7 +946,7 @@ def test_compact_code_keeps_the_drawn_styles_in_both_languages(
     flags = [
         *_COMPARE,
         "--fixation-index",
-        "--order-font-color",
+        "--fixation-index-font-color",
         "#654321",
         "--marker-size-range",
         "12",
@@ -950,23 +954,29 @@ def test_compact_code_keeps_the_drawn_styles_in_both_languages(
         "--saccade-width",
         "8",
         "--style-a",
-        "fix_color=#aa0000,saccade_width=3",
+        "fixation_color=#aa0000,saccade_width=3",
         "--style-b",
-        "fix_color=#00aa00,marker_size_range=6:18,box_color=#ff8800",
+        "fixation_color=#00aa00,marker_size_range=6:18,word_box_color=#ff8800",
     ]
     if replay:
         flags += ["--animate", "--anim-max-frames", "8"]
     original, from_cli, command = _round_trip(monkeypatch, capsys, flags)
-    assert "--order-font-color" not in command and "--saccade-width" not in command
-    assert "fix_color=#aa0000" in command and "--marker-size-range" in command
-    assert ("box_color=#ff8800" in command) == (not replay)
+    assert (
+        "--fixation-index-font-color" not in command
+        and "--saccade-width" not in command
+    )
+    assert "fixation_color=#aa0000" in command and "--marker-size-range" in command
+    assert ("word_box_color=#ff8800" in command) == (not replay)
 
     _figures(
         monkeypatch, [[*_BASE[:-2], *flags, "--print-code", "python", "-o", "a.html"]]
     )
     python = capsys.readouterr().out
-    assert "order_font_color=" not in python and "\n    saccade_width=" not in python
-    assert "'fix_color': '#00aa00'" in python
+    assert (
+        "fixation_index_font_color=" not in python
+        and "\n    saccade_width=" not in python
+    )
+    assert "'fixation_color': '#00aa00'" in python
     namespace = {}
     exec(compile(python, "<compact snippet>", "exec"), namespace)  # noqa: S102
     assert namespace["fig"].to_json() == from_cli.to_json() == original.to_json()
@@ -981,13 +991,13 @@ def test_a_co_animation_keeps_the_single_style_when_a_filter_can_hide_all_of_b(
         "--anim-max-frames",
         "8",
         "--fixation-index",
-        "--order-font-color",
+        "--fixation-index-font-color",
         "#654321",
         "--compare-fixation-flag",
         "short=hide,threshold_ms=99999",
     ]
     original, reproduced, command = _round_trip(monkeypatch, capsys, flags)
-    assert "--order-font-color" in command
+    assert "--fixation-index-font-color" in command
     assert any(
         t.mode == "text" and t.textfont.color == "#654321" for t in original.data
     )
@@ -995,7 +1005,7 @@ def test_a_co_animation_keeps_the_single_style_when_a_filter_can_hide_all_of_b(
 
 
 def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_style():
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = api.load_scanpath_data(
         *make_multipart_synthetic_data(), names="canonical"
@@ -1006,15 +1016,15 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
     options = {
         "words_b": words_b,
         "fixations_b": fix_b,
-        "show_order": True,
-        "order_font_color": "#654321",
+        "show_fixation_index": True,
+        "fixation_index_font_color": "#654321",
     }
     compact = cs.figure_kwargs(
         options,
         Mode.CO_REPLAY,
         compare=cs.Comparison(b=ComparedReading(participant=b[0], trial=b[1])),
     )
-    assert compact["order_font_color"] == "#654321"
+    assert compact["fixation_index_font_color"] == "#654321"
 
     original = api.animate_scanpath(words, fixations, *a, trial_b=b, **options)
     reproduced = api.animate_scanpath(
@@ -1029,16 +1039,16 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
 def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
     """A palette with one class colour changed: the command spells the
     colours out, and `render` draws the same figure from it."""
-    from scanpath_studio.figure_style import palette_settings
+    from scanpath_studio.figures.figure_style import palette_settings
 
     palette = palette_settings("High contrast")
-    classes = {**palette["saccade_class_colors"], "regression": "#abcdef"}
+    classes = {**palette["saccade_type_colors"], "regression": "#abcdef"}
     settings = {
         **api.figure_options("static"),
         **{k: v for k, v in palette.items() if k != "word_label_color"},
         "text_color": palette["word_label_color"],
         "saccade_color_mode": "By type",
-        "saccade_class_colors": classes,
+        "saccade_type_colors": classes,
     }
     state = cs.ViewRequest(
         mode=Mode.STATIC,
@@ -1065,15 +1075,15 @@ def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
 
 
 def test_an_integer_flag_is_printed_as_an_integer():
-    """`--order-font-size` and the two colour-bar tick flags are `type=int`, so
+    """`--fixation-index-font-size` and the two colour-bar tick flags are `type=int`, so
     a settings dict holding `12.0` must print `12`, or `render` refuses the
     command."""
     command = api.figure_code(
         flavor="cli",
-        show_order=True,
+        show_fixation_index=True,
         show_heatmap=True,
         color_by="duration_ms",
-        order_font_size=12.0,
+        fixation_index_font_size=12.0,
         fixation_colorbar_tickangle=30.0,
         heatmap_colorbar_tickangle=30.0,
         fixation_colorbar_tickfont_size=14.0,
@@ -1081,7 +1091,7 @@ def test_an_integer_flag_is_printed_as_an_integer():
     )
     argv = shlex.split(command.replace(" \\\n", " "))
     args = cli._render_parser().parse_args(argv[2:])
-    assert (args.order_font_size, args.fixation_colorbar_tickangle) == (12, 30)
+    assert (args.fixation_index_font_size, args.fixation_colorbar_tickangle) == (12, 30)
     assert args.heatmap_colorbar_tickfont_size == 14
     replay = api.figure_code(kind="animation", flavor="cli", anim_max_frames=200.0)
     argv = shlex.split(replay.replace(" \\\n", " "))

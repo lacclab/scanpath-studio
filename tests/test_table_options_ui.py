@@ -10,9 +10,10 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import app
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.wizard import _wizard_setup_config
+from scanpath_studio.dataio import metadata
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui import app
+from scanpath_studio.ui.wizard import _wizard_setup_config
 from tests.conftest import (
     APP_SCRIPT,
     answer_setup_step,
@@ -69,7 +70,7 @@ def _said(at) -> str:
 
 
 def _setup_file(at, monkeypatch) -> dict:
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     with monkeypatch.context() as patch:
         patch.setattr(wizard.st, "session_state", at.session_state)
@@ -207,6 +208,153 @@ def test_a_table_added_while_editing_takes_a_file_format():
     assert isinstance(entry["fixations"], pd.DataFrame)
 
 
+#: Blank lines that bring a small table past half of a 1 MB limit.
+_PADDING = "\n" * 600_000
+_READERS = "participant_id,age\np1,30\n"
+
+
+def _refused(at) -> list[str]:
+    """The files refused for the server's upload limit."""
+    return [
+        e.value.split("**")[1]
+        for e in at.error
+        if "files would come to 2 MB unzipped, over" in e.value
+    ]
+
+
+def _metadata(at, *files: tuple[str, str]):
+    box = at.file_uploader(key="participant_metadata_upload")
+    box.set_value([(name, text.encode(), "text/csv") for name, text in files])
+    return _run(at)
+
+
+def test_the_tables_of_a_new_dataset_share_the_upload_limit(monkeypatch):
+    """A file that would pass the limit is refused. It takes no room, and what
+    was read before it stays."""
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    at = _upload(_wizard(), "fix", "fixations.txt", (_FIXATIONS + _PADDING).encode())
+    at = _upload(at, "words", "words.csv", (_WORDS + _PADDING).encode("cp1255"))
+    assert _refused(at) == ["words.csv"]
+    at = _metadata(at, ("readers.csv", _READERS))
+    assert _refused(at) == ["words.csv"], "a small table still fits"
+
+    # More files in a box that was read: only that box is refused.
+    at = _metadata(at, ("readers.csv", _READERS), ("more.csv", _READERS + _PADDING))
+    assert _refused(at) == ["words.csv", "readers.csv, more.csv"]
+    assert "12 fixations" in _said(at)
+    # Reading a table again keeps its place.
+    encoding = editor_key(at, "col_map_fix_encoding")
+    at.selectbox(key=encoding).set_value("cp1255")
+    assert "12 fixations" in _said(_run(at))
+    assert "fixations.txt" not in _refused(at)
+
+    # Removing a file makes room for one that was refused.
+    at.file_uploader(key="col_map_fix_upload").set_value([])
+    _run(at)
+    assert "words.csv" not in _refused(at)
+
+
+def test_a_file_that_was_read_keeps_its_room_when_its_box_changes(monkeypatch):
+    """Even with a refused file waiting in a box drawn before it."""
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    words = _WORDS.encode("cp1255")
+    first = ("id1", "w1.csv", words + b"\n" * 200_000, "text/csv")
+    small = ("id2", "w2.csv", words, "text/csv")
+    large = ("id3", "w3.csv", words + b"\n" * 900_000, "text/csv")
+    at = _wizard()
+
+    def hold(*files):
+        # `set_value` would give every file a new id; a browser keeps them.
+        box = at.file_uploader(key="col_map_words_upload")
+        monkeypatch.setattr(box, "_files", list(files))
+        _run(at)
+        return _refused(at)
+
+    assert hold(first) == []
+    _upload(at, "fix", "fix.txt", (_FIXATIONS + "\n" * 900_000).encode())
+    assert _refused(at) == ["fix.txt"]
+    assert hold(first, small) == ["fix.txt"]
+    assert hold(first) == ["fix.txt"]
+    assert hold(first, large) == ["fix.txt", "w1.csv, w3.csv"]
+    assert hold(first) == ["fix.txt"]
+
+
+def test_a_zip_of_both_reports_counts_once(monkeypatch):
+    import io
+    import zipfile
+
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("both.csv", _FIXATIONS + _PADDING)
+    at = _upload(_wizard(), "fix", "both.zip", packed.getvalue())
+    at = _upload(at, "words", "both.zip", packed.getvalue())
+    assert _refused(at) == []
+
+
+def test_tables_and_metadata_added_while_editing_share_the_upload_limit(monkeypatch):
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    at = _upload(_wizard(), "fix", "fixations.txt", _FIXATIONS.encode())
+    at.button(key="wizard_finalize").click()
+    _run(at)
+    (name,) = at.session_state["_datasets"]
+    open_dataset_editor(at)
+    words = at.file_uploader(key=f"remap_add_upload_{name}_words")
+    words.upload("words.csv", (_WORDS + _PADDING).encode("cp1255"))
+    _run(at)
+    gaze = at.file_uploader(key=f"remap_add_upload_{name}_raw_gaze")
+    gaze.upload("gaze.csv", (_FIXATIONS + _PADDING).encode())
+    _run(at)
+    assert _refused(at) == ["gaze.csv"]
+    at = _metadata(at, ("readers.csv", _READERS + _PADDING))
+    assert sorted(_refused(at)) == ["gaze.csv", "readers.csv"]
+    key = f"remap_{name}_words_add_encoding"
+    at.selectbox(key=editor_key(at, key)).set_value("cp1255")
+    _run(at)
+    assert sorted(_refused(at)) == ["gaze.csv", "readers.csv"]
+
+
+def test_a_table_added_while_editing_refuses_a_zip_over_the_limit(monkeypatch):
+    """Refused before it is read, and not opened for a *File format* preview."""
+    import io
+    import zipfile
+
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.ui import table_options_ui
+
+    # Before the first run: a box's limit is part of its widget's identity.
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    at = _upload(_wizard(), "fix", "fixations.txt", _FIXATIONS.encode())
+    at.button(key="wizard_finalize").click()
+    _run(at)
+    (name,) = at.session_state["_datasets"]
+    open_dataset_editor(at)
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("words.csv", _WORDS + "\n" * 1_500_000)
+    forms = []
+    menu = table_options_ui.file_format_menu
+    monkeypatch.setattr(
+        table_options_ui,
+        "file_format_menu",
+        lambda *args, **kw: (forms.append(kw["form"]), menu(*args, **kw)),
+    )
+    at.file_uploader(key=f"remap_add_upload_{name}_words").upload(
+        "words.zip", packed.getvalue()
+    )
+    _run(at)
+    assert any("unzips to 2 MB" in e.value for e in at.error)
+    assert forms[-1] is None
+
+
 def test_the_command_line_reads_and_cleans_a_file_as_told(tmp_path):
     from scanpath_studio import cli
 
@@ -220,7 +368,7 @@ def test_the_command_line_reads_and_cleans_a_file_as_told(tmp_path):
     out = tmp_path / "out.zip"
     cli.main(
         [
-            *("export", "--fixations", str(path), "--fix-schema", str(schema)),
+            *("export", "--fixations", str(path), "--fixation-schema", str(schema)),
             *("--no-header", "--delimiter", "space", "--encoding", "utf-8"),
             *("--missing-code", "-99", "--drop-repeated-rows"),
             *("--formats", "html", "--tables", "fixations", "--combine-trials"),
@@ -244,7 +392,7 @@ _ALL_SETTINGS = {
 
 
 def test_starting_from_a_dataset_brings_its_settings():
-    from scanpath_studio.wizard import _mapping_keys_from_schemas
+    from scanpath_studio.ui.wizard import _mapping_keys_from_schemas
 
     schema = {"trial": "column_1", **_ALL_SETTINGS}
     keys = _mapping_keys_from_schemas({"fixations": schema})
@@ -252,7 +400,7 @@ def test_starting_from_a_dataset_brings_its_settings():
 
 
 def test_a_second_setup_turns_off_what_the_first_set(monkeypatch):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     state = {}
     monkeypatch.setattr(url_state.st, "session_state", state)
@@ -265,7 +413,7 @@ def test_a_second_setup_turns_off_what_the_first_set(monkeypatch):
 
 
 def test_the_editors_setup_file_says_how_the_files_were_read():
-    from scanpath_studio.dataset_editor import _setup_file_mapping
+    from scanpath_studio.ui.dataset_editor import _setup_file_mapping
 
     stored = {"schemas": {"fixations": {"trial": "column_1", **_ALL_SETTINGS}}}
     pending = {"fixations": {"trial": ["column_1"], "missing_codes": None}}
@@ -277,8 +425,8 @@ def test_the_editors_setup_file_says_how_the_files_were_read():
 
 
 def test_the_code_keeps_the_columns_copies_are_told_by():
-    from scanpath_studio.code_snippet import upload_caveats, upload_source
-    from scanpath_studio.source_tables import kept_for_copies
+    from scanpath_studio.dataio.source_tables import kept_for_copies
+    from scanpath_studio.figures.code_snippet import upload_caveats, upload_source
 
     schema = {"trial": "t", "x": "x", "drop_repeated_rows": True}
     words, fixations = TableKind.WORDS, TableKind.FIXATIONS
@@ -296,7 +444,7 @@ def test_the_code_keeps_the_columns_copies_are_told_by():
 
 def test_the_rows_are_checked_once(monkeypatch):
     """Neither a rerun nor a setting that changes no row checks them again."""
-    from scanpath_studio import table_options_ui
+    from scanpath_studio.ui import table_options_ui
 
     calls = []
     for name in ("repeated_rows", "suspected_codes"):
@@ -318,3 +466,26 @@ def test_the_rows_are_checked_once(monkeypatch):
     at.session_state["col_map_fix_duration_unit"] = "s"
     _run(at)
     assert calls == []
+
+
+def test_a_metadata_file_with_no_room_leaves_the_attached_table(monkeypatch):
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    at = _upload(_wizard(), "fix", "fixations.txt", _FIXATIONS.encode())
+    at = _metadata(at, ("readers.csv", _READERS))
+    at.button(key="wizard_finalize").click()
+    _run(at)
+    attached = metadata.Grain.PARTICIPANT.session_key
+    assert at.session_state[attached].source_name == "readers.csv"
+    (name,) = at.session_state["_datasets"]
+    open_dataset_editor(at)
+    at.file_uploader(key=f"remap_add_upload_{name}_words").upload(
+        "words.csv", (_WORDS + _PADDING).encode("cp1255")
+    )
+    _run(at)
+    box = at.file_uploader(key=metadata.upload_key("participant", at.session_state))
+    box.upload("more.csv", (_READERS + _PADDING).encode())
+    _run(at)
+    assert _refused(at) == ["more.csv"]
+    assert at.session_state[attached].source_name == "readers.csv"

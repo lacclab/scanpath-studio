@@ -14,8 +14,8 @@ import logging
 
 import pytest
 
-from scanpath_studio import debug_log
-from scanpath_studio.constants import EXAMPLE_CHOICE
+from scanpath_studio.shared.constants import DEMO_CHOICE
+from scanpath_studio.ui import debug_log
 from tests.conftest import APP_SCRIPT, arm_debug_dialog
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -39,7 +39,7 @@ def _capture_app():
 
     import streamlit as st
 
-    from scanpath_studio.debug_log import _buffer, install_log_capture
+    from scanpath_studio.ui.debug_log import _buffer, install_log_capture
 
     install_log_capture()
     logger = _logging.getLogger("scanpath_studio.test")
@@ -70,7 +70,11 @@ def test_the_buffer_is_capped_so_a_chatty_run_cannot_grow_session_state():
 
         import streamlit as st
 
-        from scanpath_studio.debug_log import _MAX_RECORDS, _buffer, install_log_capture
+        from scanpath_studio.ui.debug_log import (
+            _MAX_RECORDS,
+            _buffer,
+            install_log_capture,
+        )
 
         install_log_capture()
         logger = _logging.getLogger("scanpath_studio.flood")
@@ -109,7 +113,7 @@ class TestOnlyTheAppsOwnRecordsAreKept:
         )
         assert bool(handler.filter(broke)) is True
 
-    @pytest.mark.parametrize("name", ["scanpath_studio", "scanpath_studio.data"])
+    @pytest.mark.parametrize("name", ["scanpath_studio", "scanpath_studio.dataio.data"])
     def test_the_apps_own_info_lines_are_kept(self, name):
         handler = debug_log._SessionStateHandler()
         handler.addFilter(debug_log._AppRecordsOnly())
@@ -323,12 +327,12 @@ def test_the_toggle_reveals_the_panel():
 
 def test_debug_opens_from_about_not_the_help_menu():
     """About's App details tab opens the Debug drawer."""
-    from scanpath_studio import dialogs, menu
+    from scanpath_studio.ui import dialogs, menu
 
     assert "help_debug" not in menu._HELP_PAGES
 
     def script():
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         app._about_dialog()
 
@@ -354,7 +358,7 @@ def test_a_legacy_debug_url_param_still_arms_it():
 
 @pytest.mark.timeout(90)
 class TestTheGroundTruthTrialIsAlwaysAvailable:
-    """The Example study (whose readings open as drawings) is public; the
+    """The sample data (whose readings open as drawings) is public; the
     verification fixture is debug-only."""
 
     def test_it_is_available_with_or_without_debug_mode(self):
@@ -362,7 +366,7 @@ class TestTheGroundTruthTrialIsAlwaysAvailable:
         arm_debug_dialog(at)
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert EXAMPLE_CHOICE in at.session_state["_dataset_library_entries"]
+        assert DEMO_CHOICE in at.session_state["_dataset_library_entries"]
         assert "Synthetic test trial" not in at.session_state["_data_source_entries"]
 
         # The flip reruns the page, so the list beside the drawer has it at once,
@@ -449,7 +453,7 @@ def test_app_warnings_reach_the_terminal_once():
     one stderr handler of its own, at WARNING, however often installed."""
     import logging as _logging
 
-    from scanpath_studio import debug_log
+    from scanpath_studio.ui import debug_log
 
     debug_log.install_log_capture()
     debug_log.install_log_capture()
@@ -501,7 +505,7 @@ def test_each_app_run_logs_its_time(monkeypatch, caplog):
     import logging
     from types import SimpleNamespace
 
-    from scanpath_studio import app, crash_report
+    from scanpath_studio.ui import app, crash_report
 
     monkeypatch.setattr(app, "main", lambda: None)
     monkeypatch.setattr(crash_report, "st", SimpleNamespace(session_state={}))

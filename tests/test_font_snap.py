@@ -69,7 +69,7 @@ def session(monkeypatch):
 def _seed(choice, words):
     import streamlit as st
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     st.session_state["data_source_choice"] = choice
     st.session_state["public_dataset_choice"] = choice
@@ -155,7 +155,7 @@ class TestTheRoundTrip:
     def test_a_relaunch_from_the_recovery_cache_does_not_re_snap(self, session):
         """The cache keeps which source the font was decided for, as JSON — a
         list — and a font the user changed must survive the relaunch."""
-        from scanpath_studio import persistence
+        from scanpath_studio.dataio import persistence
 
         assert {"_font_seeded_for", "_font_snap_restore"} <= persistence._SESSION_KEYS
         _seed(_FONT_CORPUS, _WORDS_WITH_FONT)
@@ -195,20 +195,20 @@ class TestTheSnapIsWireFormat:
     def test_every_key_the_snap_writes_is_a_saved_setting(self):
         """All three keys ride the share link and the saved config, so a leaked
         font would outlive the session that caused it."""
-        from scanpath_studio import session_keys as sk
-        from scanpath_studio.app import _FONT_SNAP_KEYS
+        from scanpath_studio.shared import session_keys as sk
+        from scanpath_studio.ui.dataset_setup import FONT_SNAP_KEYS
 
         wire = set(sk.SHARE_PARAMS.values()) | set(sk.PLOT_CONFIG_STATE_KEYS)
-        assert set(_FONT_SNAP_KEYS) <= wire, set(_FONT_SNAP_KEYS) - wire
+        assert set(FONT_SNAP_KEYS) <= wire, set(FONT_SNAP_KEYS) - wire
 
     def test_the_stash_key_is_not(self):
         """It is bookkeeping about a snap, not a setting — it must never travel."""
-        from scanpath_studio import session_keys as sk
-        from scanpath_studio.app import _FONT_SNAP_RESTORE_KEY
+        from scanpath_studio.shared import session_keys as sk
+        from scanpath_studio.ui.dataset_setup import FONT_SNAP_RESTORE_KEY
 
-        assert _FONT_SNAP_RESTORE_KEY.startswith("_")
-        assert _FONT_SNAP_RESTORE_KEY not in set(sk.SHARE_PARAMS.values())
-        assert _FONT_SNAP_RESTORE_KEY not in set(sk.PLOT_CONFIG_STATE_KEYS)
+        assert FONT_SNAP_RESTORE_KEY.startswith("_")
+        assert FONT_SNAP_RESTORE_KEY not in set(sk.SHARE_PARAMS.values())
+        assert FONT_SNAP_RESTORE_KEY not in set(sk.PLOT_CONFIG_STATE_KEYS)
 
 
 class TestAnAddedDatasetsFont:
@@ -231,8 +231,8 @@ class TestAnAddedDatasetsFont:
         assert session["global_font_family"] == "'Courier New', monospace"
 
     def test_leaving_it_puts_the_previous_font_back(self, session):
-        from scanpath_studio.constants import DEMO_CHOICE
-        from scanpath_studio.figure_style import FONT_FAMILY
+        from scanpath_studio.figures.figure_style import FONT_FAMILY
+        from scanpath_studio.shared.constants import DEMO_CHOICE
 
         self._add(session, "Mine", "'Courier New', monospace")
         _seed(DEMO_CHOICE, _WORDS)
@@ -243,7 +243,7 @@ class TestAnAddedDatasetsFont:
         assert session["global_font_family"] == FONT_FAMILY
 
     def test_one_with_no_font_answer_draws_the_default(self, session):
-        from scanpath_studio.figure_style import FONT_FAMILY
+        from scanpath_studio.figures.figure_style import FONT_FAMILY
 
         self._add(session, "Mine A", "'Courier New', monospace")
         self._add(session, "Old", None)

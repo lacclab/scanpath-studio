@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.saved_view import read_view
+from scanpath_studio.figures.saved_view import read_view
 from tests.conftest import page_shows
 
 
@@ -39,7 +39,7 @@ def test_reproduce_both_windows_and_modes(sample, tmp_path, mode):
     compares = mode in {"comparison", "co_replay"}
     if compares:
         selection["compare"] = {**selection, "fixation_window": [26, 28]}
-        config["compare"] = [{}, {"saccade_classes": ["forward"]}]
+        config["compare"] = [{}, {"saccade_types": ["forward"]}]
     file = tmp_path / "figure.json"
     file.write_text(json.dumps(config))
     actual = api.figure_from_settings(*sample, file)
@@ -47,12 +47,12 @@ def test_reproduce_both_windows_and_modes(sample, tmp_path, mode):
     kwargs = dict(
         canvas_size=(2560, 1440),
         screen="Paragraph",
-        fix_index_range=(25, 28),
+        fixation_index_range=(25, 28),
         **config["settings"],
     )
     kwargs.pop("illustration_reasons")
     if compares:
-        kwargs.update(screen_b="Paragraph", fix_index_range_b=(26, 28))
+        kwargs.update(screen_b="Paragraph", fixation_index_range_b=(26, 28))
     if mode == "co_replay":
         kwargs.update(label_a=" · ".join(reading), label_b=" · ".join(reading))
     if mode in {"replay", "co_replay"}:
@@ -64,7 +64,7 @@ def test_reproduce_both_windows_and_modes(sample, tmp_path, mode):
             *sample,
             reading,
             reading,
-            style_b={"saccade_classes": ["forward"]},
+            style_b={"saccade_types": ["forward"]},
             **kwargs,
         )
     else:
@@ -100,7 +100,7 @@ def test_an_unwindowed_b_stays_whole_beside_a_windowed_a(
     expected = [2, len(full_b)]
     assert marker_counts(api.figure_from_settings(*sample, config)) == expected
     assert marker_counts(
-        api.figure_from_settings(*sample, config, fix_index_range_b=(13, 15))
+        api.figure_from_settings(*sample, config, fixation_index_range_b=(13, 15))
     ) == [2, 3]
 
     path = tmp_path / "selection.json"
@@ -114,9 +114,9 @@ def test_an_unwindowed_b_stays_whole_beside_a_windowed_a(
     args = ["--settings", str(path), "-o", str(tmp_path / "selection.html")]
     cli.render([*args, "--print-code", "cli"])
     recipe = capsys.readouterr().out
-    assert "--fix-index-range-b all" in recipe
+    assert "--fixation-index-range-b all" in recipe
     cli.render(shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:])
-    cli.render([*args, "--compare-fix-index-range", "13:15"])
+    cli.render([*args, "--compare-fixation-index-range", "13:15"])
     assert counts == [expected, expected, [2, 3]]
 
     # A comparison newly requested from a single reading follows the direct
@@ -163,7 +163,7 @@ def test_saved_replay_labels_use_each_window_and_respect_literal_overrides(sampl
 
     assert labels() == ["First dataset: 4", "Second dataset: 3"]
     config["figure_text"] = {"labels": ["First dataset: 4", "Second dataset: 3"]}
-    assert labels(fix_index_range_b=(26, 26)) == [
+    assert labels(fixation_index_range_b=(26, 26)) == [
         "First dataset: 4",
         "Second dataset: 1",
     ]
@@ -198,7 +198,7 @@ def test_render_command_recovers_legacy_replay_label_patterns(tmp_path, monkeypa
             "l7_183",
             "--compare-trial",
             "l7_183_2_2_2_Adv",
-            "--compare-fix-index-range",
+            "--compare-fixation-index-range",
             "26:28",
             "-o",
             str(tmp_path / "other.html"),
@@ -213,7 +213,7 @@ def test_render_command_recovers_legacy_replay_label_patterns(tmp_path, monkeypa
             "--settings",
             str(path),
             "--animate",
-            "--fix-index-range",
+            "--fixation-index-range",
             "25:26",
             "--label-b",
             "Explicit B",
@@ -342,7 +342,7 @@ def test_a_saved_replay_with_no_b_fixations_on_the_selected_screen_draws_a(sampl
 def test_saved_replay_draws_raw_gaze_from_its_source(
     sample, tmp_path, monkeypatch, second_dataset, capsys
 ):
-    from scanpath_studio.replay_frames import READINGS
+    from scanpath_studio.figures.replay_frames import READINGS
 
     config = _file(
         "co_replay" if second_dataset else "replay",
@@ -483,7 +483,7 @@ def test_canonical_switches_override_a_saved_view_in_both_directions(
     "name,value",
     [
         ("marker_size_range", ["wrong", 4]),
-        ("saccade_classes", [None]),
+        ("saccade_types", [None]),
         ("show_fixations", "false"),
     ],
 )
@@ -494,11 +494,9 @@ def test_malformed_option_names_the_field(name, value):
 
 def test_file_cannot_supply_an_image_path_or_second_data_table(tmp_path):
     view = read_view(
-        _file(
-            background_image=str(tmp_path / "local.png"), fixations_b="/tmp/local.csv"
-        )
+        _file(stimulus_image=str(tmp_path / "local.png"), fixations_b="/tmp/local.csv")
     )
-    assert "background_image" not in view.settings
+    assert "stimulus_image" not in view.settings
     assert "fixations_b" not in view.settings
 
 
@@ -551,12 +549,12 @@ def test_a_legacy_comparison_shares_the_marker_between_readers():
     config["compare"] = [
         {},
         {
-            "saccade_classes": ["forward"],
+            "saccade_types": ["forward"],
             "fixation_flags": {"short": {"mode": "Highlight", "threshold_ms": 120}},
         },
     ]
     options = read_view(config).settings
-    assert "saccade_classes" not in options["style_b"]
+    assert "saccade_types" not in options["style_b"]
     assert options["fixation_flags_b"]["short"] == {
         "mode": "Highlight",
         "threshold_ms": 120,
@@ -656,13 +654,13 @@ def test_palette_overrides_apply_to_replays(sample):
 
 
 @pytest.mark.parametrize(
-    "overrides", [{"palette": "print"}, {"style_b": {"opacity": 0.2}}]
+    "overrides", [{"palette": "print"}, {"style_b": {"fixation_opacity": 0.2}}]
 )
 def test_changing_appearance_preserves_both_readings_filters(overrides):
     config = _file("comparison")
     config["selection"]["compare"] = config["selection"].copy()
     filters = {
-        "saccade_classes": ["regression"],
+        "saccade_types": ["regression"],
         "fixation_flags": {"short": {"mode": "Hide", "threshold_ms": 70}},
     }
     config["compare"] = [{}, filters]
@@ -675,12 +673,12 @@ def test_changing_appearance_preserves_both_readings_filters(overrides):
     ("measure", "word_fields", "expected_fields"),
     [
         (
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
             None,
-            ["text", "word_id", "line_idx", "first_fixation_ms"],
+            ["text", "word_id", "line_idx", "first_fixation_duration_ms"],
         ),
         (None, None, ["text", "word_id", "line_idx"]),
-        ("first_fixation_ms", [], []),
+        ("first_fixation_duration_ms", [], []),
     ],
 )
 def test_bundle_tooltips_reopen_in_python_and_the_app(
@@ -688,7 +686,7 @@ def test_bundle_tooltips_reopen_in_python_and_the_app(
 ):
     from zipfile import ZipFile
 
-    from scanpath_studio.export import ExportOptions, OneTrial
+    from scanpath_studio.figures.export import ExportOptions, OneTrial
     from tests.test_plot_config_restore import _restore_app, _run
 
     reader, trial = "l37_273", "l37_273_2_2_2_Adv"
@@ -758,7 +756,7 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
 
     import numpy as np
 
-    from scanpath_studio.export import ExportOptions, OneTrial
+    from scanpath_studio.figures.export import ExportOptions, OneTrial
 
     file = api.export_bundle(
         *sample,
@@ -773,7 +771,7 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
         marker_duration_range=(np.int32(90), np.int32(320)),
         line_spacing=np.float32(1.25),
         hollow_fixations=np.bool_(True),
-        saccade_classes=iter(["forward"]),
+        saccade_types=iter(["forward"]),
     )
     with ZipFile(file) as archive:
         config = json.loads(
@@ -781,7 +779,7 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
                 next(p for p in archive.namelist() if p.endswith("plot_config.json"))
             )
         )
-    assert config["settings"]["saccade_classes"] == ["forward"]
+    assert config["settings"]["saccade_types"] == ["forward"]
     assert {
         key: config["settings"][key]
         for key in (
@@ -799,8 +797,8 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
 
 
 def test_saved_windows_accept_whole_numbers_for_all_readings(sample):
-    from scanpath_studio.documents import envelope
-    from scanpath_studio.settings_document import SETTINGS_FILE
+    from scanpath_studio.figures.settings_document import SETTINGS_FILE
+    from scanpath_studio.shared.documents import envelope
 
     selection = _file()["selection"]
     selection["fixation_window"] = [25.0, 28.0]
@@ -813,7 +811,7 @@ def test_saved_windows_accept_whole_numbers_for_all_readings(sample):
         ),
     )
     request = read_view(config)
-    assert request.fix_index_range == request.fix_index_range_b == (25, 28)
+    assert request.fixation_index_range == request.fixation_index_range_b == (25, 28)
     assert [other.window for other in request.compare.extras] == [(25, 28), (25, 28)]
     assert api.figure_from_settings(*sample, config).data
 
@@ -821,8 +819,8 @@ def test_saved_windows_accept_whole_numbers_for_all_readings(sample):
 @pytest.mark.parametrize("indices", [[0, 2], [2, 1], [2.5, 3], [1], ["x", 2], False])
 @pytest.mark.parametrize("slot", range(4))
 def test_saved_window_is_checked_in_every_slot(indices, slot):
-    from scanpath_studio.documents import envelope
-    from scanpath_studio.settings_document import SETTINGS_FILE
+    from scanpath_studio.figures.settings_document import SETTINGS_FILE
+    from scanpath_studio.shared.documents import envelope
 
     readings = [_file()["selection"] for _ in range(4)]
     readings[slot]["fixation_window"] = indices
@@ -834,5 +832,5 @@ def test_saved_window_is_checked_in_every_slot(indices, slot):
             settings={},
         ),
     )
-    with pytest.raises(ValueError, match="fix_index_range|fixation_window"):
+    with pytest.raises(ValueError, match="fixation_index_range|fixation_window"):
         read_view(config)

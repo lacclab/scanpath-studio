@@ -7,17 +7,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import persistence
-from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
-from scanpath_studio.constants import (
-    DATASET_ALIASES_KEY,
-    DATASET_DESCRIPTIONS_KEY,
-    GUIDE_RETURN_KEY,
-    VIEW_CORPUS,
-    VIEW_SCANPATH,
-)
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.persistence import (
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.persistence import (
     cache_status,
     clear_local_state,
     forget_state,
@@ -32,7 +25,14 @@ from scanpath_studio.persistence import (
     save_local_state,
     save_state,
 )
-from scanpath_studio.session_keys import DESIGN_PRESETS, SINGLE_COMPARE_TOGGLE
+from scanpath_studio.shared.constants import (
+    DATASET_ALIASES_KEY,
+    DATASET_DESCRIPTIONS_KEY,
+    GUIDE_RETURN_KEY,
+    VIEW_CORPUS,
+    VIEW_SCANPATH,
+)
+from scanpath_studio.shared.session_keys import DESIGN_PRESETS, SINGLE_COMPARE_TOGGLE
 from tests.conftest import is_restored
 
 
@@ -167,7 +167,7 @@ def test_round_trip_datasets_settings_mappings_and_annotations(tmp_path):
     assert restored["col_map_fix_x"] == "gaze_x"
     # The store named no dataset and the upload has no such trial, so
     # the entry waits for the first built-in or corpus opened — not the upload.
-    import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.dataio.annotations as annotations_mod
 
     annotations_mod.activate_dataset(restored, restored["data_source_choice"])
     assert restored["trial_annotations"] == {}
@@ -253,13 +253,13 @@ class TestADatasetWithoutRawGaze:
 
 class TestAnnotationsModuleImport:
     """`scanpath_studio/__init__.py` has `from __future__ import annotations`,
-    so until the submodule is imported the package attribute `annotations` is
-    the `__future__` feature object: `from scanpath_studio import annotations`
-    then binds *that*, and every call on it raises AttributeError. The CLI's
+    so the package attribute `annotations` is the `__future__` feature object:
+    `from scanpath_studio import annotations` binds *that*, not the module in
+    `dataio`, and every call on it raises AttributeError. The CLI's
     `cache` command imports persistence alone, which is exactly that state."""
 
     def _written_cache(self, tmp_path):
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
@@ -278,7 +278,7 @@ class TestAnnotationsModuleImport:
         root = self._written_cache(tmp_path)
         probe = (
             "import json, sys; from pathlib import Path\n"
-            "from scanpath_studio.persistence import cache_status\n"
+            "from scanpath_studio.dataio.persistence import cache_status\n"
             "s = cache_status(Path(sys.argv[1]))\n"
             "print(json.dumps([s['readable'], s['annotations']]))\n"
         )
@@ -311,18 +311,18 @@ class TestAnnotationsModuleImport:
         import re
         from pathlib import Path
 
-        package = Path(persistence.__file__).parent
+        package = Path(persistence.__file__).parents[1]
         fragile = re.compile(
-            r"^\s*from\s+(\.|scanpath_studio)\s+import\s+[^\n]*\bannotations\b",
+            r"^\s*from\s+(\.\.|scanpath_studio)\s+import\s+[^\n]*\bannotations\b",
             re.MULTILINE,
         )
         offenders = [
             path.name
-            for path in package.glob("*.py")
+            for path in package.rglob("*.py")
             if fragile.search(path.read_text(encoding="utf-8"))
         ]
         assert not offenders, (
-            f"{offenders}: use `import scanpath_studio.annotations as <alias>` "
+            f"{offenders}: use `import scanpath_studio.dataio.annotations as <alias>` "
             "or `from .annotations import …` instead"
         )
 
@@ -330,7 +330,7 @@ class TestAnnotationsModuleImport:
 def _edit_from_process(
     cache, reader, restored, first_read, second_attempt, second_read, release
 ):
-    import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.dataio.annotations as annotations_mod
 
     session = {}
     assert restore_state(session, cache)
@@ -361,7 +361,7 @@ def test_two_processes_cannot_replace_the_same_annotation_snapshot(
     import sys
     import types
 
-    import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.dataio.annotations as annotations_mod
 
     base = {"data_source_choice": "Lab"}
     annotations_mod.activate_dataset(base, "Lab")
@@ -476,7 +476,7 @@ class TestAnnotationsPerDataset:
     def test_stale_tab_keeps_its_note_and_cannot_remove_a_newer_dataset(
         self, tmp_path, monkeypatch
     ):
-        import scanpath_studio.annotations as ann
+        import scanpath_studio.dataio.annotations as ann
 
         monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path))
         monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
@@ -509,7 +509,7 @@ class TestAnnotationsPerDataset:
     def test_two_local_sessions_merge_independent_edits_and_detect_a_conflict(
         self, tmp_path
     ):
-        import scanpath_studio.annotations as ann
+        import scanpath_studio.dataio.annotations as ann
 
         base = {"data_source_choice": "Pilot"}
         ann.activate_dataset(base, "Pilot")
@@ -543,8 +543,8 @@ class TestAnnotationsPerDataset:
     ):
         """Each tab's page, trial and plot settings are its own: the last save
         wins them, and they never stop two tabs' notes from merging."""
-        import scanpath_studio.annotations as ann
-        from scanpath_studio.dataset_identity import dataset_share_id
+        import scanpath_studio.dataio.annotations as ann
+        from scanpath_studio.dataio.dataset_identity import dataset_share_id
 
         monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path))
         monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
@@ -587,7 +587,7 @@ class TestAnnotationsPerDataset:
     def test_an_unresolved_conflict_writes_no_files_on_each_rerun(
         self, tmp_path, monkeypatch
     ):
-        import scanpath_studio.annotations as ann
+        import scanpath_studio.dataio.annotations as ann
 
         base = {"data_source_choice": "Pilot"}
         ann.activate_dataset(base, "Pilot")
@@ -637,7 +637,7 @@ class TestAnnotationsPerDataset:
             save_state(b, tmp_path)
 
     def test_two_datasets_with_colliding_ids_round_trip_apart(self, tmp_path):
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         session: dict = {"data_source_choice": "B"}
         annotations_mod.activate_dataset(session, "A")
@@ -658,7 +658,7 @@ class TestAnnotationsPerDataset:
         assert restored[ANNOTATIONS_STATE_KEY] == {("p1", "t1"): self.STAR}
 
     def test_a_switch_is_a_change_the_cache_saves(self, tmp_path):
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
@@ -674,7 +674,7 @@ class TestAnnotationsPerDataset:
         """A manifest's unassigned annotations name no dataset. The session it
         restores opens on the dataset the manifest had selected, which adopts
         them; the next save writes them back under that name — once."""
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         manifest = {
             "schema": persistence.SCHEMA_VERSION,
@@ -920,7 +920,7 @@ def test_an_index_nested_too_deep_to_read_is_damaged_not_a_crash(tmp_path):
 
 def test_a_paused_session_does_not_save(tmp_path, monkeypatch):
     """A session paused by a restore safeguard does not save."""
-    import scanpath_studio.persistence as module
+    import scanpath_studio.dataio.persistence as module
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(module, "state_directory", lambda *a, **k: tmp_path)
@@ -934,7 +934,7 @@ def test_a_paused_session_does_not_save(tmp_path, monkeypatch):
 
 
 def test_clear_local_state_deletes_files_and_session_bookkeeping(tmp_path, monkeypatch):
-    import scanpath_studio.persistence as module
+    import scanpath_studio.dataio.persistence as module
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(module, "state_directory", lambda *a, **k: tmp_path)
@@ -953,7 +953,7 @@ def test_clear_local_state_deletes_files_and_session_bookkeeping(tmp_path, monke
 def test_clear_saved_work_starts_over(tmp_path, monkeypatch):
     """The Data page's clear empties the session too, so the next
     run's save cannot write the old work back."""
-    import scanpath_studio.persistence as module
+    import scanpath_studio.dataio.persistence as module
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(module, "state_directory", lambda *a, **k: tmp_path)
@@ -972,7 +972,7 @@ def test_clear_local_state_survives_an_undeletable_cache(tmp_path, monkeypatch):
     broken, so the disk half is best-effort: it reports ``False`` and the
     in-session bookkeeping is forgotten either way.
     """
-    import scanpath_studio.persistence as module
+    import scanpath_studio.dataio.persistence as module
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(module, "state_directory", lambda *a, **k: tmp_path)
@@ -1131,7 +1131,7 @@ def test_setup_snapshot_survives_a_cache_round_trip(tmp_path):
     geometry — the exact hole the snapshot exists to close — and the compare
     figure would have nothing to draw B's panel to scale with.
     """
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
 
     snapshot = SetupSnapshot(
         canvas_width=1680,
@@ -1153,7 +1153,7 @@ def test_setup_snapshot_survives_a_cache_round_trip(tmp_path):
 
 def test_a_cache_written_before_the_setup_key_still_restores(tmp_path):
     """An older cache has no `setup` at all; it must degrade, not raise."""
-    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
 
     assert save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path)
     restored = {}
@@ -1165,11 +1165,11 @@ def test_a_cache_written_before_the_setup_key_still_restores(tmp_path):
 
 
 def test_legacy_upload_gains_a_stable_id_and_renames_without_rewriting_frames(tmp_path):
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import (
+    from scanpath_studio.dataio.dataset_identity import (
         dataset_share_id,
         resolve_dataset_reference,
     )
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     session = {"_datasets": {"Corpus": _dataset()}, "data_source_choice": "Corpus"}
     assert save_state(session, tmp_path)
@@ -1199,8 +1199,8 @@ def test_legacy_upload_gains_a_stable_id_and_renames_without_rewriting_frames(tm
 
 
 def test_discarding_a_damaged_upload_without_attachments_releases_its_label(tmp_path):
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import DATASET_IDS_KEY
+    from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     saved = {
         "_datasets": {"original": _dataset()},
@@ -1217,7 +1217,10 @@ def test_discarding_a_damaged_upload_without_attachments_releases_its_label(tmp_
 
 
 def test_same_dataset_cache_choice_is_distinct_from_an_upload_with_that_name(tmp_path):
-    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY, SAME_DATASET
+    from scanpath_studio.shared.session_keys import (
+        COMPARE_SOURCE_STATE_KEY,
+        SAME_DATASET,
+    )
 
     legacy = {COMPARE_SOURCE_STATE_KEY: "This dataset"}
     assert (
@@ -1269,8 +1272,8 @@ class TestRememberedDatasetCounts:
     def test_counted_once_then_reused(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1293,8 +1296,8 @@ class TestRememberedDatasetCounts:
     def test_an_unloaded_dataset_shows_what_was_remembered(self):
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1308,8 +1311,8 @@ class TestRememberedDatasetCounts:
         """The staleness guard: same name, different data — recount."""
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1320,8 +1323,8 @@ class TestRememberedDatasetCounts:
     def test_a_removed_dataset_loses_its_row(self):
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1339,7 +1342,7 @@ class TestRememberedDatasetCounts:
         restored session and its ``corpus`` frames."""
         import streamlit as st
 
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
 
         assert persistence.save_state(session, root)
         restored: dict = {}
@@ -1356,7 +1359,7 @@ class TestRememberedDatasetCounts:
         them does."""
         import uuid
 
-        from scanpath_studio.data import assign_fingerprint
+        from scanpath_studio.dataio.data import assign_fingerprint
 
         token = uuid.uuid4().hex
         for label, frame in enumerate(frames):
@@ -1365,7 +1368,7 @@ class TestRememberedDatasetCounts:
     @staticmethod
     def _counted(monkeypatch) -> list:
         """The counts taken from now on, one item each."""
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         calls: list = []
         real = app._dataset_counts
@@ -1381,8 +1384,8 @@ class TestRememberedDatasetCounts:
         it; its counts are saved under the names its tables come back with."""
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1407,8 +1410,8 @@ class TestRememberedDatasetCounts:
         being written again, it keeps its counts as well."""
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1433,8 +1436,8 @@ class TestRememberedDatasetCounts:
     ):
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         words, fixations = self._frames()
         session = {
@@ -1466,8 +1469,8 @@ class TestRememberedDatasetCounts:
         other rows: the restored dataset is counted again."""
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1492,8 +1495,8 @@ class TestRememberedDatasetCounts:
         cache's JSON and still matches the frames that come back."""
         import streamlit as st
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         words, fixations = self._frames()
         session = {
@@ -1514,7 +1517,7 @@ class TestRememberedDatasetCounts:
 
     def test_a_first_count_is_saved_on_its_own(self, tmp_path):
         """A run that only counts a dataset still changes what is worth saving."""
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
 
         session = {"_datasets": {"corpus": _dataset()}}
         assert persistence.save_state(session, tmp_path)
@@ -1529,9 +1532,9 @@ class TestRememberedDatasetCounts:
         import streamlit as st
 
         import scanpath_studio
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
-        from scanpath_studio.data import assign_fingerprint
+        from scanpath_studio.dataio.data import assign_fingerprint
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)
         words, fixations = self._frames()
@@ -1553,8 +1556,8 @@ class TestRememberedDatasetCounts:
         counts from a load of the real corpus are."""
         import streamlit as st
 
-        from scanpath_studio import app, dataset_registry
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.ui import app, dataset_registry
 
         corpus = "Some corpus"
         words, fixations = self._frames()
@@ -1578,8 +1581,8 @@ class TestRememberedDatasetCounts:
         assert listed_with_the_demo_standing_in() == {}
 
     def test_they_round_trip_through_the_recovery_cache(self, tmp_path):
-        from scanpath_studio import persistence
-        from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+        from scanpath_studio.dataio import persistence
+        from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
 
         remembered = {"corpus": {"key": ["a", "b"], "counts": {"Trials": 2}}}
         session = {
@@ -1609,12 +1612,12 @@ class TestARestoredTableIsNamedByItsFile:
 
     @staticmethod
     def _names(entry: dict) -> list:
-        from scanpath_studio.data import frame_fingerprint
+        from scanpath_studio.dataio.data import frame_fingerprint
 
         return [frame_fingerprint(entry[k]) for k in ("words", "fixations")]
 
     def test_two_restores_give_one_name_and_hash_nothing(self, tmp_path, monkeypatch):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         assert save_state({"_datasets": {"study": _dataset()}}, tmp_path)
         hashed: list = []
@@ -1634,7 +1637,7 @@ class TestARestoredTableIsNamedByItsFile:
         is not served for them."""
         import streamlit as st
 
-        from scanpath_studio.data import frame_fingerprint
+        from scanpath_studio.dataio.data import frame_fingerprint
         from tests.test_remap import TestStimulusLevelWordsRemap as Remap
 
         entry, pending = Remap()._entry_and_pending(*Remap()._stored())
@@ -1723,7 +1726,7 @@ class TestARestoredTableIsNamedByItsFile:
         """Re-keying counts for the next session reads the tables'
         fingerprints; a table outside the registry would be hashed on every
         save, so its dataset's counts are left as they are."""
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         tables = _dataset()
         counts = {
@@ -1766,7 +1769,7 @@ class TestTheRecoveryToastPhrase:
 
     @staticmethod
     def _recap(**counts):
-        from scanpath_studio.app import _restored_recap
+        from scanpath_studio.ui.app import _restored_recap
 
         return _restored_recap({persistence._RESTORED_PAYLOAD_KEY: counts})
 
@@ -1849,7 +1852,7 @@ class TestAMalformedCacheNeverStopsTheApp:
         )
         session = {}
         assert restore_state(session, tmp_path)
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         annotations_mod.activate_dataset(session, "Bundled demo")
         assert list(session[ANNOTATIONS_STATE_KEY]) == [("p1", "t1")]
@@ -1868,9 +1871,9 @@ class TestAMalformedCacheNeverStopsTheApp:
             self._manifest(
                 session={
                     "global_fixation_opacity": 7,
-                    "global_background_image_opacity": -1,
+                    "global_stimulus_image_opacity": -1,
                     "global_marker_size_range": "abc",
-                    "global_order_font_color": "zzz",
+                    "global_fixation_index_font_color": "zzz",
                     "global_canvas_width": "wide",
                     "global_show_heatmap": "yes",
                     "global_heatmap_style": "Bogus",
@@ -1886,10 +1889,10 @@ class TestAMalformedCacheNeverStopsTheApp:
         session = {}
         assert restore_state(session, tmp_path)
         assert session["global_fixation_opacity"] == 1.0
-        assert session["global_background_image_opacity"] == 0.1
+        assert session["global_stimulus_image_opacity"] == 0.1
         for dropped in (
             "global_marker_size_range",
-            "global_order_font_color",
+            "global_fixation_index_font_color",
             "global_canvas_width",
             "global_show_heatmap",
             "global_heatmap_style",
@@ -1933,7 +1936,10 @@ class TestAMalformedCacheNeverStopsTheApp:
         old = {
             "global_show_fix": False,
             "global_anim_autoplay": False,
-            "global_heatmap_color_range": [10.0, 50.0],
+            "global_heatmap_range": [10.0, 50.0],
+            "global_show_words": False,
+            "cmp1_fix_color": "#040506",
+            "cmp1_opacity": 0.4,
             "global_show_compare_legend": False,
             "global_saccade_class_color_skip": "#010203",
         }
@@ -1946,7 +1952,10 @@ class TestAMalformedCacheNeverStopsTheApp:
         new = {
             "global_show_fixations": False,
             "global_autoplay": False,
-            "global_heatmap_range": (10.0, 50.0),
+            "global_heatmap_color_range": (10.0, 50.0),
+            "global_show_word_boxes": False,
+            "cmp1_fixation_color": "#040506",
+            "cmp1_fixation_opacity": 0.4,
             "global_show_legend": False,
             "global_saccade_color_skip": "#010203",
         }
@@ -1958,7 +1967,7 @@ class TestAMalformedCacheNeverStopsTheApp:
 
     @pytest.mark.parametrize("bad", [[], "x", None, 3])
     def test_a_malformed_credits_value_costs_only_the_credits(self, tmp_path, bad):
-        from scanpath_studio import dataset_credit
+        from scanpath_studio.dataio import dataset_credit
 
         self._write(
             tmp_path,
@@ -1977,7 +1986,7 @@ class TestAMalformedCacheNeverStopsTheApp:
         assert dataset_credit.STORE_KEY not in session
 
     def test_a_malformed_credit_costs_only_that_dataset(self, tmp_path):
-        from scanpath_studio import dataset_credit
+        from scanpath_studio.dataio import dataset_credit
 
         credits = {"A": {"title": "Pilot"}, "B": "x", "C": None}
         self._write(
@@ -2092,7 +2101,7 @@ class TestTheRestoreCrashLoopBreaker:
 
         from streamlit.runtime.scriptrunner_utils.exceptions import StopException
 
-        from scanpath_studio import app, crash_report
+        from scanpath_studio.ui import app, crash_report
 
         session = {}
 
@@ -2155,7 +2164,7 @@ def test_a_restore_that_crashes_the_app_does_not_crash_the_next_launch(
 ):
     """End to end: launch one dies after restoring; launch two opens."""
     streamlit_testing = pytest.importorskip("streamlit.testing.v1")
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
@@ -2195,7 +2204,7 @@ class TestMetadataTablesInTheRecoveryCache:
 
     @staticmethod
     def _attached():
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         return {
             md.OWNER_KEY: "study",
@@ -2223,7 +2232,7 @@ class TestMetadataTablesInTheRecoveryCache:
         }
 
     def test_all_three_grains_round_trip(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         session = {"_datasets": {"study": _dataset()}, **self._attached()}
         assert save_state(session, tmp_path)
@@ -2251,7 +2260,7 @@ class TestMetadataTablesInTheRecoveryCache:
     ):
         """The Data page reads an empty uploader as "detach"; a restored table
         has no file in it, so it has to be told apart."""
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         save_state(self._attached(), tmp_path)
         restored = {}
@@ -2262,7 +2271,7 @@ class TestMetadataTablesInTheRecoveryCache:
         assert restored[md.RAW_SESSION_KEY] is restored[md.SESSION_KEY].frame
 
     def test_a_table_already_attached_is_not_overwritten(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         save_state(self._attached(), tmp_path)
         own = md.Grain.PARTICIPANT.build(
@@ -2277,7 +2286,7 @@ class TestMetadataTablesInTheRecoveryCache:
         assert restored_summary(restored)["metadata"] == 2
 
     def test_attaching_or_changing_a_table_is_a_change_worth_saving(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         session = {"global_show_heatmap": True, md.OWNER_KEY: "study"}
         assert save_state(session, tmp_path)
@@ -2305,7 +2314,7 @@ class TestMetadataTablesInTheRecoveryCache:
     def test_a_manifest_without_metadata_still_restores(self, tmp_path):
         """An older manifest, written before metadata tables were cached,
         lacks the key."""
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         save_state({"_datasets": {"study": _dataset()}}, tmp_path)
         manifest = json.loads((tmp_path / "manifest.json").read_text("utf-8"))
@@ -2316,7 +2325,7 @@ class TestMetadataTablesInTheRecoveryCache:
         assert restored_summary(restored)["metadata"] == 0
 
     def test_a_payload_that_no_longer_builds_is_skipped(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         save_state(self._attached(), tmp_path)
         path = _sidecar(tmp_path)
@@ -2351,7 +2360,7 @@ class TestMetadataTablesInTheRecoveryCache:
         assert sidecar.read_text("utf-8").endswith(" ")
 
     def test_a_reordered_table_is_a_change(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         session = self._attached()
         save_state(session, tmp_path)
@@ -2376,7 +2385,7 @@ class TestMetadataTablesInTheRecoveryCache:
         assert "metadata" not in manifest
 
     def test_a_missing_file_costs_the_tables_not_the_datasets(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         save_state({"_datasets": {"study": _dataset()}, **self._attached()}, tmp_path)
         _sidecar(tmp_path).unlink()
@@ -2392,7 +2401,7 @@ class TestMetadataTablesInTheRecoveryCache:
     ):
         """The next save must not delete the unreadable tables, and the
         failure is said."""
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         save_state({"_datasets": {"study": _dataset()}, **self._attached()}, tmp_path)
         sidecar = _sidecar(tmp_path)
@@ -2487,7 +2496,7 @@ class TestMetadataTablesInTheRecoveryCache:
 
 def test_restoring_datasets_reports_each_one(tmp_path):
     """The restore card counts datasets as they are read back."""
-    from scanpath_studio import progress
+    from scanpath_studio.shared import progress
 
     assert save_state({"_datasets": {"My corpus": _dataset()}}, tmp_path)
     with progress.task(("t", "restore"), title="Restoring") as task:
@@ -2521,7 +2530,7 @@ class TestTheFilesADatasetKeptACopyOf:
     def test_they_restore_unread_and_the_dataset_can_still_be_edited(self, tmp_path):
         from dataclasses import replace
 
-        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
+        from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY, kept_upload
         from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
 
         entry = self._entry()
@@ -2563,7 +2572,7 @@ class TestTheFilesADatasetKeptACopyOf:
     ):
         """A copy the cache recorded without the columns the add read as text
         reads the ids its mapping names as text, and nothing else."""
-        from scanpath_studio.source_tables import (
+        from scanpath_studio.dataio.source_tables import (
             kept_upload,
             table_from_record,
             table_record,
@@ -2577,7 +2586,7 @@ class TestTheFilesADatasetKeptACopyOf:
     def test_once_saved_they_are_read_from_the_cache_not_held_in_memory(self, tmp_path):
         """The live dataset's copy is read from the cache's files as soon as
         a saved index names them: the same copy, the same bytes."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         entry = self._entry()
         before = kept_upload(entry)
@@ -2597,7 +2606,7 @@ class TestTheFilesADatasetKeptACopyOf:
     ):
         """Read before the files it was read from are removed, so it lasts
         until the app closes, as ✏️ Edit dataset says."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
         files = self._copy_files(tmp_path)
@@ -2623,7 +2632,7 @@ class TestTheFilesADatasetKeptACopyOf:
         """Not by the frames' token, so a save that rewrites the frames names
         the same copy files; and like the frames' files, so a version that
         knows nothing of the copy removes them rather than leaving litter."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         entry = self._entry()
         assert save_state({"_datasets": {"study": entry}}, tmp_path)
@@ -2673,7 +2682,7 @@ class TestTheFilesADatasetKeptACopyOf:
 
     def test_a_copy_whose_files_are_gone_costs_the_copy_not_the_dataset(self, tmp_path):
         """What a version that knows nothing of the copy leaves behind."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         assert save_state({"_datasets": {"study": self._entry()}}, tmp_path)
         for path in self._copy_files(tmp_path).values():
@@ -2692,7 +2701,7 @@ class TestTheFilesADatasetKeptACopyOf:
     ):
         """The dataset is saved without it, nothing half-written is left, and
         later saves do not try again."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         calls = []
 
@@ -2776,12 +2785,12 @@ def test_a_built_in_datasets_own_setup_survives_a_cache_round_trip(tmp_path):
     """The recording setup a user saved for the demo or a public corpus, and
     which dataset the figure holds it for with what it replaced: all three,
     or a relaunch would stash the override as the "before" it puts back."""
-    from scanpath_studio.constants import (
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.shared.constants import (
         DATASET_SETUP_OVERRIDES_KEY,
         SETUP_OVERRIDE_FOR_KEY,
         SETUP_OVERRIDE_RESTORE_KEY,
     )
-    from scanpath_studio.experimental_setup import SetupSnapshot
 
     own = SetupSnapshot(monitor_width_mm=400.0).to_dict()
     session = {
@@ -2817,14 +2826,14 @@ class TestEachCachedDatasetRestoresOnItsOwn:
     @pytest.fixture
     def cache(self, tmp_path, monkeypatch):
         """A temporary cache holding `good` and `damaged` — never the real one."""
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
         monkeypatch.setattr(persistence, "state_directory", lambda *a, **k: tmp_path)
         session = {
             "_datasets": {"good": _dataset(), "damaged": _dataset()},
             "global_show_heatmap": True,
-            DESIGN_PRESETS: {"Mine": {"global_show_words": False}},
+            DESIGN_PRESETS: {"Mine": {"global_show_word_boxes": False}},
         }
         note = {"star": False, "tags": [], "note": "mine"}
         annotations_mod.activate_dataset(session, "good")
@@ -2850,7 +2859,7 @@ class TestEachCachedDatasetRestoresOnItsOwn:
         return words, backup
 
     def test_the_healthy_dataset_settings_and_notes_come_back(self, cache):
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         self._damage(cache)
         session = {}
@@ -3032,7 +3041,7 @@ def test_the_app_names_a_damaged_dataset_and_keeps_it(tmp_path, monkeypatch):
 def _metadata_notice_app():
     import streamlit as st
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     st.session_state.setdefault(
         "_local_persistence_failed_metadata",
@@ -3072,7 +3081,7 @@ class TestASaveIsAllOrNothing:
 
     @staticmethod
     def _session(trial: str, age: int, heatmap: bool) -> dict:
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         def dataset(name):
             rows = {"trial_id": [f"{name}-{trial}"]}
@@ -3113,7 +3122,7 @@ class TestASaveIsAllOrNothing:
     @staticmethod
     def _restored(root) -> dict:
         """What a restart brings back, in the shape of `_expected`."""
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         session: dict = {}
         assert restore_state(session, root)
@@ -3258,7 +3267,7 @@ class TestASaveIsAllOrNothing:
         assert _frame_files(tmp_path, "Added") == added, "reused, not re-encoded"
 
     def test_a_save_removes_the_versions_it_replaced(self, tmp_path):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         session = self._session(**self.OLD)
         assert save_state(session, tmp_path)
@@ -3360,7 +3369,7 @@ class TestASaveIsAllOrNothing:
 def test_an_older_dataset_takes_its_texts_from_the_words_on_restore(tmp_path):
     """A dataset stored before the fixations took their texts from the Words
     table: its fixations' trial-id texts are replaced as it is restored."""
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     ids = {"participant_id": ["r1", "r2"], "trial_id": ["t1", "t2"]}
     stored = {

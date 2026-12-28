@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.readings import reading_key
+from scanpath_studio.dataio.readings import reading_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -37,8 +37,8 @@ def _restore_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
@@ -54,8 +54,8 @@ def _apply_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import apply_uploaded_plot_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -78,8 +78,8 @@ def _reupload_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import apply_uploaded_plot_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes, file_id: str):
@@ -106,9 +106,9 @@ def _rejected_notes_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import render_settings_file_notes
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import apply_uploaded_plot_config
+    from scanpath_studio.ui.tabs import render_settings_file_notes
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -161,15 +161,15 @@ def _full_config() -> dict:
             "heatmap_style": "Smoothed",
             "show_fixation_colorbar": True,
             "fixation_range": [150.0, 250.0],
-            "heatmap_range": [120.0, 280.0],
+            "heatmap_color_range": [120.0, 280.0],
             "fixation_colorscale": "Viridis",
             "heatmap_colorscale": "Plasma",
         },
         "sizing": {
             "marker_size_range": [10, 30],
-            "order_font_size": 40,
-            "order_font_color": "#aa0000",
-            "order_label_position": "below",
+            "fixation_index_font_size": 40,
+            "fixation_index_font_color": "#aa0000",
+            "fixation_index_position": "below",
             "base_font_size": 28,
         },
     }
@@ -180,10 +180,10 @@ class TestPlotConfigRestore:
     def test_round_trip_sets_all_widget_state(self):
         ss = _run(_restore_app, _config=_full_config()).session_state
         # layers
-        assert ss["global_show_words"] is False
+        assert ss["global_show_word_boxes"] is False
         assert ss["global_show_heatmap"] is False
         assert ss["global_show_saccade_arrows"] is True
-        assert ss["global_show_order"] is False
+        assert ss["global_show_fixation_index"] is False
         assert ss["global_show_stimulus_image"] is True  # round-trips like raw_gaze
         assert ss["global_autoplay"] is False  # autoplay round-trips
         # coloring
@@ -194,12 +194,12 @@ class TestPlotConfigRestore:
         assert ss["global_fixation_colorscale"] == "Viridis"
         assert ss["global_heatmap_colorscale"] == "Plasma"
         assert ss["global_fixation_color_range"] == (150.0, 250.0)
-        assert ss["global_heatmap_range"] == (120.0, 280.0)
+        assert ss["global_heatmap_color_range"] == (120.0, 280.0)
         # sizing
         assert ss["global_marker_size_range"] == (10, 30)
-        assert ss["global_order_font_size"] == 40
-        assert ss["global_order_font_color"] == "#aa0000"
-        assert ss["global_order_label_position"] == "below"
+        assert ss["global_fixation_index_font_size"] == 40
+        assert ss["global_fixation_index_font_color"] == "#aa0000"
+        assert ss["global_fixation_index_position"] == "below"
         assert ss["global_base_font_size"] == 28
         # canvas / axes
         assert ss["global_canvas_width"] == 1920
@@ -242,8 +242,8 @@ class TestPlotConfigRestore:
             saccade_style="Dashed",
             saccade_width=4.0,
             saccade_color_mode="By type",
-            saccade_type_legend=False,
-            saccade_class_colors={"regression": "#010203"},
+            show_saccade_type_legend=False,
+            saccade_type_colors={"regression": "#010203"},
             hollow_fixations=True,
             fixation_colorbar_orientation="Horizontal",
             heatmap_colorbar_orientation="Horizontal",
@@ -259,7 +259,7 @@ class TestPlotConfigRestore:
             "text_color": "#010203",
         }
         config["highlighting"] = {
-            "critical_span_style": "Mark border",
+            "highlight_style": "Mark border",
             "fixation_flags": {
                 "short": {
                     "mode": "Hide",
@@ -277,24 +277,24 @@ class TestPlotConfigRestore:
             },
             "highlight_text_color": "#fedcba",
             "background_color": "#222222",
-            "span_border_color": "#0a0b0c",
+            "highlight_border_color": "#0a0b0c",
         }
         config["compare"] = [
             {
-                "fix_color": "#111111",
+                "fixation_color": "#111111",
                 "saccade_color": "#222222",
                 "saccade_style": "Dotted",
                 "saccade_width": 3.5,
                 "marker_size_range": [6, 18],
-                "hollow": True,
+                "hollow_fixations": True,
             },
             {
-                "fix_color": "#333333",
+                "fixation_color": "#333333",
                 "saccade_color": "#444444",
                 "saccade_style": "Solid",
                 "saccade_width": 1.5,
                 "marker_size_range": [9, 21],
-                "hollow": False,
+                "hollow_fixations": False,
             },
         ]
         config["annotations"] = [
@@ -312,7 +312,7 @@ class TestPlotConfigRestore:
         assert ss["global_scale_text_to_boxes"] is False
         assert ss["global_line_spacing"] == 2.5
         assert ss["global_font_family"] == "Courier New"
-        assert ss["global_critical_span_style"] == "Mark border"
+        assert ss["global_highlight_style"] == "Mark border"
         assert ss["global_fixclass_oob_mode"] == "Highlight"
         assert ss["global_fixclass_short_mode"] == "Hide"
         assert ss["global_fixclass_short_threshold_ms"] == 70
@@ -320,12 +320,12 @@ class TestPlotConfigRestore:
         assert ss["global_saccade_width"] == 4.0
         assert ss["global_saccade_render_mode"] == "Arc"
         assert ss["global_fixation_snap_to_line"] is True
-        assert ss["global_background_image_opacity"] == 0.4
+        assert ss["global_stimulus_image_opacity"] == 0.4
         assert ss["global_stimulus_image_offset_x"] == 25.0
         assert ss["global_stimulus_image_offset_y"] == -40.0
         assert ss["global_stimulus_image_scale"] == 1.5
         assert ss["global_saccade_color_mode"] == "By type"
-        assert ss["global_saccade_type_legend"] is False
+        assert ss["global_show_saccade_type_legend"] is False
         assert ss["global_saccade_color_regression"] == "#010203"
         assert ss["global_hollow_fixations"] is True
         assert ss["global_text_color"] == "#010203"
@@ -337,18 +337,18 @@ class TestPlotConfigRestore:
         assert ss["global_fixation_colorbar_tickangle"] == 45
         assert ss["global_fixation_colorbar_tickfont_size"] == 14
         assert ss["global_fixclass_oob_symbol"] == "star"
-        assert ss["global_span_border_color"] == "#0a0b0c"
+        assert ss["global_highlight_border_color"] == "#0a0b0c"
         # Per-scanpath comparison styling round-trips (raw widget values).
-        assert ss["cmp0_fix_color"] == "#111111"
+        assert ss["cmp0_fixation_color"] == "#111111"
         assert ss["cmp0_saccade_color"] == "#222222"
         assert ss["cmp0_saccade_style"] == "Dotted"
         assert ss["cmp0_saccade_width"] == 3.5
         assert ss["cmp0_marker_size_range"] == (6, 18)
-        assert ss["cmp0_hollow"] is True
-        assert ss["cmp1_fix_color"] == "#333333"
+        assert ss["cmp0_hollow_fixations"] is True
+        assert ss["cmp1_fixation_color"] == "#333333"
         assert ss["cmp1_saccade_style"] == "Solid"
         assert ss["cmp1_saccade_width"] == 1.5
-        assert ss["cmp1_hollow"] is False
+        assert ss["cmp1_hollow_fixations"] is False
         assert "trial_annotations" not in ss
 
     def test_invalid_fields_are_skipped_not_applied(self):
@@ -429,7 +429,7 @@ class TestPlotConfigRestore:
         }
         ss = _run(_restore_app, _config=config).session_state  # must not raise
         # good fields still applied
-        assert ss["global_show_words"] is False
+        assert ss["global_show_word_boxes"] is False
         assert ss["global_heatmap_style"] == "Smoothed"
         # malformed numerics skipped, not applied
         for key in (
@@ -493,7 +493,7 @@ class TestApplyUploadedPlotConfig:
     def test_a_rejected_file_says_why_under_the_box_until_it_is_removed(self):
         """The toast fades and shows far from the box, so the reason stays
         under Restore settings while the rejected file is in it."""
-        from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+        from scanpath_studio.ui.url_state import PLOT_CONFIG_REJECTED_KEY
 
         at = AppTest.from_function(_rejected_notes_app)
         at.session_state["_fix"] = _FIX_COLUMNS
@@ -516,7 +516,7 @@ class TestApplyUploadedPlotConfig:
         assert PLOT_CONFIG_REJECTED_KEY not in at.session_state
 
     def test_a_file_with_no_known_setting_is_rejected_the_same_way(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+        from scanpath_studio.ui.url_state import PLOT_CONFIG_REJECTED_KEY
 
         ss = _run(_apply_app, _bytes=b'{"hello": 1}').session_state
         assert ss[PLOT_CONFIG_REJECTED_KEY] == (
@@ -593,13 +593,13 @@ def test_build_studio_config_includes_provenance_and_round_trips():
 
     import pandas as pd
 
-    from scanpath_studio.tabs import _build_studio_config
+    from scanpath_studio.ui.tabs import _build_studio_config
 
     figure_settings = {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": False,
+        "show_fixation_index": False,
         "show_saccades": True,
         "show_saccade_arrows": True,
         "show_heatmap": False,
@@ -610,15 +610,15 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": True,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Oranges",
         "marker_size_range": (8, 24),
-        "order_font_size": 14,
-        "order_font_color": "#111111",
+        "fixation_index_font_size": 14,
+        "fixation_index_font_color": "#111111",
         "scale_text_to_boxes": True,
         "line_spacing": 3.0,
-        "critical_span_style": "Mark border",
+        "highlight_style": "Mark border",
         "fixation_flags": {
             "short": {"mode": "Off", "threshold_ms": 80},
             "long": {"mode": "Off", "threshold_ms": 800},
@@ -628,7 +628,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "background_color": "#222222",
         "text_color": "#010203",
         "saccade_color": "#6f42c1",
-        "span_border_color": "#0a0b0c",
+        "highlight_border_color": "#0a0b0c",
         "fixation_colorbar_orientation": "Horizontal",
         "fixation_colorbar_tickangle": 30,
         "fixation_colorbar_tickfont_size": 14,
@@ -638,18 +638,18 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     }
     compare_styles = [
         {
-            "fix_color": "#111111",
+            "fixation_color": "#111111",
             "saccade_color": "#222222",
             "saccade_style": "Dotted",
             "marker_size_range": [6, 18],
-            "hollow": True,
+            "hollow_fixations": True,
         },
         {
-            "fix_color": "#333333",
+            "fixation_color": "#333333",
             "saccade_color": "#444444",
             "saccade_style": "Solid",
             "marker_size_range": [9, 21],
-            "hollow": False,
+            "hollow_fixations": False,
         },
     ]
     cfg = _build_studio_config(
@@ -665,7 +665,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
             "saccade_style": "Dotted",
             "saccade_width": 6.0,
             "saccade_color_mode": "By type",
-            "saccade_class_colors": {"regression": "#010203"},
+            "saccade_type_colors": {"regression": "#010203"},
             "saccade_render_mode": "Arc",
             "fixation_snap_to_line": True,
             "fixation_snap_position": 0.25,
@@ -681,7 +681,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     )
     # The writer stamps the single-source-of-truth schema constant, so
     # writer + reader can't drift when the version is bumped.
-    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+    from scanpath_studio.ui.url_state import PLOT_CONFIG_SCHEMA
 
     assert cfg["schema"] == PLOT_CONFIG_SCHEMA
     assert cfg["app"] == {"name": "Scanpath Studio", "version": "9.9.9"}
@@ -700,7 +700,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     assert cfg["settings"]["saccade_style"] == "Dotted"
     assert cfg["settings"]["saccade_width"] == 6.0
     assert cfg["settings"]["saccade_color_mode"] == "By type"
-    assert cfg["settings"]["saccade_class_colors"]["regression"] == "#010203"
+    assert cfg["settings"]["saccade_type_colors"]["regression"] == "#010203"
     assert cfg["settings"]["saccade_render_mode"] == "Arc"
     assert cfg["settings"]["fixation_snap_to_line"] is True
     assert cfg["settings"]["fixation_snap_position"] == 0.25
@@ -722,9 +722,9 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "symbol": "star",
         "color": "#d62728",
     }
-    assert cfg["settings"]["span_border_color"] == "#0a0b0c"
-    assert cfg["compare"][0]["fix_color"] == "#111111"
-    assert cfg["compare"][0]["hollow"] is True
+    assert cfg["settings"]["highlight_border_color"] == "#0a0b0c"
+    assert cfg["compare"][0]["fixation_color"] == "#111111"
+    assert cfg["compare"][0]["hollow_fixations"] is True
     assert cfg["compare"][1]["saccade_style"] == "Solid"
     for gone in (
         "annotations",
@@ -742,7 +742,7 @@ def _collect_mapping_app():
     """Seed session_state like an active upload, then collect the mapping."""
     import streamlit as st
 
-    from scanpath_studio.wizard import _collect_column_mapping
+    from scanpath_studio.ui.wizard import _collect_column_mapping
 
     class _FakeUpload:
         name = "data.csv.zip"
@@ -808,7 +808,7 @@ def test_sparse_current_file_preserves_unmentioned_edits_and_uses_its_active_col
 
 
 def test_serializing_a_migration_preserves_the_active_legacy_colorbar():
-    from scanpath_studio.settings_document import read_document
+    from scanpath_studio.figures.settings_document import read_document
 
     old = {
         "schema": 10,
@@ -855,7 +855,10 @@ class TestConfigMigration:
     restores."""
 
     def test_a_file_without_a_schema_reads_as_schema_10(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
+        from scanpath_studio.ui.url_state import (
+            PLOT_CONFIG_SCHEMA,
+            _migrate_plot_config,
+        )
 
         plot = {"layers": {"words": False}}
         migrated, note = _migrate_plot_config(plot)
@@ -866,8 +869,8 @@ class TestConfigMigration:
 
     @pytest.mark.parametrize("schema", [9, 1, 0, -3])
     def test_a_file_from_before_schema_10_is_refused(self, schema):
-        from scanpath_studio.documents import DocumentError
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.shared.documents import DocumentError
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         with pytest.raises(DocumentError, match="older version") as refused:
             _migrate_plot_config({"schema": schema, "layers": {"words": False}})
@@ -877,7 +880,10 @@ class TestConfigMigration:
     def test_a_schema_written_as_digits_or_a_float_is_that_schema(self, write):
         # A current file whose schema was written as digits or a float goes
         # through no migration, so 5 -> 6 does not drop its mode section.
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
+        from scanpath_studio.ui.url_state import (
+            PLOT_CONFIG_SCHEMA,
+            _migrate_plot_config,
+        )
 
         config = {"schema": write(PLOT_CONFIG_SCHEMA), "mode": {"animate": True}}
         migrated, note = _migrate_plot_config(config)
@@ -890,8 +896,8 @@ class TestConfigMigration:
     )
     def test_a_schema_that_is_not_a_whole_number_is_refused(self, schema):
         # json.loads accepts the Infinity / NaN literals too.
-        from scanpath_studio.documents import DocumentError
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.shared.documents import DocumentError
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         with pytest.raises(DocumentError, match="isn't a settings file"):
             _migrate_plot_config({"schema": schema, "layers": {}})
@@ -899,7 +905,7 @@ class TestConfigMigration:
     def test_migrate_deep_copies_nested_sections(self):
         # The migration contract is pure dict->dict: editing a nested section of
         # the returned config must not touch the caller's input dict.
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         original = {"layers": {"words": False}, "coloring": {"color_by": "line"}}
         migrated, _ = _migrate_plot_config(original)
@@ -910,7 +916,7 @@ class TestConfigMigration:
         assert original["coloring"]["color_by"] == "line"
 
     def test_migrate_newer_schema_warns_and_preserves(self):
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         migrated, note = _migrate_plot_config(
             {"schema": 999, "layers": {"words": True}, "future_only": 1}
@@ -925,7 +931,7 @@ class TestConfigMigration:
         config = _full_config()
         assert "schema" not in config
         ss = _run(_restore_app, _config=config).session_state
-        assert ss["global_show_words"] is False
+        assert ss["global_show_word_boxes"] is False
         assert ss["global_color_by"] == "pass_index"
         assert ss["_applied"] > 0
 
@@ -954,10 +960,10 @@ class TestConfigMigration:
 def _minimal_figure_settings(**extra) -> dict:
     """The keys `_build_studio_config` indexes without a default."""
     return {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": True,
+        "show_fixation_index": True,
         "show_saccades": True,
         "show_heatmap": False,
         "show_raw_gaze": False,
@@ -965,12 +971,12 @@ def _minimal_figure_settings(**extra) -> dict:
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": True,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Greens",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
         **extra,
     }
 
@@ -979,8 +985,8 @@ def _build_config_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import _build_studio_config
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.tabs import _build_studio_config
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     config = _build_studio_config(
         selected_participant="p1",
@@ -1008,8 +1014,8 @@ def _build_config_app():
 @pytest.mark.timeout(60)
 class TestSavedStateCoverage:
     def test_compared_upload_restores_by_id_after_its_name_changes(self):
-        from scanpath_studio.constants import DATASET_ALIASES_KEY
-        from scanpath_studio.dataset_identity import DATASET_IDS_KEY
+        from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY
+        from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
         identifier = "24" * 16
         at = _run(
@@ -1041,7 +1047,7 @@ class TestSavedStateCoverage:
     def test_the_raw_gaze_layer_is_saved_as_its_switch(self):
         """Saving on a trial without raw gaze records the layer's switch, not
         the figure's *effective* value (switch AND samples), which reads off."""
-        from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
+        from scanpath_studio.shared.session_keys import SINGLE_PLAYBACK_SPEED
 
         at = _run(
             _build_config_app,
@@ -1078,7 +1084,7 @@ class TestSavedStateCoverage:
         column mapping or data — so a filter set in the session stays out."""
         import json
 
-        from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
+        from scanpath_studio.shared.session_keys import SINGLE_PLAYBACK_SPEED
 
         at = _run(
             _build_config_app,
@@ -1090,7 +1096,7 @@ class TestSavedStateCoverage:
         )
         config = at.session_state["_config"]
         assert {"selection", "experimental_setup", "settings"} <= set(config)
-        assert {"show_words", "color_by"} <= config["settings"].keys()
+        assert {"show_word_boxes", "color_by"} <= config["settings"].keys()
         text = json.dumps(config, default=str)
         assert "reader_in_a_filter" not in text
         assert "participant_from_a_mapping" not in text
@@ -1110,7 +1116,7 @@ class TestSavedStateCoverage:
         assert at.session_state["_auto_replay_fixations"] is True
 
     def test_speed_legend_and_blink_flags_round_trip(self):
-        from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
+        from scanpath_studio.shared.session_keys import SINGLE_PLAYBACK_SPEED
 
         blink = {"mode": "Hide", "symbol": "star", "color": "#123456"}
         at = _run(
@@ -1144,14 +1150,14 @@ class TestSavedStateCoverage:
 
 
 def test_the_recovery_cache_keeps_compare_mode_and_the_replay_speed(tmp_path):
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     session = {
         "single_compare_toggle": True,
         "single_compare_layout": "Side by side",
         "single_compare_stimulus": "A",
         "single_playback_speed": 2.0,
-        "cmp0_fix_color": "#111111",
+        "cmp0_fixation_color": "#111111",
         "cmp1_marker_size_range": (6, 18),
         "cmp1_label_pattern": "B!",
     }
@@ -1225,20 +1231,20 @@ def test_sparse_file_can_reset_both_tooltip_field_lists():
 def test_restore_empty_class_filters_on_each_reading():
     cfg = {
         "schema": 11,
-        "settings": {"saccade_classes": []},
-        "compare": [{}, {"saccade_classes": ["regression"]}],
+        "settings": {"saccade_types": []},
+        "compare": [{}, {"saccade_types": ["regression"]}],
     }
     at = _run(_restore_app, _config=cfg)
-    assert at.session_state["global_saccade_classes"] == ["none"]
-    assert at.session_state["cmp1_saccade_classes"] == ["regression"]
-    cfg["settings"]["saccade_classes"], cfg["compare"][1]["saccade_classes"] = (
+    assert at.session_state["global_saccade_types"] == ["none"]
+    assert at.session_state["cmp1_saccade_types"] == ["regression"]
+    cfg["settings"]["saccade_types"], cfg["compare"][1]["saccade_types"] = (
         ["forward"],
         [],
     )
     at.session_state["_config"] = cfg
     at.run()
-    assert at.session_state["global_saccade_classes"] == ["forward"]
-    assert at.session_state["cmp1_saccade_classes"] == ["none"]
+    assert at.session_state["global_saccade_types"] == ["forward"]
+    assert at.session_state["cmp1_saccade_types"] == ["none"]
 
 
 @pytest.mark.parametrize(

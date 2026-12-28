@@ -9,8 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.controls import BG_CUSTOM_CHOICE, resolved_background_color
-from scanpath_studio.figure_style import BACKGROUND_PRESETS, DEFAULT_BACKGROUND_COLOR
+from scanpath_studio.figures.figure_style import (
+    BACKGROUND_PRESETS,
+    BG_CUSTOM_CHOICE,
+    DEFAULT_BACKGROUND_COLOR,
+)
+from scanpath_studio.ui.controls import resolved_background_color
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -19,7 +23,7 @@ AppTest = streamlit_testing.AppTest
 def _row():
     import streamlit as st
 
-    from scanpath_studio.controls import render_plot_background
+    from scanpath_studio.ui.controls import render_plot_background
 
     st.session_state.setdefault("global_bg_custom", "#ffffff")
     render_plot_background(st)
@@ -101,7 +105,7 @@ def test_the_rail_swatch_sets_the_figure_background():
 def _shadow_app():
     import streamlit as st
 
-    from scanpath_studio.controls import shadow_widget_key
+    from scanpath_studio.ui.controls import shadow_widget_key
 
     keys = st.session_state.setdefault("_keys", [])
     keys.append(shadow_widget_key("probe", st.session_state.get("_value", "a")))
@@ -140,14 +144,14 @@ class TestTheShadowsCarryTheirOwnDefault:
         def app():
             import streamlit as st
 
-            from scanpath_studio import controls
+            from scanpath_studio.ui import controls
 
-            st.session_state.setdefault("cmp1_box_color", "#123456")
+            st.session_state.setdefault("cmp1_word_box_color", "#123456")
             controls._compare_follow_color_picker(
-                st, 1, "box", follow="#abcdef", help="", what="word box line"
+                st, 1, "word_box", follow="#abcdef", help="", what="word box line"
             )
             controls._compare_follow_color_picker(
-                st, 0, "box", follow="#abcdef", help="", what="word box line"
+                st, 0, "word_box", follow="#abcdef", help="", what="word box line"
             )
 
         at = AppTest.from_function(app)
@@ -156,11 +160,30 @@ class TestTheShadowsCarryTheirOwnDefault:
         defaults = sorted(p.proto.default.lower() for p in at.color_picker)
         assert defaults == ["#123456", "#abcdef"]
 
+    def test_a_fill_color_picked_in_compare_shows_a_transparent_fill(self):
+        def app():
+            import streamlit as st
+
+            from scanpath_studio.ui import controls
+
+            st.session_state.setdefault("global_word_box_fill_opacity", 0.0)
+            controls._compare_follow_color_picker(
+                st, 1, "word_box_fill", follow="#abcdef", help="", what="word fill"
+            )
+
+        at = AppTest.from_function(app)
+        at.run(timeout=30)
+        at.color_picker[0].set_value("#123456")
+        at.run(timeout=30)
+        assert not at.exception, at.exception
+        assert at.session_state["cmp1_word_box_fill_color"] == "#123456"
+        assert at.session_state["cmp1_word_box_fill_opacity"] > 0
+
     def test_the_opacity_sliders_default_to_what_is_drawn(self):
         def app():
             import streamlit as st
 
-            from scanpath_studio import controls
+            from scanpath_studio.ui import controls
 
             st.session_state.setdefault("global_word_box_fill_opacity", 0.3)
             controls._compare_follow_opacity(
@@ -182,7 +205,7 @@ class TestTheShadowsCarryTheirOwnDefault:
         def app():
             import streamlit as st
 
-            from scanpath_studio import controls
+            from scanpath_studio.ui import controls
 
             st.session_state.setdefault("global_word_box_fill_opacity", 0.3)
             controls._compare_follow_opacity(
@@ -195,6 +218,6 @@ class TestTheShadowsCarryTheirOwnDefault:
         at.run(timeout=30)
         at.run(timeout=30)
         assert not at.exception, at.exception
-        assert at.session_state["cmp1_box_fill_opacity"] == pytest.approx(0.8)
+        assert at.session_state["cmp1_word_box_fill_opacity"] == pytest.approx(0.8)
         (box,) = at.number_input
         assert box.value == pytest.approx(0.8)

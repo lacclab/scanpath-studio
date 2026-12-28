@@ -15,8 +15,9 @@ import numpy as np
 import pytest
 from plotly.colors import sample_colorscale, unlabel_rgb
 
-from scanpath_studio import api, plots
-from scanpath_studio.figure_style import (
+from scanpath_studio import api
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.figure_style import (
     COLORSCALE_NOTES,
     COLORSCALES,
     COMPARISON_PALETTE,
@@ -80,7 +81,7 @@ def _seen(color: str, vision: str, opacity: float = 1.0) -> str:
         (COMPARISON_PALETTE, DEFAULT_FIXATION_OPACITY),
         (QUALITATIVE_PALETTE, 1.0),
         *(
-            (list(PALETTES[name]["saccade_class_colors"].values()), 1.0)
+            (list(PALETTES[name]["saccade_type_colors"].values()), 1.0)
             for name in (DEFAULT_PALETTE, "High contrast")
         ),
     ],
@@ -99,7 +100,7 @@ def test_no_two_default_colors_look_alike(colors, opacity, vision):
 def test_high_contrast_colors_read_on_white():
     palette = PALETTES["High contrast"]
     colors = [
-        *palette["saccade_class_colors"].values(),
+        *palette["saccade_type_colors"].values(),
         *(palette[k] for k in ("fixation_color", "saccade_color", "word_label_color")),
     ]
     for color in colors:
@@ -174,7 +175,7 @@ class TestUniformFixationColor:
         assert api.CANONICAL_FIGURE_DEFAULTS["color_by"] == UNIFORM_COLOR_FIELD
 
     def test_uniform_option_leads_the_picker(self, normalized_fixations_df):
-        from scanpath_studio.controls import color_field_options
+        from scanpath_studio.ui.controls import color_field_options
 
         assert color_field_options(normalized_fixations_df)[0] == UNIFORM_COLOR_FIELD
 
@@ -211,7 +212,7 @@ class TestMarkerSymbol:
             normalized_words_df,
             normalized_fixations_df,
             fixation_symbol="heart",
-            show_order=True,
+            show_fixation_index=True,
         )
         assert any(t.name == "Fixation index" for t in fig.data)
 
@@ -266,7 +267,7 @@ class TestPalettes:
             "fixation_colorscale",
             "heatmap_colorscale",
             "saccade_color",
-            "saccade_class_colors",
+            "saccade_type_colors",
             "word_label_color",
             "highlight_text_color",
         ):
@@ -274,8 +275,8 @@ class TestPalettes:
 
     def test_settings_are_copies_not_registry_references(self):
         settings = palette_settings(DEFAULT_PALETTE)
-        settings["saccade_class_colors"]["forward"] = "#000000"
-        assert PALETTES[DEFAULT_PALETTE]["saccade_class_colors"]["forward"] != "#000000"
+        settings["saccade_type_colors"]["forward"] = "#000000"
+        assert PALETTES[DEFAULT_PALETTE]["saccade_type_colors"]["forward"] != "#000000"
 
     def test_api_expands_a_palette_into_colours(
         self, normalized_words_df, normalized_fixations_df
@@ -318,14 +319,14 @@ class TestPalettes:
         colors = [
             settings["fixation_color"],
             settings["saccade_color"],
-            *settings["saccade_class_colors"].values(),
+            *settings["saccade_type_colors"].values(),
         ]
         for hex_color in colors:
             r, g, b = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
             assert r == g == b, f"{hex_color} is not a grey"
 
     def test_palette_maps_onto_session_keys(self):
-        from scanpath_studio.presets import palette_state
+        from scanpath_studio.figures.presets import palette_state
 
         state = palette_state("Default (colorblind-safe)")
         assert state["global_fixation_color"] == "#0072B2"
@@ -343,7 +344,7 @@ class TestTheSelectorStopsClaimingAPalette:
     @pytest.fixture
     def state(self, monkeypatch):
         """A bare dict standing in for `st.session_state`."""
-        from scanpath_studio import controls
+        from scanpath_studio.ui import controls
 
         store: dict = {}
         monkeypatch.setattr(controls.st, "session_state", store)
@@ -351,13 +352,13 @@ class TestTheSelectorStopsClaimingAPalette:
 
     @pytest.mark.parametrize("name", list(PALETTES))
     def test_a_freshly_applied_palette_reports_itself(self, state, name):
-        from scanpath_studio.controls import _active_palette, apply_palette
+        from scanpath_studio.ui.controls import _active_palette, apply_palette
 
         apply_palette(name)
         assert _active_palette() == name
 
     def test_editing_one_colour_drops_it_to_custom(self, state):
-        from scanpath_studio.controls import _active_palette, apply_palette
+        from scanpath_studio.ui.controls import _active_palette, apply_palette
 
         apply_palette("Default (colorblind-safe)")
         state["global_saccade_color"] = "#123456"
@@ -366,14 +367,14 @@ class TestTheSelectorStopsClaimingAPalette:
     def test_editing_a_colorscale_drops_it_to_custom(self, state):
         """The colourscales are part of the palette too — this is the half of
         the question that isn't obvious from looking at the figure."""
-        from scanpath_studio.controls import _active_palette, apply_palette
+        from scanpath_studio.ui.controls import _active_palette, apply_palette
 
         apply_palette("Print / grayscale")
         state["global_heatmap_colorscale"] = "Turbo"
         assert _active_palette() is None
 
     def test_editing_a_saccade_class_colour_drops_it_to_custom(self, state):
-        from scanpath_studio.controls import _active_palette, apply_palette
+        from scanpath_studio.ui.controls import _active_palette, apply_palette
 
         apply_palette("High contrast")
         state["global_saccade_color_regression"] = "#010203"
@@ -382,7 +383,7 @@ class TestTheSelectorStopsClaimingAPalette:
     def test_putting_the_colour_back_restores_the_name(self, state):
         """Custom is derived, not sticky — undo your edit and the palette
         returns, so the option disappears from the list again."""
-        from scanpath_studio.controls import _active_palette, apply_palette
+        from scanpath_studio.ui.controls import _active_palette, apply_palette
 
         apply_palette("Default (colorblind-safe)")
         original = state["global_saccade_color"]
@@ -395,21 +396,21 @@ class TestTheSelectorStopsClaimingAPalette:
         """`st.color_picker` hands colours back lowercase; the registry spells
         the Okabe-Ito hues in caps. Without normalizing, every palette would
         read Custom the first time its own picker was touched."""
-        from scanpath_studio.controls import _active_palette, apply_palette
+        from scanpath_studio.ui.controls import _active_palette, apply_palette
 
         apply_palette("Default (colorblind-safe)")
         state["global_fixation_color"] = state["global_fixation_color"].lower()
         assert _active_palette() == "Default (colorblind-safe)"
 
     def test_empty_state_is_not_silently_a_palette(self, state):
-        from scanpath_studio.controls import _active_palette
+        from scanpath_studio.ui.controls import _active_palette
 
         assert _active_palette() is None
 
     def test_reselecting_custom_does_not_overwrite_your_colours(self, state):
         """`Custom` names the absence of a palette. Applying it must be a no-op,
         or picking it would wipe the very colours it stands for."""
-        from scanpath_studio.controls import apply_palette
+        from scanpath_studio.ui.controls import apply_palette
 
         apply_palette("Default (colorblind-safe)")
         state["global_saccade_color"] = "#123456"
@@ -431,7 +432,7 @@ class TestTheSelectorStopsClaimingAPalette:
         has to be derived there too, or a hand-edited figure is exported labelled
         with a palette it doesn't use. Goes through the real non-rendering reader
         (`viz_settings_from_state`) so this covers the path those surfaces use."""
-        from scanpath_studio.controls import apply_palette, viz_settings_from_state
+        from scanpath_studio.ui.controls import apply_palette, viz_settings_from_state
 
         def settings():
             return viz_settings_from_state(
@@ -491,7 +492,7 @@ class TestTheSelectorStopsClaimingAPalette:
         genuinely bad name must still be flagged."""
         import pandas as pd
 
-        from scanpath_studio import url_state
+        from scanpath_studio.ui import url_state
 
         monkeypatch.setattr(url_state.st, "session_state", {})
         monkeypatch.setattr(url_state.st, "toast", lambda *a, **k: None)
@@ -570,8 +571,8 @@ class TestSaccadeDirectionMode:
 
 class TestDeepLinkAndCli:
     def test_palette_url_param_expands_to_colours(self):
-        from scanpath_studio.presets import palette_state
-        from scanpath_studio.settings_kinds import LINK_PARAMS
+        from scanpath_studio.figures.presets import palette_state
+        from scanpath_studio.figures.settings_kinds import LINK_PARAMS
 
         for key in ("palette", "fixation_color", "fixation_symbol"):
             assert key in LINK_PARAMS, f"{key} is not deep-linkable"

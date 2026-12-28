@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from scanpath_studio import app, dataset_registry
+from scanpath_studio.ui import app, dataset_registry
 
 
 @pytest.fixture

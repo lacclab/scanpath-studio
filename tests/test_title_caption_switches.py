@@ -29,7 +29,7 @@ def test_each_switch_rides_the_link_on_its_own():
 def _labels_popover_app() -> None:
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     for key, value in {
         "global_show_title": True,

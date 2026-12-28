@@ -1,7 +1,7 @@
 """R data files written item by item, the way R's ``serialize.c`` writes
 them: XDR integers, a flags word per item, pairlists for attributes, and the
 compact forms R 3.5+ uses for a data frame's row names. No R runs in CI, so
-the tests of `scanpath_studio.rda` build their files with this.
+the tests of `scanpath_studio.dataio.rda` build their files with this.
 """
 
 from __future__ import annotations

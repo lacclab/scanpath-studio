@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import trial_filters
-from scanpath_studio.icons import md_literal
+from scanpath_studio.dataio import trial_filters
+from scanpath_studio.shared.icons import md_literal
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -36,7 +36,7 @@ def test_the_data_page_names_the_scope_of_its_counts():
     at.run(timeout=90)
     assert not at.exception, at.exception
 
-    scope = "Scanpath filters include 12 of 24 trials."
+    scope = "Scanpath filters include 12 of 36 trials."
     assert _captions(at, scope)
     assert "12 of 12" in at.button(key="data_inspect_fixations").label
     at.button(key="data_inspect_fixations").click()
@@ -78,7 +78,7 @@ def test_a_star_added_under_favorites_only_joins_the_pool():
     at.run(timeout=90)
     pin_data_view(at)
     at.run(timeout=90)
-    assert _captions(at, "0 of 24 trials")
+    assert _captions(at, "0 of 36 trials")
     for count, reading in enumerate(readings, start=1):
         stars = dict(at.session_state["trial_annotations"])
         stars[reading] = {"star": True, "tags": [], "note": ""}
@@ -86,12 +86,13 @@ def test_a_star_added_under_favorites_only_joins_the_pool():
         pin_data_view(at)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        assert _captions(at, f"{count} of 24 trials"), [c.value for c in at.caption]
+        assert _captions(at, f"{count} of 36 trials"), [c.value for c in at.caption]
 
 
 @pytest.mark.timeout(180)
 def test_the_annotation_filter_keeps_its_copies_of_the_pool_only_while_on():
-    from scanpath_studio import api, data
+    from scanpath_studio import api
+    from scanpath_studio.dataio import data
 
     words, fixations = api.load_sample_data(names="canonical")
     starred = tuple(map(str, api.list_trials(words, fixations).iloc[0, :2]))
@@ -116,7 +117,9 @@ def test_the_annotation_filter_keeps_its_copies_of_the_pool_only_while_on():
 
 @pytest.mark.timeout(180)
 def test_compare_keeps_its_copies_of_b_pool_only_while_on():
-    from scanpath_studio import api, data, tabs
+    from scanpath_studio import api
+    from scanpath_studio.dataio import data
+    from scanpath_studio.ui import tabs
 
     words, fixations = api.load_sample_data(names="canonical")
     readings = api.list_trials(words, fixations).iloc[:2, :2]
@@ -153,7 +156,7 @@ def test_empty_trial_filters_leave_the_dataset_open_for_inspection():
     pin_data_view(at)
     at.run(timeout=90)
     assert not at.exception, at.exception
-    assert _captions(at, "0 of 24 trials")
+    assert _captions(at, "0 of 36 trials")
     assert {m.label: m.value for m in at.metric}["Trials"] == "0"
     at.segmented_control(key=editor_key(at, "data_inspection_panel")).set_value(
         "Data checks"
@@ -167,18 +170,18 @@ def test_empty_trial_filters_leave_the_dataset_open_for_inspection():
 
 class TestDatasetTableScopeNote:
     def test_nothing_to_say_when_the_row_and_stats_agree(self):
-        from scanpath_studio.app import dataset_table_scope_note
+        from scanpath_studio.ui.app import dataset_table_scope_note
 
         assert dataset_table_scope_note(filtered=False, stand_in_for=None) is None
 
     def test_a_filter_alone(self):
-        from scanpath_studio.app import dataset_table_scope_note
+        from scanpath_studio.ui.app import dataset_table_scope_note
 
         note = dataset_table_scope_note(filtered=True, stand_in_for=None)
         assert note.startswith("Whole datasets, before the trial filters")
 
     def test_the_stand_in_is_named_with_or_without_a_filter(self):
-        from scanpath_studio.app import dataset_table_scope_note
+        from scanpath_studio.ui.app import dataset_table_scope_note
 
         bare = dataset_table_scope_note(filtered=False, stand_in_for="PoTeC")
         assert bare == (
@@ -194,7 +197,7 @@ def test_the_table_says_when_stats_counts_the_demo_standing_in(monkeypatch):
     """A corpus that isn't on disk: its row keeps its published counts while
     Stats counts the sample data shown in its place — the note says so even
     with no filter on."""
-    from scanpath_studio import potec
+    from scanpath_studio.dataio import potec
 
     monkeypatch.setattr(potec, "potec_present", lambda root: False)
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)

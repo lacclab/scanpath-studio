@@ -11,8 +11,8 @@ from __future__ import annotations
 import pandas as pd
 
 from scanpath_studio import api
-from scanpath_studio import metadata as md
-from scanpath_studio.data import (
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.dataio.data import (
     compose_id,
     mapping_value_preview,
     trial_id_series,
@@ -78,9 +78,9 @@ def test_words_and_fixations_join_per_reading():
     words, fixations = _tables()
     schema = {"trial": ["session", "item"]}
     word_schema = api.propose_schema(words, "words") | schema
-    fix_schema = api.propose_schema(fixations, "fixations") | schema
+    fixation_schema = api.propose_schema(fixations, "fixations") | schema
     words_n, fix_n = api.load_scanpath_data(
-        words, fixations, word_schema=word_schema, fix_schema=fix_schema
+        words, fixations, word_schema=word_schema, fixation_schema=fixation_schema
     )
     assert sorted(fix_n["trial_id"].unique()) == sorted(
         trial_id_series(_source(), ["session", "item"])
@@ -115,7 +115,7 @@ def _one_reading():
         words,
         fixations,
         word_schema=api.propose_schema(words, "words") | schema,
-        fix_schema=api.propose_schema(fixations, "fixations") | schema,
+        fixation_schema=api.propose_schema(fixations, "fixations") | schema,
     )
 
 

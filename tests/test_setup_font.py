@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.experimental_setup import stimulus_font_css, stimulus_font_name
-from scanpath_studio.figure_style import FONT_FAMILY
+from scanpath_studio.dataio.experimental_setup import (
+    stimulus_font_css,
+    stimulus_font_name,
+)
+from scanpath_studio.figures.figure_style import FONT_FAMILY
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -47,7 +50,7 @@ class TestTheFontValue:
 def _setup_app():
     import streamlit as st
 
-    from scanpath_studio.wizard import wizard_setup_step
+    from scanpath_studio.ui.wizard import wizard_setup_step
 
     snapshot = wizard_setup_step(
         st.container(), None, None, has_boxes=True, estimate=lambda: (1920, 1080)
@@ -117,12 +120,12 @@ class TestSharedFontVocabulary:
         ],
     )
     def test_a_font_maps_back_to_its_choice(self, css, choice):
-        from scanpath_studio.experimental_setup import font_choice
+        from scanpath_studio.dataio.experimental_setup import font_choice
 
         assert font_choice(css) == choice
 
     def test_every_choice_round_trips(self):
-        from scanpath_studio.experimental_setup import (
+        from scanpath_studio.dataio.experimental_setup import (
             FONT_CHOICES,
             OTHER_FONT,
             font_choice,
@@ -134,14 +137,14 @@ class TestSharedFontVocabulary:
                 assert font_choice(font_choice_css(choice)) == choice
 
     def test_the_typed_box_shows_a_name_or_the_stack(self):
-        from scanpath_studio.experimental_setup import font_other_text
+        from scanpath_studio.dataio.experimental_setup import font_other_text
 
         assert font_other_text("'Source Code Pro', monospace") == "Source Code Pro"
         assert font_other_text("Fira, serif") == "Fira, serif"
         assert font_other_text("monospace") == ""
 
     def test_a_point_size_converts_or_reads_as_pixels(self):
-        from scanpath_studio.experimental_setup import font_size_px
+        from scanpath_studio.dataio.experimental_setup import font_size_px
 
         assert font_size_px(12, "pt", 96.0) == 16
         assert font_size_px(12, "pt", None) == 12  # no physical size
@@ -151,14 +154,14 @@ class TestSharedFontVocabulary:
     def test_both_screens_offer_the_same_fonts(self):
         """The add / edit screens list the rail's fonts, less the generic one,
         which is their *Not sure*."""
-        from scanpath_studio.experimental_setup import FONT_CHOICES, GENERIC_FONT
-        from scanpath_studio.wizard import _KNOWN_FONT_CHOICES
+        from scanpath_studio.dataio.experimental_setup import FONT_CHOICES, GENERIC_FONT
+        from scanpath_studio.ui.wizard import _KNOWN_FONT_CHOICES
 
         assert [GENERIC_FONT, *_KNOWN_FONT_CHOICES] == list(FONT_CHOICES)
 
 
 def test_the_multilingual_stack_is_a_known_font():
-    from scanpath_studio.experimental_setup import (
+    from scanpath_studio.dataio.experimental_setup import (
         MULTILINGUAL_FONT,
         MULTILINGUAL_FONT_STACK,
     )
@@ -217,7 +220,7 @@ def test_a_setup_size_turns_the_figures_point_size_off():
 def _rail_font_app():
     import streamlit as st
 
-    from scanpath_studio.app import _font_rows
+    from scanpath_studio.ui.app import _font_rows
 
     st.session_state.setdefault("global_font_family", "monospace")
     a, b = st.columns(2)
@@ -234,7 +237,7 @@ def _run_rail(**state) -> AppTest:
 
 
 def test_the_rail_lists_the_setup_fonts_and_shows_the_one_in_use():
-    from scanpath_studio.experimental_setup import FONT_CHOICES
+    from scanpath_studio.dataio.experimental_setup import FONT_CHOICES
 
     at = _run_rail(global_font_family="'Georgia', serif")
     assert list(at.selectbox[0].options) == list(FONT_CHOICES)

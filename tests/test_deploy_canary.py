@@ -63,7 +63,7 @@ def test_a_missing_branch_stops_the_check(monkeypatch):
 
 
 def test_the_app_marker_carries_only_the_hash():
-    from scanpath_studio.app import build_marker_css
+    from scanpath_studio.ui.app import build_marker_css
 
     css = build_marker_css("b56c3f944")
     assert css == '<style>:root { --sps-commit: "b56c3f944"; }</style>'

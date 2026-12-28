@@ -52,7 +52,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 from scanpath_studio import api
-from scanpath_studio.data import compose_id
+from scanpath_studio.dataio.data import compose_id
 
 #: Where the inputs are, each a flag or else an environment variable: the
 #: EyeGenBench folder (holding ``code/data``), its full benchmark runs (one
@@ -496,7 +496,7 @@ def add_corpus(
         PREFIX + corpus,
         None,
         fixations,
-        fix_schema=FIX_SCHEMA,
+        fixation_schema=FIX_SCHEMA,
         keep_columns=KEEP,
         description=describe(corpus, coverage),
         select=False,

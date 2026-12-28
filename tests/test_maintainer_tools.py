@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
+from PIL import Image
 
 from benchmarks import computation_benchmark as bench
-from scanpath_studio.animation_export import chrome_available
+from scanpath_studio.figures.animation_export import chrome_available
 from scripts import verify_change
 
 
@@ -15,7 +17,7 @@ def test_setting_proof_detects_a_dropped_share_option(monkeypatch, tmp_path):
     import json
     from urllib.parse import parse_qsl, urlencode
 
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     share = url_state._build_share_query
 
@@ -131,9 +133,9 @@ def test_paper_validation_uses_geometry_even_with_mapped_fixation_ids(
         for frame in (words, fix)
     )
     reference = api.compute_word_metrics(words, fix)
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
-    raw = data.read_table(Path(data.__file__).parent / "sample_data/ia.csv")
+    raw = data.read_table(Path(data.__file__).parents[1] / "sample_data/ia.csv")
     raw = raw[
         (raw["participant_id"] == reader)
         & (raw["unique_trial_id"] == trial)
@@ -145,33 +147,79 @@ def test_paper_validation_uses_geometry_even_with_mapped_fixation_ids(
 
 
 @pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
-def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
+def test_paper_positions_agree_with_the_reports_and_notice_a_change(
     tmp_path, monkeypatch
 ):
-    from paper import paper_positions
+    import scanpath_studio as sps
+    from paper import paper_positions as check
 
-    drawn = {}
-    draw, read_report = paper_positions.draw, paper_positions.read_report
+    monkeypatch.setattr(check, "OUTPUT", tmp_path)
+    fixations = check.load_report("fixations.csv", "CURRENT_FIX_INDEX")
+    areas = check.load_report("ia.csv", "IA_ID")
+    assert {*fixations["part"], *areas["part"]} == {"Paragraph"}
+    columns = ["participant_id", "unique_trial_id"]
+    trial = tuple(fixations[columns].iloc[0])
+    fixations = fixations.groupby(columns).get_group(trial)
+    areas = areas.groupby(columns).get_group(trial)
+    svg = check.draw(sps.load_sample_data(), *trial)
 
-    def draw_once(trials, out):
-        if not drawn:
-            drawn.update(draw(trials, out))
-        return drawn
+    for shape, report, columns in (
+        (check.FIXATION, fixations, check.CENTER),
+        (check.AREA, areas, check.EDGES),
+    ):
+        differences = check.compare(svg, shape, report, columns)
+        assert differences.shape == (len(report), len(columns)) and len(report) > 0
+        assert differences.max() == 0
 
-    monkeypatch.setattr(paper_positions, "draw", draw_once)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
-    assert 0 < len(distance) and 0 < len(edge)
-    assert distance.max() < 0.02 and edge.max() < 0.02
+        shifted = report.assign(**{columns[1]: report[columns[1]] + 3})
+        differences = check.compare(svg, shape, shifted, columns)
+        assert differences.max(axis=0) == pytest.approx(
+            [3 if column == columns[1] else 0 for column in columns]
+        )
+        with pytest.raises(AssertionError, match="drawn once"):
+            check.compare(svg, shape, report.iloc[1:], columns)
 
-    def shifted(name, order):
-        report = read_report(name, order)
-        columns = [c for c in ("CURRENT_FIX_X", "IA_TOP") if c in report]
-        return report.assign(**{c: report[c] + 3 for c in columns})
 
-    monkeypatch.setattr(paper_positions, "read_report", shifted)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
-    assert distance == pytest.approx(3, abs=0.02)
-    assert edge == pytest.approx(3, abs=0.02)
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
+def test_paper_text_is_closest_to_the_image_of_its_own_paragraph(tmp_path, monkeypatch):
+    import scanpath_studio as sps
+    from paper import paper_text as check
+
+    monkeypatch.setattr(check, "OUTPUT", tmp_path)
+    data = sps.load_sample_data()
+    words = pd.read_csv(check.SAMPLE_DATA / "ia.csv")
+    trials = words[words["part"] == "Paragraph"].drop_duplicates("image_path")
+    own, other = (
+        check.load_shown_text(*place)
+        for place in trials[["image_path", "image_x", "image_y"]]
+        .head(2)
+        .itertuples(index=False)
+    )
+    drawn = check.draw_text(
+        data, *trials[["participant_id", "unique_trial_id"]].iloc[0]
+    )
+    assert own.shape == drawn.shape == (check.HEIGHT, check.WIDTH)
+    own_match, other_match = check.compare(own, drawn), check.compare(other, drawn)
+    assert 1 > own_match["F-measure"] > 1.5 * other_match["F-measure"]
+
+
+def test_paper_text_measures_on_images_with_known_answers():
+    from paper import paper_text as check
+
+    def picture(*text_pixels):
+        image = Image.new("RGB", (4, 2), "white")
+        for pixel in text_pixels:
+            image.putpixel(pixel, (200, 200, 200))  # the light edge of a letter
+        return check.text_pixels(image)
+
+    text = picture((0, 0), (1, 0))
+    same = check.compare(text, text)
+    assert same == {"F-measure": 1, "precision": 1, "recall": 1}
+    nothing_drawn = check.compare(text, picture())
+    assert nothing_drawn == {"F-measure": 0, "precision": 0, "recall": 0}
+    # Three pixels drawn, one of the two shown.
+    match = check.compare(text, picture((1, 0), (2, 0), (3, 0)))
+    assert match == pytest.approx({"F-measure": 0.4, "precision": 1 / 3, "recall": 0.5})
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

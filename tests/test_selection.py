@@ -9,15 +9,21 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, data_panel, selection
-from scanpath_studio.constants import SUBTAB_EXPORT, SUBTAB_SHARE
-from scanpath_studio.figure_style import FIXATION_RING_SCALES, SELECTED_WORD_STYLES
-from scanpath_studio.session_keys import (
+from scanpath_studio import api
+from scanpath_studio.dataio import selection
+from scanpath_studio.figures.figure_style import (
+    FIXATION_RING_SCALES,
+    SELECTED_WORD_STYLES,
+)
+from scanpath_studio.shared.constants import SUBTAB_EXPORT, SUBTAB_SHARE
+from scanpath_studio.shared.session_keys import (
     EXPORT_SELECTION,
     SELECTION_STATE_KEYS,
     SINGLE_DATA_PANEL,
     SINGLE_TRIAL_ID,
 )
+from scanpath_studio.ui import data_panel
+from tests import made_up_study
 from tests import wire_golden as g
 from tests.conftest import APP_SCRIPT
 
@@ -215,7 +221,7 @@ def test_the_figure_marks_the_picked_words(reading, one_trial, style):
     lists = [list(c) for c in colors if not isinstance(c, str)]
     assert sum(c.count("#123456") for c in lists) == 1
     # With no words drawn, their boxes are outlined.
-    hidden = api.plot_scanpath(*reading, **one_trial, **options, show_word_labels=False)
+    hidden = api.plot_scanpath(*reading, **one_trial, **options, show_text=False)
     assert _word_marks(hidden, "#123456")
 
 
@@ -244,8 +250,8 @@ def test_an_unknown_item_is_refused(reading, one_trial):
 
 
 def _link(state):
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     share = {"_share_selection": {"participant_id": "p1", "trial_id": "t1"}}
     with g.fake_streamlit() as fake:
@@ -292,7 +298,7 @@ def _held(at) -> dict:
 
 
 def _settings_file(trial, **picked):
-    from scanpath_studio.plot_config import render_plot_config
+    from scanpath_studio.figures.plot_config import render_plot_config
 
     return render_plot_config(
         picked,
@@ -330,7 +336,7 @@ def test_marked_text_that_is_redacted_is_outlined(reading, one_trial):
         **one_trial,
         redact_text=True,
         highlight_column="is_in_aspan",
-        critical_span_style="Underline",
+        highlight_style="Underline",
         selected_words=["2"],
         selected_word_style="Mark text",
         selected_word_color="#123456",
@@ -339,8 +345,8 @@ def test_marked_text_that_is_redacted_is_outlined(reading, one_trial):
 
 
 def test_redaction_keeps_the_marks_of_words_with_text_ids():
-    from scanpath_studio.plots import make_scanpath_figure
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
+    from scanpath_studio.figures.plots import make_scanpath_figure
 
     words, fixations = load_synthetic_data()
     words = words.assign(word_key=[f"w_{n}" for n in range(len(words))])
@@ -360,8 +366,8 @@ def test_redaction_keeps_the_marks_of_words_with_text_ids():
 
 
 def test_a_replay_marks_no_picked_word():
-    from scanpath_studio.plots import make_scanpath_animation
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
+    from scanpath_studio.figures.plots import make_scanpath_animation
 
     words, fixations = load_synthetic_data()
     sizes = dict(canvas_width=800, canvas_height=600, base_font_size=16)
@@ -372,7 +378,8 @@ def test_a_replay_marks_no_picked_word():
 
 def _open_link(**params) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-    link = {"source": "example", "participant": "p01", "selected_fixations": "2,3"}
+    made_up_study.open_in(at)
+    link = {"participant": "p01", "selected_fixations": "2,3"}
     for name, value in (link | params).items():
         at.query_params[name] = value
     at.run()
@@ -403,7 +410,7 @@ def test_a_link_whose_trial_is_missing_marks_nothing():
 
 
 def test_a_link_hidden_by_a_filter_keeps_its_selection_for_the_button(monkeypatch):
-    from scanpath_studio import trial_filters_ui, url_state
+    from scanpath_studio.ui import trial_filters_ui, url_state
 
     picked = SELECTION_STATE_KEYS["selected_fixations"]
     held = {picked: ["2"]}

@@ -14,16 +14,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, measures, plots
-from scanpath_studio.data import (
+from scanpath_studio import api
+from scanpath_studio.analysis import measures
+from scanpath_studio.dataio.data import (
     DURATION_MISSING,
     shareable_frame,
     synthesized_onset_mask,
     table_kind_of_columns,
 )
-from scanpath_studio.export import pattern_fields
-from scanpath_studio.figure_fields import FigureSettings
-from scanpath_studio.readings import compute_trial_stats
+from scanpath_studio.dataio.readings import compute_trial_stats
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import pattern_fields
+from scanpath_studio.figures.figure_fields import FigureSettings
 
 WORDS = pd.DataFrame(
     {
@@ -76,7 +78,7 @@ def test_time_measures_are_missing_and_the_rest_are_computed():
     words = words[[c for c in WORDS.columns if c in words.columns]]
     out = measures.compute_per_word_measures(fixations, words).set_index("word_id")
     for column in (
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
@@ -85,7 +87,7 @@ def test_time_measures_are_missing_and_the_rest_are_computed():
     ):
         assert out[column].isna().all(), column
     assert out["n_fixations"].tolist() == [1, 1, 2]
-    assert out["skip_flag"].tolist() == [False, True, False]
+    assert out["first_pass_skip_flag"].tolist() == [False, True, False]
     assert out.loc[2, "regression_in_flag"]
     assert out["initial_landing_position"].notna().all()
 
@@ -105,7 +107,7 @@ def test_a_timed_reading_beside_an_untimed_one_keeps_its_times():
 def test_markers_draw_at_the_middle_size_and_without_a_size_key():
     words, fixations = _load()
     fig = plots.make_scanpath_figure(
-        words, fixations, settings=_settings(duration_size_legend=True)
+        words, fixations, settings=_settings(show_duration_size_legend=True)
     )
     markers = next(t for t in fig.data if t.name == "Fixations")
     assert set(np.atleast_1d(markers.marker.size)) == {16.0}
@@ -124,8 +126,8 @@ def test_the_heatmap_counts_fixations_when_there_is_no_dwell():
 
 def test_a_dwell_range_pinned_on_a_timed_reading_is_not_applied_to_counts():
     _words, fixations = _load()
-    settings = _settings(heatmap_metric="duration_ms", heatmap_range=(0.0, 900.0))
-    assert plots._counted_when_untimed(settings, fixations).heatmap_range is None
+    settings = _settings(heatmap_metric="duration_ms", heatmap_color_range=(0.0, 900.0))
+    assert plots._counted_when_untimed(settings, fixations).heatmap_color_range is None
 
 
 def test_the_replay_paces_each_fixation_at_a_nominal_length():
@@ -224,8 +226,8 @@ def test_a_screen_clock_tie_is_not_broken_by_the_shortest_duration():
 
 
 def test_an_incomplete_duration_is_not_a_trial_total():
-    from scanpath_studio import tabs
-    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.trial_filters_ui import SUMMARY_CHIP_FIELDS
 
     frame = PREDICTED.assign(
         timestamp_ms=[0, 200, 400, 600], duration_ms=[200.0, np.nan, 180.0, 100.0]

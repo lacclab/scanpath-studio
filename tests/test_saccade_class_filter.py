@@ -26,12 +26,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.data import load_sample_data, normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
-from scanpath_studio.measures import classify_saccades
-from scanpath_studio.plots import make_scanpath_figure
-from tests.conftest import infer_fix_schema, infer_word_schema
+from scanpath_studio.analysis.measures import classify_saccades
+from scanpath_studio.dataio.data import load_sample_data, normalize
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.multipart import counted_once
+from scanpath_studio.figures.figure_style import SACCADE_CLASS_ORDER
+from scanpath_studio.figures.plots import make_scanpath_figure
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 _LINE_NAMES = {
     "saccades",
@@ -52,12 +53,12 @@ def trial():
     filter: the classes that matter here (regression, return sweep) only occur in
     a real multi-line scanpath.
     """
-    words_raw, fixations_raw = load_sample_data()
+    words_raw, fixations_raw = map(counted_once, load_sample_data())
     word_schema = infer_word_schema(words_raw)
-    fix_schema = infer_fix_schema(fixations_raw)
-    assert word_schema is not None and fix_schema is not None
+    fixation_schema = infer_fixation_schema(fixations_raw)
+    assert word_schema is not None and fixation_schema is not None
     words = normalize(TableKind.WORDS, words_raw, word_schema).frame
-    fix = normalize(TableKind.FIXATIONS, fixations_raw, fix_schema).frame
+    fix = normalize(TableKind.FIXATIONS, fixations_raw, fixation_schema).frame
     pid = fix["participant_id"].iloc[0]
     tid = fix.loc[fix["participant_id"] == pid, "trial_id"].iloc[0]
     trial_words = words[(words["participant_id"] == pid) & (words["trial_id"] == tid)]
@@ -79,22 +80,22 @@ def _figure(words: pd.DataFrame, fixations: pd.DataFrame, **overrides):
         font_family="monospace",
         x_field="x",
         y_field="y",
-        show_words=False,
-        show_word_labels=False,
+        show_word_boxes=False,
+        show_text=False,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_saccade_arrows=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#111111",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#111111",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
         **overrides,
     )
 
@@ -114,9 +115,7 @@ class TestFilterRemovesSegments:
         assert n_regressions > 0, "sample trial has no regressions to filter down to"
 
         _, arrows_all = _counts(_figure(words, fixations))
-        lines, arrows = _counts(
-            _figure(words, fixations, saccade_classes=["regression"])
-        )
+        lines, arrows = _counts(_figure(words, fixations, saccade_types=["regression"]))
         # Each straight segment contributes (x0, x1, None).
         assert lines == n_regressions * 3
         assert arrows == n_regressions
@@ -132,17 +131,17 @@ class TestFilterRemovesSegments:
                 words,
                 fixations,
                 saccade_render_mode="Arc",
-                saccade_classes=["regression"],
+                saccade_types=["regression"],
             )
         )
         assert arrows == n_regressions
 
     def test_two_classes_is_the_sum_of_each(self, trial):
         words, fixations = trial
-        one = _counts(_figure(words, fixations, saccade_classes=["regression"]))
-        two = _counts(_figure(words, fixations, saccade_classes=["return_sweep"]))
+        one = _counts(_figure(words, fixations, saccade_types=["regression"]))
+        two = _counts(_figure(words, fixations, saccade_types=["return_sweep"]))
         both = _counts(
-            _figure(words, fixations, saccade_classes=["regression", "return_sweep"])
+            _figure(words, fixations, saccade_types=["regression", "return_sweep"])
         )
         assert both == (one[0] + two[0], one[1] + two[1])
 
@@ -152,13 +151,13 @@ class TestFullSelectionIsANoOp:
         """The default selects all six — it must cost nothing and change nothing."""
         words, fixations = trial
         assert _counts(
-            _figure(words, fixations, saccade_classes=list(SACCADE_CLASS_ORDER))
+            _figure(words, fixations, saccade_types=list(SACCADE_CLASS_ORDER))
         ) == _counts(_figure(words, fixations))
 
     def test_none_and_full_produce_the_same_trace_names(self, trial):
         words, fixations = trial
         unfiltered = _figure(words, fixations)
-        full = _figure(words, fixations, saccade_classes=list(SACCADE_CLASS_ORDER))
+        full = _figure(words, fixations, saccade_types=list(SACCADE_CLASS_ORDER))
         assert [t.name for t in full.data] == [t.name for t in unfiltered.data]
 
 
@@ -173,7 +172,7 @@ class TestComposesWithColourModes:
                 words,
                 fixations,
                 saccade_color_mode=mode,
-                saccade_classes=["regression"],
+                saccade_types=["regression"],
             )
         )
         assert (lines, arrows) == (n_regressions * 3, n_regressions)
@@ -192,7 +191,7 @@ class TestComposesWithColourModes:
             words,
             fixations,
             saccade_color_mode="Forward / regression",
-            saccade_classes=["return_sweep"],
+            saccade_types=["return_sweep"],
         )
         drawn = [t for t in fig.data if (t.name or "") in _LINE_NAMES]
         assert [t.name for t in drawn] == ["Forward"]
@@ -202,12 +201,12 @@ class TestComposesWithColourModes:
 class TestWireFormat:
     def test_share_link_round_trips_a_subset(self):
         """A "regressions only" figure has to survive being linked to."""
-        from scanpath_studio.settings_kinds import _parse_saccade_classes
+        from scanpath_studio.figures.settings_kinds import _parse_saccade_types
 
-        assert _parse_saccade_classes("regression") == ["regression"]
+        assert _parse_saccade_types("regression") == ["regression"]
         # Ordered by SACCADE_CLASS_ORDER, not by how the link spelled it, so the
         # same selection always produces the same figure-cache key.
-        assert _parse_saccade_classes("regression,forward") == [
+        assert _parse_saccade_types("regression,forward") == [
             "forward",
             "regression",
         ]
@@ -215,10 +214,10 @@ class TestWireFormat:
     def test_unknown_class_in_a_link_is_rejected(self):
         """The multiselect raises on a value outside its options, so the reader
         must reject the param (→ "Ignored bad URL param") rather than seed it."""
-        from scanpath_studio.settings_kinds import _parse_saccade_classes
+        from scanpath_studio.figures.settings_kinds import _parse_saccade_types
 
         with pytest.raises(ValueError, match="unknown saccade class"):
-            _parse_saccade_classes("regression,microsaccade")
+            _parse_saccade_types("regression,microsaccade")
 
     def test_cli_flag_rejects_an_unknown_class(self):
         from scanpath_studio.cli import main
@@ -228,7 +227,7 @@ class TestWireFormat:
                 [
                     "render",
                     "--sample",
-                    "--saccade-classes",
+                    "--saccade-types",
                     "microsaccade",
                     "-o",
                     "unused.html",

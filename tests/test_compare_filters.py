@@ -5,7 +5,7 @@ short / long / outside-the-text / blink flags and the saccade-type filter, all l
 in Compare — and B gets a "· B" block of its own. Every surface carries B's:
 the builders (a per-scanpath style entry), the Share link and saved config
 (`cmp_b_*`), `render` (`--compare-*`) and the API (`style_b` /
-`fix_index_range_b`).
+`fixation_index_range_b`).
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.plots import FigureSettings, make_comparison_figure
+from scanpath_studio.figures.plots import FigureSettings, make_comparison_figure
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners, widget_named
 
 
@@ -113,8 +113,8 @@ class TestTheBuilder:
         assert _markers(fig, "B") == 4
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side"])
-    def test_b_draws_only_its_own_saccade_classes(self, layout):
-        fig = _figure(layout=layout, style_b={"saccade_classes": ["regression"]})
+    def test_b_draws_only_its_own_saccade_types(self, layout):
+        fig = _figure(layout=layout, style_b={"saccade_types": ["regression"]})
         # Three saccades each; B keeps its one regression (two points).
         assert _saccade_points(fig, "A") == 6
         assert _saccade_points(fig, "B") == 2
@@ -127,8 +127,8 @@ class TestTheBuilder:
         visible = "B" if hidden == "A" else "A"
         fig = _figure(
             layout=layout,
-            saccade_classes=[] if hidden == "A" else ["regression"],
-            style_b={"saccade_classes": [] if hidden == "B" else ["regression"]},
+            saccade_types=[] if hidden == "A" else ["regression"],
+            style_b={"saccade_types": [] if hidden == "B" else ["regression"]},
             show_saccade_arrows=True,
         )
         saccades = [t for t in fig.data if t.meta == "saccades"]
@@ -150,7 +150,7 @@ class TestTheBuilder:
 
 
 class TestTheApi:
-    def test_fix_index_range_b_windows_b_alone(self):
+    def test_fixation_index_range_b_windows_b_alone(self):
         words, fixations = _pair()
         fig = api.compare_scanpaths(
             words,
@@ -158,12 +158,12 @@ class TestTheApi:
             ("p1", "a"),
             ("p2", "b"),
             labels=("A", "B"),
-            fix_index_range_b=(1, 2),
+            fixation_index_range_b=(1, 2),
         )
         assert _markers(fig, "A") == 4
         assert _markers(fig, "B") == 2
 
-    def test_fix_index_range_alone_still_windows_both(self):
+    def test_fixation_index_range_alone_still_windows_both(self):
         words, fixations = _pair()
         fig = api.compare_scanpaths(
             words,
@@ -171,7 +171,7 @@ class TestTheApi:
             ("p1", "a"),
             ("p2", "b"),
             labels=("A", "B"),
-            fix_index_range=(1, 3),
+            fixation_index_range=(1, 3),
         )
         assert _markers(fig, "A") == 3
         assert _markers(fig, "B") == 3
@@ -200,17 +200,17 @@ class TestTheCli:
                 "l37_273_2_1_3_Adv",
                 "--compare-fixation-flag",
                 "short=hide,threshold_ms=90",
-                "--compare-saccade-classes",
+                "--compare-saccade-types",
                 "regression",
-                "--compare-fix-index-range",
+                "--compare-fixation-index-range",
                 "2:9",
                 "-o",
                 str(tmp_path / "cmp.html"),
             ]
         )
         assert seen["style_b"]["fixation_flags"]["short"]["mode"] == "Hide"
-        assert seen["style_b"]["saccade_classes"] == ["regression"]
-        assert seen["fix_index_range_b"] == (2, 9)
+        assert seen["style_b"]["saccade_types"] == ["regression"]
+        assert seen["fixation_index_range_b"] == (2, 9)
         assert "fixation_flags" not in seen  # A is left alone
 
     def test_the_compare_flags_need_a_comparison(self, tmp_path):
@@ -223,7 +223,7 @@ class TestTheCli:
                     "l37_273",
                     "-t",
                     "l37_273_2_1_1_Ele",
-                    "--compare-saccade-classes",
+                    "--compare-saccade-types",
                     "regression",
                     "-o",
                     str(tmp_path / "x.html"),
@@ -249,7 +249,7 @@ class TestTheRail:
         keys = {w.key for w in at.selectbox} | {w.key for w in at.multiselect}
         assert {
             editor_key(at, "cmp1_fixclass_short_mode"),
-            editor_key(at, "cmp1_saccade_classes"),
+            editor_key(at, "cmp1_saccade_types"),
         } <= keys
         assert (
             widget_named(at.slider, "B fixation index range").value
@@ -259,14 +259,14 @@ class TestTheRail:
         assert not at.selectbox(
             key=editor_key(at, "global_fixclass_short_mode")
         ).disabled
-        types = at.multiselect(key=editor_key(at, "global_saccade_classes"))
+        types = at.multiselect(key=editor_key(at, "global_saccade_types"))
         assert not types.disabled
         assert list(types.proto.default) == list(range(len(types.options)))
 
     def test_bs_filters_reach_bs_style(self):
         at = _boot_compare()
         at.selectbox(key=editor_key(at, "cmp1_fixclass_short_mode")).set_value("Hide")
-        at.multiselect(key=editor_key(at, "cmp1_saccade_classes")).set_value(
+        at.multiselect(key=editor_key(at, "cmp1_saccade_types")).set_value(
             ["regression"]
         )
         at.run(timeout=90)
@@ -277,9 +277,12 @@ class TestTheRail:
 
 
 def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-    from scanpath_studio.figure_mode import Mode
-    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+    from scanpath_studio.dataio.synthetic import (
+        make_synthetic_fixations,
+        make_synthetic_words,
+    )
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.figure_mode import Mode
 
     words = make_synthetic_words().assign(participant_id="A", trial_id="a")
     fix = make_synthetic_fixations().assign(participant_id="A", trial_id="a")
@@ -335,19 +338,19 @@ class TestTheShareLink:
         at = streamlit_testing.AppTest.from_function(_share_app)
         at.session_state["_user_set"] = False
         at.run(timeout=30)
-        assert "fix_index_range_b" not in parse_qs(at.session_state["_query"])
+        assert "fixation_index_range_b" not in parse_qs(at.session_state["_query"])
 
         at = streamlit_testing.AppTest.from_function(_share_app)
         at.session_state["_user_set"] = True
         at.run(timeout=30)
-        assert parse_qs(at.session_state["_query"])["fix_index_range_b"] == ["2,5"]
+        assert parse_qs(at.session_state["_query"])["fixation_index_range_b"] == ["2,5"]
 
 
 def _share_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {
         "participant_id": "p1",
@@ -373,12 +376,12 @@ def test_the_compare_legend_reads_larger_than_the_body(layout):
 def test_bs_own_filters_disclose_like_as():
     """B's Hide flags and B's window alter the figure as much
     as A's do, so they reach the Illustration disclosure too."""
-    from scanpath_studio.illustration import illustration_reasons
+    from scanpath_studio.analysis.illustration import illustration_reasons
 
     assert illustration_reasons({}) == []
     assert illustration_reasons({}, fixation_flags_b=_DISCARD_SHORT) == [
         "some fixations hidden"
     ]
     assert illustration_reasons(
-        {}, fix_index_range_b=(1, 2), full_fixation_range_b=(1, 4)
+        {}, fixation_index_range_b=(1, 2), full_fixation_range_b=(1, 4)
     ) == ["fixation subset"]

@@ -15,10 +15,10 @@ import zipfile
 import pandas as pd
 
 from scanpath_studio import api
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     diagnose_trial_identity,
     normalize,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
     read_table,
     read_table_columns,
@@ -27,7 +27,7 @@ from scanpath_studio.data import (
     trial_identity_warning,
     zip_member_split,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 _IA_HEADER = (
     "RECORDING_SESSION_LABEL\tTRIAL_INDEX\titem\tIA_ID\tIA_LABEL\t"
@@ -128,7 +128,7 @@ def test_identity_warning_names_mixed_files_not_source_file():
     fixations = normalize(
         TableKind.FIXATIONS,
         raw,
-        propose_fix_schema(raw),
+        propose_fixation_schema(raw),
         keep_columns=list(raw.columns),
     ).frame
     words = normalize(

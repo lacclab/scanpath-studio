@@ -7,17 +7,25 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 from PIL import Image
 
 from scanpath_studio import __release__
-from scanpath_studio.citation import FORMATS, cite, file_metadata
-from scanpath_studio.constants import CITATION
-from scanpath_studio.corpora import CITATIONS
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.dataio.corpora import CITATIONS
+from scanpath_studio.figures import file_citation
+from scanpath_studio.figures.file_citation import (
+    PERMISSION_SECTION,
+    html_permission,
+    stamp,
+)
+from scanpath_studio.shared.build_info import BuildInfo
+from scanpath_studio.shared.citation import FORMATS, cite, file_metadata
+from scanpath_studio.shared.constants import CITATION
 
 DOI = CITATION["doi"]
+REPO = Path(__file__).resolve().parent.parent
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
@@ -103,6 +111,25 @@ def test_html_gains_a_generator_meta(figure):
     head = stamped[: stamped.index("</head>")]
     assert f'<meta name="generator" content="Scanpath Studio {__release__}">' in head
     assert DOI in head
+
+
+def test_an_exported_page_points_to_the_permission_in_notice(figure):
+    page = stamp(figure.to_html(include_plotlyjs=False).encode(), "html").decode()
+    assert f"<!-- {html_permission()} -->" in page[: page.index("</head>")]
+    assert f'"{PERMISSION_SECTION}"' in html_permission()
+    assert f"\n{PERMISSION_SECTION}\n" in (REPO / "NOTICE").read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("info", "ref"),
+    [
+        (BuildInfo("1.2.0", "1.2.0"), "v1.2.0"),
+        (BuildInfo("1.2.1.dev3", "1.2.0", distance=3), "main"),
+    ],
+)
+def test_a_release_s_page_links_its_own_notice(monkeypatch, info, ref):
+    monkeypatch.setattr(file_citation, "build_info", lambda: info)
+    assert html_permission().endswith(f"/blob/{ref}/NOTICE")
 
 
 def test_gif_gains_a_comment_and_keeps_its_frames():
@@ -225,8 +252,8 @@ if (note.textContent) throw new Error(note.textContent);
 def _browser_save(tmp_path, fmt: str, image: str) -> bytes:
     import base64
 
-    from scanpath_studio import tabs
-    from scanpath_studio.file_citation import png_text_chunks, svg_metadata
+    from scanpath_studio.figures.file_citation import png_text_chunks, svg_metadata
+    from scanpath_studio.ui import tabs
 
     module = tmp_path / "component.mjs"
     module.write_text(tabs._IMAGE_DOWNLOAD_JS, encoding="utf-8")
@@ -284,7 +311,7 @@ def test_the_browser_svg_carries_the_citation(tmp_path):
 
 def test_save_figure_stamps_every_format(tmp_path, figure):
     from scanpath_studio import api
-    from scanpath_studio.animation_export import chrome_available
+    from scanpath_studio.figures.animation_export import chrome_available
 
     html = api.save_figure(figure, tmp_path / "f.html").read_text(encoding="utf-8")
     assert '<meta name="generator"' in html
@@ -317,9 +344,19 @@ def test_save_figure_stamps_every_format(tmp_path, figure):
     ],
 )
 def test_citation_key_names_the_public_corpus(source, corpus):
-    from scanpath_studio.corpora import citation_key
+    from scanpath_studio.dataio.corpora import citation_key
 
     assert citation_key(source) == corpus
+
+
+def test_in_text_citation_names_each_paper_once():
+    from scanpath_studio.dataio.corpora import CORPORA, in_text_citation
+
+    onestop = next(corpus for corpus in CORPORA if corpus.key == "onestop")
+    every_variant = [dataset.choice for dataset in onestop.datasets]
+    assert len(every_variant) > 1
+    assert in_text_citation(every_variant) == "Berzak et al., 2025"
+    assert in_text_citation(["Upload tables"]) == ""
 
 
 @pytest.mark.parametrize("name", ["Sample data", "sample data"])
@@ -327,8 +364,8 @@ def test_an_upload_named_as_the_sample_data_is_not_cited_as_onestop(name):
     """The Cite button cites the sample data's corpus by the picker's token,
     so a dataset of the user's that holds the sample data's shown name is
     their own, with nothing to cite until they give it a reference."""
-    from scanpath_studio import dataset_credit
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.dataio import dataset_credit
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     state = {"data_source_choice": name, "_datasets": {name: {}}}
     assert dataset_credit.references(state) == []
@@ -342,7 +379,7 @@ def test_an_upload_named_as_the_sample_data_is_not_cited_as_onestop(name):
 def _cite_button_app():
     import streamlit as st
 
-    from scanpath_studio.cite_button import render_cite_button
+    from scanpath_studio.ui.cite_button import render_cite_button
 
     render_cite_button(st, key="t")
 

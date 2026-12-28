@@ -33,9 +33,9 @@ the user it is one row in the Dataset library and one `load_*` function.
 
 ## The three files you touch
 
-1. **`scanpath_studio/<corpus>.py`**, a new file with the corpus' loader and its
+1. **`scanpath_studio/dataio/<corpus>.py`**, a new file with the corpus' loader and its
    description, a `PublicCorpus`.
-2. **`corpora.py`**: add it to `CORPORA`.
+2. **`dataio/corpora.py`**: add it to `CORPORA`.
 3. **`__init__.py`**: export `load_<corpus>`, in `__all__` and
    `_DATASET_EXPORTS`.
 
@@ -87,13 +87,13 @@ hand. Check it:
 ```python
 words, fixations = <corpus>.<corpus>_raw_frames("data/<Corpus>")
 assert data.validate_word_schema(data.propose_word_schema(words)) == []
-assert data.validate_fix_schema(data.propose_fix_schema(fixations)) == []
+assert data.validate_fixation_schema(data.propose_fixation_schema(fixations)) == []
 ```
 
 If a column can't be guessed, add its name to the field's `candidates` in
 `data_fields.py` instead of renaming it in your loader. That fixes it for every
 corpus that uses the same convention. When the column names can't give the
-right mapping, give the `PublicCorpus` `schemas=(word_schema, fix_schema)`, and
+right mapping, give the `PublicCorpus` `schemas=(word_schema, fixation_schema)`, and
 the app maps through your dicts instead.
 
 **3. Register any extra column you add.** Normalization builds a new frame and
@@ -151,7 +151,7 @@ The `PublicCorpus` at the end of the module says the rest:
     link="https://…",              # the corpus' home page
     provides="<The tables it brings, and anything reconstructed>.",
     license="<The corpus' license>",
-    citation=CorpusCitation(...),  # the paper `cite` and exports add
+    citation=CorpusCitation(...),  # the paper `cite`, exports and the library name
     screen=(1680, 1050),           # the recording monitor in px, for true scale
     folder="data/<Corpus>",
     folder_help="<What the folder box asks for>",
@@ -160,7 +160,7 @@ The `PublicCorpus` at the end of the module says the rest:
 )
 ```
 
-[`corpus_spec.py`](https://github.com/lacclab/scanpath-studio/blob/main/scanpath_studio/corpus_spec.py)
+[`corpus_spec.py`](https://github.com/lacclab/scanpath-studio/blob/main/scanpath_studio/dataio/corpus_spec.py)
 documents every field. The ones that need care:
 
 - **`published_counts` describes the corpus as published.** Say in
@@ -201,7 +201,11 @@ host for the user.
   projects publish.
 - **Ported code is separate.** If your adapter ports logic from the corpus'
   tooling, add a `NOTICE` entry and check that the license is compatible with
-  MIT. A GPL dependency isn't acceptable.
+  GPLv3: MIT, BSD (2- or 3-clause), Apache 2.0, CC BY 4.0, CC BY-SA 4.0 and
+  GPLv3 are; GPLv2-only and non-commercial licenses aren't. Ask first about
+  AGPL code, and don't put ported code into anything the app writes to exported
+  files: `NOTICE` lets people share those under any terms, which only the app's
+  own authors can allow.
 
 ## Tests
 

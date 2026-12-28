@@ -7,7 +7,7 @@ widget's key at the end of any run in which the widget did not render — so a
 change queued while a slow rerun is in flight can reach a callback whose own
 key no longer exists. The crash looks like
 
-    KeyError: st.session_state has no key "global_heatmap_range__num_lo"
+    KeyError: st.session_state has no key "global_heatmap_color_range__num_lo"
 
 from the heatmap colour-range pair, which only renders when the current
 trial/metric actually has heatmap data.
@@ -24,7 +24,7 @@ from functools import partial
 
 import streamlit as st
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
 
 
 class _FakeColumn:
@@ -149,7 +149,7 @@ def test_range_callback_ignores_a_partly_drawn_pair() -> None:
 
 
 def test_previous_readings_endpoint_is_retired_before_the_new_slider_draws():
-    from scanpath_studio.widget_model import widget_render
+    from scanpath_studio.ui.widget_model import widget_render
 
     key = "single_fix_range"
     st.session_state[key] = (1, 9)

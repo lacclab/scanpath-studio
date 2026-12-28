@@ -13,8 +13,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
-from scanpath_studio.export import annotate_figure, figure_text_style
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import annotate_figure, figure_text_style
 from tests.conftest import editor_key
 from tests.test_rail_mode_choices import _frames, _rail, _static
 
@@ -24,7 +24,7 @@ def _kwargs(**over) -> dict:
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         **over,
     )
 
@@ -252,7 +252,7 @@ def test_auto_leaves_the_heatmap_opacity_and_bar_length_unset():
 def test_the_replay_key_ignores_what_no_frame_draws():
     """The heatmap's opacity and the title/caption styling (and credit) never reach a
     replay frame, so changing one rebuilds none."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     words, fixations = _frames()
 
@@ -269,7 +269,7 @@ def test_the_replay_key_ignores_what_no_frame_draws():
             settings=plots.FigureSettings.from_mapping(
                 figure, canvas_width=800, canvas_height=600, base_font_size=16
             ),
-            viz_settings={"critical_span_style": "None"},
+            viz_settings={"highlight_style": "None"},
             playback_speed=1.0,
         ).key
 
@@ -290,8 +290,8 @@ def test_the_replay_key_ignores_what_no_frame_draws():
 def test_the_credit_line_grows_the_figure_below_the_caption():
     import plotly.graph_objects as go
 
-    from scanpath_studio.citation import CREDIT_LINE
-    from scanpath_studio.export import annotate_figure
+    from scanpath_studio.figures.export import annotate_figure
+    from scanpath_studio.shared.citation import CREDIT_LINE
 
     fig = go.Figure(layout=dict(height=400, margin=dict(b=20)))
     annotate_figure(fig, caption="A caption", show_credit=True)
@@ -311,7 +311,7 @@ def test_the_credit_line_grows_the_figure_below_the_caption():
 @pytest.mark.parametrize("builder", ["static", "animation", "overlay", "side_by_side"])
 def test_every_api_builder_draws_the_credit_only_when_asked(builder):
     from scanpath_studio import api
-    from scanpath_studio.citation import CREDIT_LINE
+    from scanpath_studio.shared.citation import CREDIT_LINE
 
     data = api.load_sample_data(names="canonical")
     trials = api.list_trials(data.words, data.fixations)

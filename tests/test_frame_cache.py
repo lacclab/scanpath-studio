@@ -21,17 +21,17 @@ import contextlib
 import logging
 import threading
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 import streamlit as st
 
-import scanpath_studio
-from scanpath_studio import data as data_module
-from scanpath_studio import progress
-from scanpath_studio.data import _shared_build, frame_cache
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import _shared_build, frame_cache
+from scanpath_studio.shared import progress
+from tests import made_up_study
+from tests.package_modules import MODULE_FILES
 
 #: Every threaded test below is fully deterministic (Event-based, no sleeps)
 #: and should finish in well under a second; this is a backstop only — a
@@ -160,7 +160,7 @@ class TestFrameCache:
 
     def test_it_still_works_with_no_session_state(self, monkeypatch):
         """The API and CLI import this module outside a Streamlit runtime."""
-        import scanpath_studio.data as data_module
+        import scanpath_studio.dataio.data as data_module
 
         def _no_state():
             raise RuntimeError("no runtime")
@@ -183,7 +183,7 @@ class TestFilterToKeysCached:
         return words, words.assign(x=1.0)
 
     def test_the_same_readings_give_the_same_frames_back(self):
-        from scanpath_studio.data import filter_to_keys_cached
+        from scanpath_studio.dataio.data import filter_to_keys_cached
 
         words, fixations = self._pool()
         first = filter_to_keys_cached(words, fixations, {("p", "1")}, slot="t_keys")
@@ -194,7 +194,7 @@ class TestFilterToKeysCached:
         assert other[1]["participant_id"].tolist() == ["q"]
 
     def test_no_readings_to_keep_hands_the_pool_back_and_empties_the_slot(self):
-        from scanpath_studio.data import filter_to_keys_cached
+        from scanpath_studio.dataio.data import filter_to_keys_cached
 
         words, fixations = self._pool()
         filter_to_keys_cached(words, fixations, {("p", "1")}, slot="t_keys_off")
@@ -209,7 +209,7 @@ class TestClearFrameCache:
     outlive the delete — the thing that function exists to prevent."""
 
     def test_clearing_drops_every_slot(self):
-        from scanpath_studio.data import clear_frame_cache
+        from scanpath_studio.dataio.data import clear_frame_cache
 
         first = frame_cache("t_clear_a", "k", _frame)
         frame_cache("t_clear_b", "k", _frame)
@@ -217,8 +217,8 @@ class TestClearFrameCache:
         assert frame_cache("t_clear_a", "k", _frame) is not first
 
     def test_clearing_is_safe_with_no_session_state(self, monkeypatch):
-        import scanpath_studio.data as data_module
-        from scanpath_studio.data import clear_frame_cache
+        import scanpath_studio.dataio.data as data_module
+        from scanpath_studio.dataio.data import clear_frame_cache
 
         def _no_state():
             raise RuntimeError("no runtime")
@@ -234,7 +234,7 @@ class TestFingerprintsOutliveTheRun:
     1.9 s rerun at 50× the demo."""
 
     def _counting(self, monkeypatch):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         calls = []
         real = data._compute_frame_fingerprint
@@ -405,8 +405,12 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         )
 
     def test_saving_a_drawing(self, monkeypatch):
-        from scanpath_studio import app, wizard
-        from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
+        from scanpath_studio.figures.authoring import (
+            authoring_json,
+            layout_text,
+            sample_draft,
+        )
+        from scanpath_studio.ui import app, wizard
         from tests.test_dataset_lifecycle import _FakeSt
 
         session: dict = {"data_source_choice": app.AUTHOR_CHOICE}
@@ -470,7 +474,7 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         _assert_named(saved)
 
     def test_restoring_a_dataset(self, tmp_path):
-        from scanpath_studio import persistence
+        from scanpath_studio.dataio import persistence
         from tests.test_persistence import _dataset
 
         assert persistence.save_state({"_datasets": {"study": _dataset()}}, tmp_path)
@@ -479,7 +483,7 @@ class TestEveryWayIntoTheStoreNamesItsTables:
         _assert_named(session["_datasets"]["study"])
 
     def test_retrying_a_held_back_dataset(self, tmp_path):
-        from scanpath_studio import persistence
+        from scanpath_studio.dataio import persistence
         from tests.test_persistence import _dataset, _frame_files
 
         assert persistence.save_state({"_datasets": {"study": _dataset()}}, tmp_path)
@@ -496,7 +500,7 @@ class TestEveryWayIntoTheStoreNamesItsTables:
     def test_adding_tables_no_cache_slot_named(self):
         """A conversion superseded before it published reaches ✅ Add dataset
         with tables no cache slot names; the add names them."""
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
         from tests.test_persistence import _dataset
 
         tables = _dataset()
@@ -597,9 +601,7 @@ def _store_writers() -> set[str]:
                     found.add(f"{module}.{prefix}{child.name}")
                 visit(child, module, f"{prefix}{child.name}.")
 
-    package = Path(scanpath_studio.__file__).parent
-    for path in sorted(package.rglob("*.py")):
-        module = ".".join(path.relative_to(package).with_suffix("").parts)
+    for module, path in MODULE_FILES.items():
         visit(ast.parse(path.read_text(encoding="utf-8")), module, "")
     return found
 
@@ -658,7 +660,7 @@ class TestSharedBuild:
         Streamlit's `StopException`) means nobody actually finished the build:
         a waiter must build it itself. Contrast with the ordinary-exception
         test below, where it must not."""
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         monkeypatch.setattr(data_module, "_InFlight", _FlagWaitInFlight)
         registered = threading.Event()
@@ -1043,7 +1045,7 @@ def test_a_stopped_sessions_build_still_lands_in_the_store(monkeypatch):
     just-finished result away before `frame_cache` can store it."""
     from streamlit.runtime.scriptrunner import StopException
 
-    from scanpath_studio import debug_log
+    from scanpath_studio.ui import debug_log
 
     debug_log.install_log_capture()
 
@@ -1179,7 +1181,7 @@ class _CountedCorpus:
 
 @pytest.fixture
 def counted_corpus(monkeypatch):
-    from scanpath_studio import data_source
+    from scanpath_studio.ui import data_source
 
     corpus = _CountedCorpus()
     monkeypatch.setattr(data_source.Public, "load", lambda *args: corpus(*args))
@@ -1193,7 +1195,7 @@ def test_a_public_corpus_is_read_once_and_shared(counted_corpus):
     the corpus must survive it, or each rerun reads the files again."""
     import streamlit as st
 
-    from scanpath_studio import data_source
+    from scanpath_studio.ui import data_source
 
     source = data_source.Public("Corpus")
     words, fixations = data_source.editable_public_frames(source, "folder")
@@ -1212,7 +1214,7 @@ def test_a_public_corpus_is_read_once_and_shared(counted_corpus):
 
 
 def test_a_write_to_a_public_corpus_stays_in_the_callers_frames(counted_corpus):
-    from scanpath_studio import data_source
+    from scanpath_studio.ui import data_source
 
     source = data_source.Public("Corpus")
     words, _ = data_source.editable_public_frames(source, "folder")
@@ -1224,7 +1226,7 @@ def test_a_write_to_a_public_corpus_stays_in_the_callers_frames(counted_corpus):
 
 
 def test_clearing_the_computation_cache_drops_a_public_corpus(counted_corpus):
-    from scanpath_studio import app, data_source
+    from scanpath_studio.ui import app, data_source
 
     source = data_source.Public("Corpus")
     data_source.editable_public_frames(source, "folder")
@@ -1235,13 +1237,14 @@ def test_clearing_the_computation_cache_drops_a_public_corpus(counted_corpus):
 
 def test_every_compared_dataset_stays_loaded(monkeypatch):
     """B, C and D can each come from another dataset, all read on every rerun."""
-    from scanpath_studio import data_source, onestop
+    from scanpath_studio.dataio import onestop
+    from scanpath_studio.ui import data_source
 
     reads: list[str] = []
 
     def load(source, _root: str) -> tuple[pd.DataFrame, pd.DataFrame]:
         reads.append(source.label)
-        return data_module.load_example_data()
+        return made_up_study.read_tables()[:2]
 
     monkeypatch.setattr(data_source.Public, "load", load)
     monkeypatch.setattr(

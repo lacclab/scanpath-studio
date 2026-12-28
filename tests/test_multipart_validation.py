@@ -14,12 +14,11 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_page
-from scanpath_studio.multipart import (
+from scanpath_studio.dataio.multipart import (
     ScreenGapWarning,
     ScreensWithoutFixationsWarning,
     ScreensWithoutWordsWarning,
-    apply_trial_parts_manifest,
+    apply_trial_screens_manifest,
     extract_part,
     normalize_screen_identity,
     part_catalog,
@@ -28,6 +27,7 @@ from scanpath_studio.multipart import (
     screens_without_fixations,
     validate_matching_parts,
 )
+from scanpath_studio.ui import data_page
 
 
 def _frame(**overrides):
@@ -159,7 +159,7 @@ class TestTheTrialCatalogueCache:
 
     @pytest.fixture
     def computed(self, monkeypatch):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         calls = []
 
@@ -173,7 +173,7 @@ class TestTheTrialCatalogueCache:
         data._trial_part_catalog_cached.clear()
 
     def test_the_same_tables_are_catalogued_once(self, computed):
-        from scanpath_studio.data import trial_part_catalog
+        from scanpath_studio.dataio.data import trial_part_catalog
 
         words, fixations = _frame(), _frame()
         first = trial_part_catalog(words, fixations, None)
@@ -184,7 +184,7 @@ class TestTheTrialCatalogueCache:
         pd.testing.assert_frame_equal(first, part_catalog(words, fixations, None))
 
     def test_other_content_is_catalogued_afresh(self, computed):
-        from scanpath_studio.data import trial_part_catalog
+        from scanpath_studio.dataio.data import trial_part_catalog
 
         trial_part_catalog(_frame(), _frame())
         reordered = trial_part_catalog(
@@ -196,7 +196,7 @@ class TestTheTrialCatalogueCache:
         assert list(reordered["screen_id"]) == ["b", "a"]
 
     def test_a_conflict_raises_on_every_call(self, computed):
-        from scanpath_studio.data import trial_part_catalog
+        from scanpath_studio.dataio.data import trial_part_catalog
 
         words = _frame(canvas_width=[100, 100, 100, 100])
         fixations = _frame(canvas_width=[999, 999, 100, 100])
@@ -299,7 +299,7 @@ class TestTheNestedManifest:
     def test_an_empty_report_passes_through(self):
         empty = pd.DataFrame()
         assert (
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 empty, self._source(), self._manifest(), kind="words"
             )
             is empty
@@ -307,13 +307,13 @@ class TestTheNestedManifest:
 
     def test_an_unknown_kind_is_refused(self):
         with pytest.raises(ValueError, match="kind must be"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), self._manifest(), kind="raw_gaze"
             )
 
     def test_a_manifest_without_a_trials_list_is_refused(self):
         with pytest.raises(ValueError, match="'trials' list"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), {"trials": "nope"}, kind="words"
             )
 
@@ -321,13 +321,13 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         manifest["trials"][0]["participant_id"] = "ghost"
         with pytest.raises(ValueError, match="matches no rows"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
     def test_a_part_without_a_screen_id_is_refused(self):
         with pytest.raises(ValueError, match="non-empty screen_id"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(),
                 self._source(),
                 self._manifest(screen_id=""),
@@ -338,13 +338,13 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         del manifest["trials"][0]["parts"][0]["words"]
         with pytest.raises(ValueError, match="needs a words selector"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
     def test_a_selector_naming_an_unknown_column_is_refused(self):
         with pytest.raises(ValueError, match="unknown column"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(),
                 self._source(),
                 self._manifest(words={"nope": 1}),
@@ -353,7 +353,7 @@ class TestTheNestedManifest:
 
     def test_a_selector_matching_nothing_is_refused(self):
         with pytest.raises(ValueError, match="matches no rows"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(),
                 self._source(),
                 self._manifest(words={"page": "missing"}),
@@ -365,7 +365,7 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         manifest["trials"][0]["parts"][1]["words"] = {"page": "intro"}
         with pytest.raises(ValueError, match="overlaps another part"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
@@ -375,12 +375,12 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         del manifest["trials"][0]["parts"][1]
         with pytest.raises(ValueError, match="declared-parent row"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
     def test_a_clean_manifest_assigns_both_screens_in_order(self):
-        out = apply_trial_parts_manifest(
+        out = apply_trial_screens_manifest(
             self._source(), self._source(), self._manifest(), kind="words"
         )
         assert list(out["screen_id"]) == ["intro", "intro", "body", "body"]

@@ -40,8 +40,8 @@ def _mapping_app(case: str) -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import mapping_ui
-    from scanpath_studio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.dataio.data import propose_fixation_schema, propose_word_schema
+    from scanpath_studio.ui import mapping_ui
 
     fixations = pd.DataFrame(
         {
@@ -91,7 +91,7 @@ def _mapping_app(case: str) -> None:
                 "table_label": "Fixations",
                 "state_key_prefix": "col_map_fix",
                 "field_specs": fix_specs,
-                "proposed": propose_fix_schema(fixations),
+                "proposed": propose_fixation_schema(fixations),
             },
         ),
         "fixations_problems": (
@@ -121,7 +121,7 @@ def _mapping_app(case: str) -> None:
                 "table_label": "Fixations",
                 "state_key_prefix": "col_map_fix",
                 "field_specs": fix_specs,
-                "proposed": propose_fix_schema(fixations),
+                "proposed": propose_fixation_schema(fixations),
                 "use_expander": False,
                 "columns_per_row": 4,
                 "stack_labels": True,
@@ -214,7 +214,7 @@ def _mapping_app(case: str) -> None:
                 "table_label": "",
                 "state_key_prefix": "edit_fix",
                 "field_specs": fix_specs,
-                "proposed": propose_fix_schema(fixations),
+                "proposed": propose_fixation_schema(fixations),
                 "container": st.container(),
                 "use_expander": False,
                 "only_keys": ["duration"],
@@ -230,7 +230,7 @@ def _mapping_app(case: str) -> None:
                 "table_label": "",
                 "state_key_prefix": "wiz_fix",
                 "field_specs": fix_specs,
-                "proposed": propose_fix_schema(fixations),
+                "proposed": propose_fixation_schema(fixations),
                 "use_expander": False,
                 "only_keys": ["participant", "trial", "x", "y", "duration"],
                 "header": False,

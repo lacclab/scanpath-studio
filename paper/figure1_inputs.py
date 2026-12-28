@@ -8,11 +8,12 @@ open in Scanpath Studio, so each one can be made again in the app:
   Load the two tables as a dataset, then open a panel's settings file with
   **Share → Settings file** (or ``scanpath-studio render --settings``, or
   ``figure_from_settings``).
-- ``figure1/texts/``: the example study's passage screens only, with its
-  texts named Text 1 to Text 4 (by mean reading time per word, highest first)
-  and its reader groups named Native and Non-native. Its ``recipes/`` are the
-  analysis recipes the two Corpus Analysis views downloaded in the app, with
-  their chart layout; this script leaves them as they are.
+- ``figure1/texts/``: a made-up study's passage screens only (its tables are in
+  ``tests/fixtures/made_up_study``), with its texts named Text 1 to Text 4 (by
+  mean reading time per word, highest first) and its reader groups named Native
+  and Non-native. Its ``recipes/`` are the analysis recipes the two Corpus
+  Analysis views downloaded in the app, with their chart layout; this script
+  leaves them as they are.
 
 The readings are made up so each view shows its point; their words sit in the
 sample data's monospace layout (its left edge, character width and line box).
@@ -32,8 +33,9 @@ from typing import Any
 import pandas as pd
 
 import scanpath_studio as sps
-from scanpath_studio import aggregation, example_study, figure_style
-from scanpath_studio.export import ExportOptions
+from scanpath_studio.analysis import aggregation
+from scanpath_studio.figures import figure_style
+from scanpath_studio.figures.export import ExportOptions
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paper_figs import paragraph_demo
@@ -41,6 +43,7 @@ from paper_figs import paragraph_demo
 HERE = Path(__file__).resolve().parent / "figure1"
 SENTENCE_DIR = HERE / "sentence"
 TEXTS_DIR = HERE / "texts"
+STUDY_DIR = HERE.parents[1] / "tests" / "fixtures" / "made_up_study"
 
 # The made-up text, one string per line.
 SENTENCE = ("The farmers built a new fence", "to keep the wolves out.")
@@ -67,7 +70,7 @@ LINE_BOX = 64  # px of each word box kept, of the study's 111
 Y_JITTER = (-6, 4, -2, 7, 0, -5, 3, -3, 6, -1, 2, -4)
 LAYOUT_TEXT = "2_2_4_Ele"  # the sample paragraph whose layout the sentence takes
 
-# The example study's texts, as Figure 1 names them, and its reader groups.
+# The made-up study's texts, as Figure 1 names them, and its reader groups.
 TEXT_NAMES = {
     "fisherman": "Text 1",
     "maps": "Text 2",
@@ -95,11 +98,11 @@ SIZE_BY_DURATION = {
 }
 # Each Scanpath View panel's figure options, as plot_scanpath takes them.
 PANELS: dict[str, dict[str, Any]] = {
-    "scanpath": {"show_words": False, **SIZE_BY_DURATION, **SCREEN, **TRIAL_1},
+    "scanpath": {"show_word_boxes": False, **SIZE_BY_DURATION, **SCREEN, **TRIAL_1},
     # Two overlaid readings: the words become light blocks, so the two
     # scanpaths drawn over them carry the comparison.
     "compare": {
-        "show_words": False,
+        "show_word_boxes": False,
         "redact_text": True,
         "text_color": "#d9d9d9",
         "saccade_opacity": 0.8,
@@ -111,7 +114,7 @@ PANELS: dict[str, dict[str, Any]] = {
         "show_heatmap": True,
         "show_fixations": False,
         "show_saccades": False,
-        "show_words": False,
+        "show_word_boxes": False,
         **SCREEN,
         **TRIAL_1,
     },
@@ -140,8 +143,8 @@ PANELS: dict[str, dict[str, Any]] = {
         "illustration": True,
         "illustration_label": "hide",
         "fixation_snap_position": -0.3,
-        "show_order": True,
-        "order_font_size": 44,
+        "show_fixation_index": True,
+        "fixation_index_font_size": 44,
         "show_saccade_arrows": True,
         "saccade_arrow_size": 18,
         # The panel's own frame stands in for the plot's border.
@@ -265,9 +268,9 @@ def write_sentence() -> None:
 
 
 def write_texts() -> None:
-    words, fixations, _ = example_study.read_tables()
     TEXTS_DIR.mkdir(parents=True, exist_ok=True)
-    for name, table in (("words", words), ("fixations", fixations)):
+    for name in ("words", "fixations"):
+        table = pd.read_parquet(STUDY_DIR / f"{name}.parquet")
         table = table.loc[table["screen_id"].eq("passage")]
         table = table.assign(
             text_id=table["text_id"].map(TEXT_NAMES),
@@ -279,7 +282,9 @@ def write_texts() -> None:
 
 def check_text_order() -> None:
     """Text 1 to Text 4 run from the highest mean reading time per word down."""
-    words, _ = sps.load_example_data(names="canonical")
+    words, _ = sps.load_scanpath_data(
+        STUDY_DIR / "words.parquet", STUDY_DIR / "fixations.parquet", names="canonical"
+    )
     words = words.loc[words["screen_id"].eq("passage")]
     overview = aggregation.corpus_overview(words, aggregation.MEASURES["tfd"], "text")
     order = [TEXT_NAMES[t] for t in overview[overview.columns[0]]]

@@ -25,7 +25,6 @@ from __future__ import annotations
 import shutil
 import sys
 from collections import Counter
-from importlib import import_module
 from pathlib import Path
 
 import pandas as pd
@@ -33,54 +32,53 @@ import pytest
 from streamlit.runtime.caching import cache_utils
 from streamlit.testing.v1 import AppTest
 
-import scanpath_studio.app  # every importer exists before the patch
-from scanpath_studio import (
-    aggregation,
-    api,
-    comparisons_tab,
-    corpus_tab,
+import scanpath_studio.ui.app  # every importer exists before the patch
+from scanpath_studio import api
+from scanpath_studio.analysis import aggregation, measures
+from scanpath_studio.dataio import (
     data,
-    dataset_editor,
     dataset_overview,
-    dialogs,
     item_annotations,
-    measures,
     persistence,
-    plots,
-    progress,
     sample_store,
     source_tables,
-    tabs,
 )
-from scanpath_studio import metadata as md
-from scanpath_studio.constants import (
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.dataio.corpora import CORPORA
+from scanpath_studio.dataio.item_annotations import Item
+from scanpath_studio.figures import plots
+from scanpath_studio.shared import progress
+from scanpath_studio.shared.constants import (
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
-    EXAMPLE_CHOICE,
     VIEW_CORPUS,
     VIEW_DATA,
     VIEW_SCANPATH,
 )
-from scanpath_studio.corpora import CORPORA
-from scanpath_studio.corpus_datasets import _filter_key
-from scanpath_studio.item_annotations import Item
-from scanpath_studio.session_keys import (
+from scanpath_studio.shared.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_SOURCE_STATE_KEY,
     CORPUS_SUBTAB,
 )
-from scanpath_studio.trial_filters_ui import metadata_filter_key
-from scanpath_studio.url_state import SHARE_CODE, SNIPPET_APP
+from scanpath_studio.ui import (
+    comparisons_tab,
+    corpus_tab,
+    dataset_editor,
+    dialogs,
+    tabs,
+)
+from scanpath_studio.ui.corpus_datasets import _filter_key
+from scanpath_studio.ui.trial_filters_ui import metadata_filter_key
+from scanpath_studio.ui.url_state import SHARE_CODE, SNIPPET_APP
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
+from tests.package_modules import load
 
 #: Each public corpus' check that its files are here.
-PRESENCE_CHECKS = [
-    (import_module(f"scanpath_studio.{corpus.key}"), f"{corpus.key}_present")
-    for corpus in CORPORA
-]
+PRESENCE_CHECKS = [(load(corpus.key), f"{corpus.key}_present") for corpus in CORPORA]
 #: The data work a rerun must not redo outside a cache.
 DATA_WORK = [
     (data, "normalize"),
@@ -88,7 +86,7 @@ DATA_WORK = [
     # The auto-detected mappings, kept per table (`app._proposed_schema`): the
     # Words one reads cells, not only the header.
     (data, "propose_word_schema"),
-    (data, "propose_fix_schema"),
+    (data, "propose_fixation_schema"),
     # The Raw gaze one passes over an empty X/Y candidate column.
     (data, "propose_raw_gaze_schema"),
     (data, "filter_to_keys"),
@@ -132,12 +130,12 @@ FIGURE_WORK = [
     (plots, "make_comparison_figure"),
 ]
 #: The most rows a figure builder's tables, or the data work it does, may hold:
-#: a few trials' worth, far below the bundled demo's whole corpus (1,894
-#: fixations, 2,614 words).
+#: a few trials' worth, far below the bundled demo's whole corpus (3,046
+#: fixations, 3,786 words).
 TRIAL_ROWS = 1000
 #: The most gaze samples a builder may be handed: Compare's two readings (the
-#: demo's longest has about 25,500), far below the demo's 401,200.
-TRIAL_SAMPLES = 60_000
+#: demo's longest has about 31,700), far below the demo's 654,967.
+TRIAL_SAMPLES = 65_000
 
 
 _WORDS, _FIXATIONS = api.load_sample_data(names="canonical")
@@ -180,7 +178,7 @@ def _trial_halves():
 
 
 def _subtab(name: str) -> str:
-    from scanpath_studio.tabs import subtab_labels_for
+    from scanpath_studio.ui.tabs import subtab_labels_for
 
     return next(
         label
@@ -373,17 +371,17 @@ VIEWS = {
         )
         for part in ("fixations", "words")
     },
-    # The example study: its own samples, its design's groups, and as B.
-    "example · scanpath · raw gaze": (
+    # The made-up study: its own samples, its design's groups, and as B.
+    "study · scanpath · raw gaze": (
         VIEW_SCANPATH,
-        {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
+        {"data_source_choice": made_up_study.NAME, "global_show_raw_gaze": True},
     ),
     # Fixations and samples by word number, which the word boxes give them.
     **{
-        f"example · {name} · by word number": (
+        f"study · {name} · by word number": (
             VIEW_SCANPATH,
             {
-                "data_source_choice": EXAMPLE_CHOICE,
+                "data_source_choice": made_up_study.NAME,
                 "single_animate": False,
                 "global_x_field": "timestamp_ms",
                 "global_y_field": "word_id",
@@ -397,21 +395,21 @@ VIEWS = {
             "Comparisons": {"single_subtab": _subtab("Comparisons")},
         }.items()
     },
-    "example · corpus · Groups": (
+    "study · corpus · Groups": (
         VIEW_CORPUS,
-        {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
+        {"data_source_choice": made_up_study.NAME, CORPUS_SUBTAB: "Groups"},
     ),
-    # Groups with the example study stacked beside the sample data.
+    # Groups with the made-up study stacked beside the sample data.
     **{
         f"corpus · datasets · {name}": (
             VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
             {
-                "corpus_compared_datasets": [EXAMPLE_CHOICE],
+                "corpus_compared_datasets": [made_up_study.NAME],
                 "cmp_mode": "Split a field",
                 "cmp_field": "dataset",
                 "cmp_a": ["Sample data"],
-                "cmp_b": ["Example study"],
+                "cmp_b": [made_up_study.NAME],
                 **then,
             },
         )
@@ -422,18 +420,18 @@ VIEWS = {
             (
                 "filtered",
                 {
-                    _filter_key(EXAMPLE_CHOICE, "condition"): ["Reading"],
-                    _filter_key(EXAMPLE_CHOICE, "trial_index"): (1, 3),
+                    _filter_key(made_up_study.NAME, "condition"): ["Reading"],
+                    _filter_key(made_up_study.NAME, "trial_index"): (1, 3),
                 },
             ),
         )
     },
-    "compare · raw gaze · B the example": (
+    "compare · raw gaze · B the study": (
         VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "global_show_raw_gaze": True,
-            COMPARE_SOURCE_STATE_KEY: EXAMPLE_CHOICE,
+            COMPARE_SOURCE_STATE_KEY: made_up_study.NAME,
         },
     ),
 }
@@ -582,7 +580,7 @@ def work(monkeypatch) -> Work:
 
     # The sample data's presence check is its registry entry's, which the
     # resolver asks on every run through the session's memo.
-    sample = scanpath_studio.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
+    sample = scanpath_studio.ui.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
     checked = recorder.wrap(
         "sample_data_present", sample["files_present"], builder=False
     )
@@ -596,6 +594,7 @@ def work(monkeypatch) -> Work:
 
 def _drawn(view: str, state: dict, then: dict | None = None) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    made_up_study.open_in(at, select=False)
     for key, value in state.items():
         at.session_state[key] = value
     pin_view(at, view)
@@ -636,7 +635,7 @@ def test_a_rerun_that_changes_nothing_does_no_work(view, work):
 
 
 def test_an_unavailable_words_only_replay_is_not_rebuilt(work, monkeypatch):
-    from scanpath_studio import replay_frames
+    from scanpath_studio.figures import replay_frames
 
     monkeypatch.setattr(replay_frames, "word_regions", lambda *args, **kwargs: {})
     at = _rerun_does_no_work(
@@ -687,7 +686,7 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
     """The demo read from a downloaded copy, and before the download the demo's
     empty tables with the offer to fetch them: a rerun does no work in either.
     The demo is opened as a link or a restored session opens it: a fresh
-    session without it opens the example study."""
+    session without it opens the user's own dataset."""
     at = _rerun_does_no_work(view, work, {"data_source_choice": DEMO_CHOICE})
     offered = "sample data hasn't been downloaded yet" in " ".join(
         m.value for m in at.markdown
@@ -702,8 +701,8 @@ def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
 ):
     """A desktop first visit opens with no dataset: it loads and draws
     nothing, and a rerun of it asks after no file again."""
-    from scanpath_studio.constants import NO_DATASET_CHOICE
-    from scanpath_studio.empty_start import OPEN_EMPTY_ENV
+    from scanpath_studio.shared.constants import NO_DATASET_CHOICE
+    from scanpath_studio.ui.empty_start import OPEN_EMPTY_ENV
 
     monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
     at = _drawn(view, {})
@@ -749,7 +748,7 @@ def test_a_rerun_of_the_dataset_library_does_no_work(work):
 def test_a_rerun_of_computed_per_text_rates_does_no_work(tmp_path, monkeypatch, work):
     """Per text's rates measured from the fixations (a dataset with no flags,
     the computed measures on) are measured once, not on every rerun."""
-    from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR
+    from scanpath_studio.shared.constants import EXPERIMENTAL_ENV_VAR
 
     monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
@@ -814,7 +813,7 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
 @pytest.mark.parametrize("panel", ["Fixations", "AOIs"])
 def test_picking_and_styling_items_draws_no_new_figure(panel, work):
     """The marks on screen are the browser's own; only Export draws them in."""
-    from scanpath_studio.data_panel import TABLE_KEYS
+    from scanpath_studio.ui.data_panel import TABLE_KEYS
 
     at = _drawn(VIEW_SCANPATH, {"single_data_panel": panel})
     for changed in (
@@ -835,7 +834,7 @@ def test_picking_and_styling_items_draws_no_new_figure(panel, work):
 def test_highlighting_flagged_fixations_draws_only_on_a_change(work):
     """The columns that a highlight reads are joined on every rerun, and give
     the same figure until an annotation changes."""
-    from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+    from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
 
     at = _drawn(VIEW_SCANPATH, {"global_fixclass_flagged_mode": "Highlight"})
     shown = at.session_state["_share_selection"]
@@ -1051,7 +1050,7 @@ def test_the_one_group_frames_are_let_go_when_two_groups_are_compared():
     """The one-group views keep their group's frames between reruns, and
     drop them once Compare two groups is back on; a group of everyone keeps
     no copy of the pool at all."""
-    from scanpath_studio.data import _FRAME_CACHE_KEY
+    from scanpath_studio.dataio.data import _FRAME_CACHE_KEY
 
     page, state, then = VIEWS["corpus · One group · Distributions"]
     at = _drawn(page, state, then)
@@ -1066,10 +1065,21 @@ def test_the_one_group_frames_are_let_go_when_two_groups_are_compared():
 def test_the_compared_datasets_are_let_go_once_none_is_picked():
     """The stacked pool and the other datasets' tables are kept between
     reruns while a dataset is compared, and dropped once none is."""
-    from scanpath_studio.data import _FRAME_CACHE_KEY
+    from scanpath_studio.dataio.data import _FRAME_CACHE_KEY
 
+    # The sample data is the dataset added here: only a built-in dataset's
+    # tables are kept in a slot of their own.
     page, state, then = VIEWS["corpus · datasets · Group means"]
-    at = _drawn(page, state, then)
+    at = _drawn(
+        page,
+        {**state, "data_source_choice": made_up_study.NAME},
+        {
+            **then,
+            "corpus_compared_datasets": [DEMO_CHOICE],
+            "cmp_a": [made_up_study.NAME],
+            "cmp_b": ["Sample data"],
+        },
+    )
     slots = (
         "corpus_compared_pool",
         "corpus_compared_source",
@@ -1113,7 +1123,7 @@ def test_a_rerun_with_a_raw_gaze_upload_detects_its_columns_once():
         import streamlit as st
         from streamlit.delta_generator import DeltaGenerator
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         body = (
             b"RECORDING_SESSION_LABEL,TRIAL_INDEX,TIMESTAMP,AVERAGE_GAZE_X,"

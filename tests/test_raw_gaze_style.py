@@ -12,10 +12,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, persistence, replay_frames, session_keys
-from scanpath_studio.plots import FigureSettings, make_scanpath_figure
-from scanpath_studio.rail_settings import build_figure_settings
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio import api
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.figures import replay_frames
+from scanpath_studio.figures.plots import FigureSettings, make_scanpath_figure
+from scanpath_studio.figures.rail_settings import build_figure_settings
+from scanpath_studio.shared import session_keys
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -31,21 +34,21 @@ _STYLE = {
 def _viz_settings(**extra) -> dict:
     """A rail settings dict with the keys these tests read."""
     return {
-        "show_words": True,
+        "show_word_boxes": True,
         "show_labels": True,
         "show_fix": True,
-        "show_order": False,
+        "show_fixation_index": False,
         "show_saccades": True,
         "show_heatmap": False,
         "color_by": "(uniform)",
         "heatmap_metric": "duration_ms",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": False,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Viridis",
         "heatmap_colorscale": "Viridis",
         **extra,
@@ -148,8 +151,8 @@ def _config_roundtrip_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import _build_studio_config
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.tabs import _build_studio_config
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     viz_settings = {
         "heatmap_metric": "duration_ms",
@@ -159,10 +162,10 @@ def _config_roundtrip_app():
         "raw_gaze_opacity": 0.25,
     }
     figure_settings = {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": True,
+        "show_fixation_index": True,
         "show_saccades": True,
         "show_heatmap": False,
         "show_raw_gaze": True,
@@ -170,12 +173,12 @@ def _config_roundtrip_app():
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": False,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Greens",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
     }
     config = _build_studio_config(
         selected_participant="p1",

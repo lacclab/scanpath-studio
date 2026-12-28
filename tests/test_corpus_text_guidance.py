@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import data
+from scanpath_studio.dataio import data
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
@@ -20,7 +20,7 @@ def _profile_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     corpus_tab.render_per_text_tab(
         corpus_tab.CorpusContext(
@@ -74,7 +74,7 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
             "text_id": ["passage"],
             "word_id": [1],
             "text": ["Word"],
-            "first_fixation_ms": pd.array([None], dtype="Float64"),
+            "first_fixation_duration_ms": pd.array([None], dtype="Float64"),
         }
     )
     at = _profile(words)
@@ -85,7 +85,7 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     at.run()
     assert at.dataframe[0].value["source_value"].isna().all()
 
-    at.session_state["words"] = words.assign(first_fixation_ms=200.0)
+    at.session_state["words"] = words.assign(first_fixation_duration_ms=200.0)
     options = next(
         p for p in at.get("popover") if p.proto.popover.label == "Chart settings"
     )
@@ -111,7 +111,7 @@ def _group_word_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     render = (
         corpus_tab.render_group_comparison_tab

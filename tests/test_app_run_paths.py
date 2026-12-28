@@ -16,8 +16,7 @@ from collections.abc import Callable
 
 import pytest
 
-from scanpath_studio.app import DATASET_TASK_KEY
-from scanpath_studio.constants import (
+from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     NO_DATASET_CHOICE,
@@ -25,7 +24,8 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
-from scanpath_studio.empty_start import OPEN_EMPTY_ENV
+from scanpath_studio.ui.app import DATASET_TASK_KEY
+from scanpath_studio.ui.empty_start import OPEN_EMPTY_ENV
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
@@ -173,21 +173,15 @@ def _draws_a_trial(at: AppTest) -> None:
 
 
 def _draws_the_author_editor(at: AppTest) -> None:
-    assert f"author_example_reading_{AUTHOR_CHOICE}" in {w.key for w in at.selectbox}
+    assert f"author_sample_reading_{AUTHOR_CHOICE}" in {w.key for w in at.selectbox}
     assert not _rail_drawn(at)
 
 
 def _draws_the_data_page(at: AppTest) -> None:
     # AppTest lists nested tabs immediately after their parent. A drawing
     # has its own three inspector tabs inside Current dataset.
-    inspector = (
-        ["Text", "Fixations", "Words"]
-        if at.session_state["data_source_choice"] == AUTHOR_CHOICE
-        else []
-    )
     assert [tab.label for tab in at.tabs] == [
         "Current dataset",
-        *inspector,
         "Dataset library",
         "Saved work",
     ]

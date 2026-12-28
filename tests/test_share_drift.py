@@ -38,7 +38,7 @@ def _link_app():
     """Apply whatever deep link the test seeded into ``query_params``."""
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_algorithm"] = st.session_state.get("global_drift_correction")
@@ -86,8 +86,8 @@ def _share_app():
     """Build a Share link from a corrected view."""
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_drift_correction"] = "Regress"
     st.session_state["global_drift_connectors"] = True
@@ -109,9 +109,9 @@ def _config_roundtrip_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import _build_studio_config
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.tabs import _build_studio_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     viz_settings = {
         "heatmap_metric": "duration_ms",
@@ -119,10 +119,10 @@ def _config_roundtrip_app():
         "align_connectors": True,
     }
     figure_settings = {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": True,
+        "show_fixation_index": True,
         "show_saccades": True,
         "show_heatmap": False,
         "show_raw_gaze": False,
@@ -131,12 +131,12 @@ def _config_roundtrip_app():
         "show_heatmap_colorbar": True,
         "show_raw_gaze_colorbar": True,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Greens",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
     }
     config = _build_studio_config(
         selected_participant="p1",

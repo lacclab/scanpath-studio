@@ -11,8 +11,14 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.figure_style import COMPARISON_PALETTE, MAX_COMPARE_SCANPATHS
-from scanpath_studio.plots import make_comparison_figure, make_scanpath_animation
+from scanpath_studio.figures.figure_style import (
+    COMPARISON_PALETTE,
+    MAX_COMPARE_SCANPATHS,
+)
+from scanpath_studio.figures.plots import (
+    make_comparison_figure,
+    make_scanpath_animation,
+)
 
 READERS = ("p1", "p2", "p3", "p4")
 
@@ -158,7 +164,7 @@ def test_more_than_the_maximum_is_refused():
 
 
 def test_each_later_scanpath_wears_its_own_style():
-    fig = _compare(3, styles_extra=({"fix_color": "#123456"},))
+    fig = _compare(3, styles_extra=({"fixation_color": "#123456"},))
     assert [m.marker.color for m in _markers(fig)] == [
         *COMPARISON_PALETTE[:2],
         "#123456",
@@ -248,7 +254,7 @@ def test_co_animation_filters_a_later_scanpath_by_its_own_flags():
 
 
 def _api_frames():
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
 
     words, fixations = _frames(3)
     setup = SetupSnapshot(
@@ -324,7 +330,7 @@ def test_api_keeps_a_repeated_reading_apart():
 
 def test_api_refuses_an_overlay_onto_a_later_reading_on_another_screen():
     from scanpath_studio import api
-    from scanpath_studio.experimental_setup import (
+    from scanpath_studio.dataio.experimental_setup import (
         IncomparableScreensError,
         Provenance,
         SetupSnapshot,
@@ -386,7 +392,7 @@ def test_api_styles_and_labels_a_later_reading():
         ("p1", "t1"),
         ("p2", "t1"),
         extra_scanpaths=[
-            api.CompareScanpath(trial=("p3", "t1"), style={"fix_color": "#00aa00"})
+            api.CompareScanpath(trial=("p3", "t1"), style={"fixation_color": "#00aa00"})
         ],
         labels=("first", "second", "third"),
         setup=setup,
@@ -440,7 +446,7 @@ def test_api_co_animation_discloses_a_later_readings_window():
         "t1",
         trial_b=("p2", "t1"),
         extra_scanpaths=[
-            api.CompareScanpath(trial=("p3", "t1"), fix_index_range=(1, 2))
+            api.CompareScanpath(trial=("p3", "t1"), fixation_index_range=(1, 2))
         ],
         setup=setup,
     )
@@ -568,9 +574,9 @@ def test_figure_code_writes_c_and_d_as_render_does(tmp_path, monkeypatch, capsys
     _render_four(
         tmp_path,
         monkeypatch,
-        *("--palette", "print", "--style-c", "fix_color=#112233"),
+        *("--palette", "print", "--style-c", "fixation_color=#112233"),
         *("--compare-extra-label", "", "--compare-extra-label", "Fourth"),
-        *("--fix-index-range-c", "2:3", "--fixation-flags-d", "long=hide"),
+        *("--fixation-index-range-c", "2:3", "--fixation-flags-d", "long=hide"),
         *("--print-code", "both"),
     )
     written = api.figure_code(
@@ -581,8 +587,8 @@ def test_figure_code_writes_c_and_d_as_render_does(tmp_path, monkeypatch, capsys
         compare_extras=[
             {
                 "trial": SAMPLE_C,
-                "style": {"fix_color": "#112233"},
-                "fix_index_range": (2, 3),
+                "style": {"fixation_color": "#112233"},
+                "fixation_index_range": (2, 3),
             },
             {
                 "trial": SAMPLE_D,
@@ -629,7 +635,7 @@ def test_c_and_d_keep_every_fixation_under_a_window(tmp_path, monkeypatch):
     whole = [
         len(trace.x) for trace in _markers(_render_four(tmp_path, monkeypatch)[-1])
     ]
-    built = _render_four(tmp_path, monkeypatch, "--fix-index-range", "2:3")
+    built = _render_four(tmp_path, monkeypatch, "--fixation-index-range", "2:3")
     sizes = [len(trace.x) for trace in _markers(built[-1])]
     assert sizes[:2] == [2, 2]
     assert sizes[2:] == whole[2:]
@@ -644,7 +650,12 @@ def test_style_c_and_d_restyle_them_and_survive_the_recipe(
     import scanpath_studio as sps
     from scanpath_studio import cli
 
-    styles = ("--style-c", "fix_color=#112233", "--style-d", "opacity=0.25")
+    styles = (
+        "--style-c",
+        "fixation_color=#112233",
+        "--style-d",
+        "fixation_opacity=0.25",
+    )
     built = _render_four(tmp_path, monkeypatch, *styles)
     markers = _markers(built[-1])
     assert str(markers[2].marker.color) == "#112233"
@@ -653,12 +664,12 @@ def test_style_c_and_d_restyle_them_and_survive_the_recipe(
     _render_four(tmp_path, monkeypatch, *styles, "--print-code", language)
     recipe = capsys.readouterr().out
     if language == "cli":
-        assert "--style-c 'fix_color=#112233'" in recipe
+        assert "--style-c 'fixation_color=#112233'" in recipe
         cli.render(
             shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
         )
     else:
-        assert "style={'fix_color': '#112233'}" in recipe
+        assert "style={'fixation_color': '#112233'}" in recipe
         monkeypatch.setattr(sps, "save_figure", lambda *a, **k: None)
         monkeypatch.chdir(tmp_path)
         exec(compile(recipe, "recipe", "exec"), {})  # noqa: S102
@@ -678,7 +689,7 @@ def test_c_and_d_take_their_own_window_and_filters(
     whole = [
         len(trace.x) for trace in _markers(_render_four(tmp_path, monkeypatch)[-1])
     ]
-    own = ("--fix-index-range-c", "2:3", "--fixation-flags-d", "long=hide")
+    own = ("--fixation-index-range-c", "2:3", "--fixation-flags-d", "long=hide")
     built = _render_four(tmp_path, monkeypatch, *own)
     sizes = [len(trace.x) for trace in _markers(built[-1])]
     assert sizes[:2] == whole[:2]
@@ -687,13 +698,13 @@ def test_c_and_d_take_their_own_window_and_filters(
     _render_four(tmp_path, monkeypatch, *own, "--print-code", language)
     recipe = capsys.readouterr().out
     if language == "cli":
-        assert "--fix-index-range-c 2:3" in recipe
+        assert "--fixation-index-range-c 2:3" in recipe
         assert "--fixation-flags-d long=hide" in recipe
         cli.render(
             shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
         )
     else:
-        assert "fix_index_range=(2, 3)" in recipe
+        assert "fixation_index_range=(2, 3)" in recipe
         monkeypatch.setattr(sps, "save_figure", lambda *a, **k: None)
         monkeypatch.chdir(tmp_path)
         exec(compile(recipe, "recipe", "exec"), {})  # noqa: S102
@@ -703,10 +714,10 @@ def test_c_and_d_take_their_own_window_and_filters(
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
-        (["--fix-index-range-c", "1:2"], "needs a --compare-extra"),
+        (["--fixation-index-range-c", "1:2"], "needs a --compare-extra"),
         (["--compare-extra", "p:t"], "needs --compare-participant"),
         (["--compare-extra-screen", "s"], "needs --compare-extra"),
-        (["--style-c", "fix_color=#112233"], "needs a --compare-extra"),
+        (["--style-c", "fixation_color=#112233"], "needs a --compare-extra"),
     ],
 )
 def test_render_refuses_an_extra_without_b(tmp_path, argv, message):

@@ -13,7 +13,8 @@ visualization, for reading-research and NLP audiences. It ships as the PyPI
 package `scanpath-studio`, as standalone desktop bundles (`desktop/`), and as a
 hosted demo on Streamlit Community Cloud (`streamlit_app.py` at the repo root).
 
-Demo corpus: 2 participants × 2 articles × {Adv, Ele} from **OneStop Eye
+Demo corpus: 36 trials by 4 participants, two for each of 3 articles, at both
+difficulty levels ({Adv, Ele}), from **OneStop Eye
 Movements** (Berzak, Malmaud, Shubi, Meiri, Lion, Levy, *Scientific Data* 2025;
 [doi:10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2)),
 kept under `scanpath_studio/sample_data/` as CSV and Parquet. Linguistic
@@ -41,9 +42,19 @@ report it" note above the traceback. Every `@st.dialog` / `@st.fragment` also
 carries `@guarded()`, since Streamlit calls one directly when it reruns on its
 own (a test enforces it).
 
+The code is sorted into folders, listed here from the app down. Imports go
+down when a module loads: `shared` from no other folder, `dataio` from `shared`,
+`analysis` and `figures` from those before them, and `ui`, `api.py` and `cli.py`
+from any (`tests/test_architecture.py` lists the exceptions, and the list only
+shrinks). Some functions still import upward when they run.
+A module's name is unique across folders, so the text below and the rules in
+`.claude/rules/` write `plots.make_scanpath_figure` without its folder. Data and
+assets (`sample_data/`, `assets/`, `publication_assets/`) stay beside the
+folders.
+
 ```text
 scanpath_studio/
-├─ App shell
+├─ ui/                 the Streamlit app
 │  ├─ comprehension.py  the structured questions in a stimulus table, parsed without the UI
 │  ├─ app.py             entry point: page config, data preparation (`prepare_data`),
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
@@ -63,11 +74,10 @@ scanpath_studio/
 │  ├─ analysis_pool.py   the trial filters beyond the Scanpath View: Corpus Analysis' pool bar, the funnel's look, the scope lines
 │  ├─ data_page.py       the Data page's panels on the current dataset: Overview, Tables, Data checks
 │  ├─ dataset_editor.py  ✏️ Edit dataset: the column mapping, tables added or re-read, census, setup, Save
-│  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
-│  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_characteristics.py Texts → Text characteristics: number of words and mean word features by text
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
+│  ├─ corpus_code_ui.py  Code for this chart, with both scripts and their input table
 │  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
 │  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
@@ -79,9 +89,6 @@ scanpath_studio/
 │  ├─ rail_form.py       the rail's `label | field` grid (`Form`, `current_form`, `popover_rows`) and
 │  │                     `drop_stale`, shared by the rail, the trial filters and the tabs
 │  ├─ mapping_ui.py      the column-mapping form (`column_mapping_ui`), its field specs and row tints
-│  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
-│  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per
-│  │                     constraint, with a shared selection step (`narrow_pool`) for the main reading and Compare
 │  ├─ metadata_editor.py the participant, trial and text metadata controls shared by the wizard and Data Management
 │  ├─ upload_ui.py       shared file-read error messages for the upload controls
 │  ├─ uploads.py         reading an uploaded table once per file and read plan (`read_uploaded_frame`),
@@ -92,42 +99,43 @@ scanpath_studio/
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ empty_start.py     the desktop's first visit with no dataset open: `opens_empty()` and the "Open your recordings" panel
+│  ├─ original_screen.py the sample data's Answers and QA screens on their original image
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
-│  ├─ link_defaults.py   the settings a Share link leaves out, by version (link_defaults.json), and how a link is shortened and filled in
-│  ├─ link_names.py      released link param spellings and the session key each option's control is held under
-│  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
-│  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params
-│  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
-│  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
 │  ├─ tour.py            sample invitation, task guides and the optional import walkthrough
 │  ├─ feedback.py        offline troubleshooting, GitHub support links and bug-report details
 │  ├─ loading.py         loading cards (revealed by a timer thread) with Cancel
-│  ├─ progress.py        a Streamlit-free progress + cancel hook for loaders and builders
-│  ├─ widget_model.py    short-lived control keys for editing saved settings and trial filters
 │  ├─ dialogs.py         the one armed dialog (`OpenDialog`): `arm` / `armed` / `close`; a displaced post-load check waits for `start_run`
-│  ├─ constants.py       column names, experimental-feature gates, upload limits, citation metadata,
-│  │                     data-source identity, view labels, session and layout keys
-│  ├─ icons.py           `ICONS`, the icon vocabulary, and the label helpers `icon_html`,
-│  │                     `md_literal` and `spoken`
 │  ├─ styles.py          the Streamlit theme (`APP_THEME`) and the injected CSS
 │  ├─ html_embed.py      same-origin HTML iframes; plotly.js served from the app's own server
 │  ├─ debug_log.py       in-app log + state inspector (❓ Help → About & citation → App details → Debug)
 │  ├─ crash_report.py    the "report this bug" note around every run
 │  ├─ trial_picker.py    the trial picker: its options, selection and sort keys, and Compare's options
-│  ├─ readings.py        Streamlit-free: one reading sliced out of a frame (`extract_trial`), reading keys,
-│  │                     the picker and bundle's shared trial list, labels, statistics and cross-dataset comparison frames
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
-│  ├─ rail_settings.py   Streamlit-free: the rail's settings as the figure builders' keywords
-│  │                     (`resolve_settings` and `build_figure_settings`), normalized for Share → Code
-│  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
+│  ├─ widget_model.py    binds short-lived plot and trial-filter controls to the settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits
 │  ├─ page_scripts.py    the browser-only listeners (keyboard shortcuts, the trial-change card, tooltip
 │  │                     fixes, …) in `assets/page_scripts/*.js`, installed into the page once per load
-│  ├─ js_assets.py       reads the JavaScript shipped under `assets/` (page scripts, the replay player)
-│  │                     without its header comment
 │  ├─ wizard_watch.py    the wizard's browser guards: the lost-connection notice and the leave prompt
-│  └─ easter_egg.py      the About heading's triple-click easter egg
-├─ Data
+│  ├─ easter_egg.py      the About heading's triple-click easter egg
+│  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
+│  ├─ selection_ui.py    Export's and Share's *Include the selection*
+│  ├─ item_annotations_ui.py  the dialog that flags and tags single fixations and words
+│  ├─ data_source.py     typed dataset sources shared by the main view and Compare; comparison readiness, loading and per-dataset stimulus images
+│  ├─ export_ui.py       the Current figure and Export bundle panels, scope, preview and download controls
+│  ├─ publication_ui.py, panel_proof_ui.py
+│  │                     the controls of `publication.py` and `panel_proof.py`
+│  ├─ phrases_ui.py      the phrase underlines' controls
+│  ├─ authoring_component.py, drawing_trials.py
+│  │                     the drawing canvas and its tables (in `assets/authoring/*.js`), and the
+│  │                     editor's per-trial history, details and navigation
+│  └─ cite_button.py     the Cite popover under every figure, replay and bundle download
+├─ dataio/             loading, mapping, public datasets, metadata, annotations
+│  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
+│  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
+│  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per
+│  │                     constraint, with a shared selection step (`narrow_pool`) for the main reading and Compare
+│  ├─ readings.py        Streamlit-free: one reading sliced out of a frame (`extract_trial`), reading keys,
+│  │                     the picker and bundle's shared trial list, labels, statistics and cross-dataset comparison frames
 │  ├─ mapping_document.py shared column mapping records for Add, Edit and setup files
 │  ├─ data.py            schema inference, normalization, filtering, the stimulus join, fingerprints
 │  ├─ data_fields.py     `TableKind`, and each column-mapping field and reading measure described once:
@@ -148,13 +156,10 @@ scanpath_studio/
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
-│  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
 │  ├─ selection.py       naming the fixations and words picked by hand, and listing them on a link or command line
-│  ├─ selection_ui.py    Export's and Share's *Include the selection*
 │  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
-│  ├─ item_annotations_ui.py  the dialog that flags and tags them
 │  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
-│  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
+│  ├─ phrases.py         session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
 │  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
 │  │                     names, link tokens, citations. A new corpus is one module and one line here
@@ -168,29 +173,22 @@ scanpath_studio/
 │  │                     bundled), ASC reading, trials / screens from `.vcl` draw lists and `.ias`
 │  │                     interest areas, composed stimulus images, the resumable study folder and
 │  │                     `load_eyelink`
-│  ├─ data_source.py     typed dataset sources shared by the main view and Compare; comparison readiness, loading and per-dataset stimulus images
 │  ├─ dataset_identity.py
 │  │                     local dataset ownership, portable references for uploads, `unique_name`
 │  ├─ dataset_credit.py  a lab's optional dataset credit, shared by the dataset editor and exports
 │  ├─ study_checks.py    a lab's planned readings and file mappings checked against the recordings
 │  ├─ cohort_audit.py    the evidence behind a cohort profile; two revisions of a study compared
 │  ├─ fixation_source.py one fixation traced back to the input cells it was drawn from
-│  ├─ atomic_write.py    replace a file so readers see the old one or the new one, never part of one
-│  ├─ file_lock.py       an advisory lock shared by processes publishing local files
-│  ├─ keyword_check.py   the runtime check for options taken as `**options: Unpack[SomeTypedDict]`
 │  ├─ experimental_setup.py
 │  │                     display-geometry conversions + `SetupSnapshot` with per-group provenance
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
-│  ├─ documents.py       the versioned JSON files read back (settings, designs, drafts, recipes,
-│  │                     snapshots, the cache and study manifests): `DocumentFormat`, `decode`
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
-│  ├─ lazy_streamlit.py  `st.cache_data` / `st.cache_resource` / `st.session_state`, Streamlit imported on first use, so `data` and its dependents import without it
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
-│  ├─ example_study.py   the *Example study*'s seeded generator (fictional readers, two groups,
-│  │                     two conditions, a Hebrew text, 500 Hz raw gaze) and its shipped files
-│  └─ update_sample_data.py, onestop_shard.py
-│                        maintainer scripts: regenerate the bundled demo; shard full OneStop
-├─ Measures & analysis
+│  ├─ update_sample_data.py, onestop_shard.py
+│  │                     maintainer scripts: regenerate the bundled demo; shard full OneStop
+│  └─ caller_frames.py   table inputs for the API and recipes, normalized checks, the dataset's own column
+│                        names in and out and the reading a call names (`resolve_trial`, `select_part`)
+├─ analysis/           measures and corpus-level analysis
 │  ├─ measures.py        reading measures, fixation→word assignment, word-box geometry accessors
 │  ├─ aggregation.py     pure corpus-level aggregation for Corpus Analysis
 │  ├─ analysis_recipe.py the JSON recipe downloaded beside each Corpus Analysis table
@@ -200,7 +198,14 @@ scanpath_studio/
 │  ├─ similarity.py      scanpath similarity (NLD) for Comparisons (experimental)
 │  ├─ model_scanpaths.py synthetic scanpaths over a text; `ordered_word_rows` is used by alignment
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
-├─ Figures & export
+├─ figures/            figures, replays, their settings and export
+│  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
+│  ├─ link_defaults.py   the settings a Share link leaves out, by version (link_defaults.json), and how a link is shortened and filled in
+│  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
+│  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params
+│  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
+│  ├─ rail_settings.py   Streamlit-free: the rail's settings as the figure builders' keywords
+│  │                     (`resolve_settings` and `build_figure_settings`), normalized for Share → Code
 │  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
 │  ├─ compared_readings.py scanpaths B, C and D as one typed value, and the settings file's one reader of them;
 │  │                     `CompareScanpath`, the API's C or D
@@ -216,55 +221,62 @@ scanpath_studio/
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split
 │  ├─ axis_style.py      a chart's axis titles (beside or above the plot), tick step, suffix and range
 │  ├─ overlay.py         checks for mismatched screens, texts and word boxes in shared plots and replays
+│  ├─ corpus_code.py     a chart's arguments, Python and CLI snippets and Parquet table
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ corpus_style.py    Streamlit-free: `CorpusStyle`, a Corpus figure's saved layout (titles, ticks, ranges,
 │  │                     legend, mark sizes), read from a recipe and applied to a drawn figure
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ bundle_snippet.py  the Python / CLI code that writes an export bundle
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
-│  ├─ export_ui.py       the Current figure and Export bundle panels, scope, preview and download controls
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)
 │  ├─ bulk_renderer.py   Kaleido page reuse and browser recycling for bulk figures
 │  ├─ animation_export.py GIF / MP4 from the replay (warm Kaleido + Pillow / imageio-ffmpeg)
 │  ├─ export_status.py   shared export stages and byte signatures
 │  ├─ chart_axes.py      coordinates shared by fixation charts and their raw-gaze layer
 │  ├─ replay_frames.py   a replay as completed traces plus each reading's fixation onsets
-│  ├─ publication.py, publication_ui.py
-│  │                     portable publication figures (one renderer for app, offline editor, CLI)
-│  ├─ panel_proof.py, panel_proof_ui.py
-│  │                     a two-panel comparison at its physical print size, and its export
+│  ├─ publication.py     portable publication figures (one renderer for app, offline editor, CLI)
+│  ├─ panel_proof.py     a two-panel comparison at its physical print size, and its export
 │  ├─ export_archive.py  disk-backed bulk downloads, served one ZIP piece per request
 │  ├─ export_dictionary.py
 │  │                     the types and units of the CSV columns an export bundle writes
 │  ├─ export_formats.py  the table formats a bundle writes (csv / parquet / both), for panel, CLI and API
 │  ├─ export_png.py      lossless compression of the browser-drawn PNGs for bulk export
 │  ├─ export_retry.py    retries a bundle's failed figure files within the session
-│  ├─ authoring.py, authoring_component.py
-│  │                     the editable path in one trial and its drawing canvas
-│  ├─ authoring_panel.py the drawing editor's linked Fixations and Words tables
-│  └─ authored_trials.py, drawing_trials.py
-│                        multi-trial drafts and the editor's per-trial history and navigation
-└─ Headless & distribution
-   ├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
-   │                     `compare_scanpaths`, `save_figure`, `figure_code`, …)
-   ├─ caller_frames.py   table inputs for the API and recipes, normalized checks, the dataset's own column
-   │                     names in and out and the reading a call names (`resolve_trial`, `select_part`)
-   ├─ cli.py             `scanpath-studio`: `run`, `render`, `corpus`, `add`, `remove`, `open`, `cache`,
-   │                     `version`, and the experimental `analyze` and `check`
-   ├─ __init__.py        `__release__`, the lazy `__version__`, and lazy re-exports of `api.py`
-   ├─ __main__.py, streamlit_entry.py
-   │                     `python -m scanpath_studio` → the CLI; the script `run` hands to `streamlit run`
-   ├─ citation.py        the citation in every format (BibTeX, APA, RIS, CSL-JSON, a figure credit),
-   │                     and what a public corpus' citation holds (each is in its module)
-   ├─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
-   ├─ cite_button.py     the Cite popover under every figure, replay and bundle download
-   ├─ build_info.py      which build this is (release, git checkout, desktop stamp, VCS install)
-   └─ updates.py         *Check for updates* against the latest GitHub release (on request only)
+│  ├─ authoring.py       the editable path in one trial
+│  ├─ authored_trials.py multi-trial drafts
+│  └─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
+├─ shared/             helpers and constants every folder may import
+│  ├─ link_names.py      released and former names of options and link params, and the session key each option's control is held under
+│  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
+│  ├─ progress.py        a Streamlit-free progress + cancel hook for loaders and builders
+│  ├─ constants.py       column names, experimental-feature gates, upload limits, citation metadata,
+│  │                     data-source identity, view labels, session and layout keys
+│  ├─ icons.py           `ICONS`, the icon vocabulary, and the label helpers `icon_html`,
+│  │                     `md_literal` and `spoken`
+│  ├─ js_assets.py       reads the JavaScript shipped under `assets/` (page scripts, the replay player)
+│  │                     without its header comment
+│  ├─ atomic_write.py    replace a file so readers see the old one or the new one, never part of one
+│  ├─ file_lock.py       an advisory lock shared by processes publishing local files
+│  ├─ keyword_check.py   the runtime check for options taken as `**options: Unpack[SomeTypedDict]`
+│  ├─ documents.py       the versioned JSON files read back (settings, designs, drafts, recipes,
+│  │                     snapshots, the cache and study manifests): `DocumentFormat`, `decode`
+│  ├─ lazy_streamlit.py  `st.cache_data` / `st.cache_resource` / `st.session_state`, Streamlit imported on first use, so `data` and its dependents import without it
+│  ├─ citation.py        the citation in every format (BibTeX, APA, RIS, CSL-JSON, a figure credit),
+│  │                     and what a public corpus' citation holds (each is in its module)
+│  ├─ build_info.py      which build this is (release, git checkout, desktop stamp, VCS install)
+│  └─ updates.py         *Check for updates* against the latest GitHub release (on request only)
+├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
+│                     `compare_scanpaths`, `save_figure`, `figure_code`, …)
+├─ cli.py             `scanpath-studio`: `run`, `render`, `corpus`, `add`, `remove`, `open`, `cache`,
+│                     `version`, and the experimental `analyze` and `check`
+├─ __init__.py        `__release__`, the lazy `__version__`, and lazy re-exports of `api.py`
+└─ __main__.py, streamlit_entry.py
+                      `python -m scanpath_studio` → the CLI; the script `run` hands to `streamlit run`
 ```
 
 `sample_data/` holds the bundled demo (its OneStop subset in the repository only, downloaded
 on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archive); `desktop/` the PyInstaller launcher, spec
-and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
+and smoke tests, `bundle_licenses.py`, which gathers the bundled libraries' license texts, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;
 `scripts/` docs, release and recording helpers, `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`), and `dundee_to_studio.py`, which turns a user's own copy of the Dundee corpus into a words table, a fixations table and a setup file (it may not be redistributed, so the app never downloads it).
@@ -283,10 +295,12 @@ After `data.normalize`:
 
 - **Words**: `participant_id`, `trial_id`, `text_id` (`unique_*` variants kept
   when present), `word_id`, `text`, `line_idx`, `x`, `y`, `width`, `height`.
-  Plus EyeLink IA columns (`IA_*` renamed to `first_fixation_ms`, etc.) and
+  Plus EyeLink IA columns (`IA_*` renamed to `first_fixation_duration_ms`, etc.) and
   linguistic features when shipped.
 - **Multipart words** additionally carry `screen_id`, positive 1-based
   `screen_index`, and optional per-screen `canvas_width` / `canvas_height`.
+  `combined_screen` (words, fixations and raw gaze) marks a screen that shows
+  other screens of its trial again; `multipart.counted_once` drops it.
 - **Fixations**: `participant_id`, `trial_id`, `text_id`, `x`, `y`,
   `duration_ms`, `timestamp_ms`, `fixation_id` (synthesized per trial when
   absent), `word_id`, `pass_index`, `saccade_type`, `saccade_amplitude`
@@ -317,10 +331,10 @@ After `data.normalize`:
 
 ### Reading measures
 
-`measures.py` computes, per (participant, trial, word): `first_fixation_ms`
+`measures.py` computes, per (participant, trial, word): `first_fixation_duration_ms`
 (FFD), `first_pass_gaze_duration_ms` (FPRT), `regression_path_duration_ms`
 (RPD / go-past), `total_fixation_duration_ms` (TFD), `n_fixations`,
-`skip_flag` (first pass), `total_skip_flag` (never fixated),
+`first_pass_skip_flag` (first pass), `total_skip_flag` (never fixated),
 `regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
 landing position/distance, regression-in count, second-pass duration and
 single-fixation duration. Every definition follows EyeLink's `IA_*` meaning;
@@ -390,8 +404,8 @@ selection changes.
 flag and tags on single fixations and words, **one store per dataset**,
 swapped by `annotations.activate_dataset` through the same
 `dataset_store.DatasetStore` as the metadata tables. Import it as
-`import scanpath_studio.annotations as …` — `from scanpath_studio import
-annotations` can bind the package's `from __future__ import annotations`
+`import scanpath_studio.dataio.annotations as …` — `from scanpath_studio import
+annotations` binds the package's `from __future__ import annotations`
 feature instead. Its widgets — the per-trial editor and 🗂️ Data → Annotations
 (export, import review, delete) — are in `annotations_ui.py`, which reads and
 writes the store only through `annotations.py`. The Export bundle can
@@ -481,7 +495,7 @@ uv run --extra lint ty check
 # Regenerate the bundled L1 demo from the OneStop Full per-part reports, the raw ASC
 # files and the Experiment Builder project the readers ran (its DataViewer draw lists
 # and runtime images give each screen's stimulus)
-uv run python -m scanpath_studio.update_sample_data --source-dir /path/to/onestop-full --asc-dir /path/to/asc --experiment-dir /path/to/ose_2p_l1_l60_tower_st
+uv run python -m scanpath_studio.dataio.update_sample_data --source-dir /path/to/onestop-full --asc-dir /path/to/asc --experiment-dir /path/to/ose_2p_l1_l60_tower_st
 
 # Standalone desktop bundle (needs `pip install . pyinstaller` — non-editable)
 # Output: dist/ScanpathStudio.app on macOS, dist/ScanpathStudio/ elsewhere.
@@ -550,7 +564,7 @@ badge are published with the docs site for each release tag.
 - `tests/synthetic_data.py` is a fully specified 6-word / 2-line trial with
   hand-traced `EXPECTED` values (incl. a regression and one out-of-text
   fixation); `tests/test_synthetic.py` asserts every measure and geometry
-  helper exactly. It is shared with `scanpath_studio/synthetic.py`.
+  helper exactly. It is shared with `scanpath_studio/dataio/synthetic.py`.
 - `tests/test_smoke.py` exercises the full pipeline (load → infer → normalize
   → plot) against the bundled sample, including a check that saccades collapse
   to a single trace.

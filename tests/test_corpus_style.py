@@ -15,9 +15,10 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import corpus_style
-from scanpath_studio.aggregation import MEASURES, two_group_cohort_profiles
-from scanpath_studio.corpus_style import LEGEND_NAMES_ANNOTATION, CorpusStyle
+from scanpath_studio.analysis.aggregation import MEASURES, two_group_cohort_profiles
+from scanpath_studio.figures import corpus_style
+from scanpath_studio.figures.corpus_style import LEGEND_NAMES_ANNOTATION, CorpusStyle
+from tests import made_up_study
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
@@ -26,7 +27,7 @@ GREEN, ORANGE = "#55a868", "#dd8452"
 
 @pytest.fixture(scope="module")
 def example():
-    return sps.load_example_data(names="canonical")
+    return made_up_study.load(names="canonical")
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +46,7 @@ def profiles(example):
 
 
 def test_overlaid_profiles_are_each_groups_cohort_profile(example, profiles):
-    from scanpath_studio.aggregation import cohort_word_profile
+    from scanpath_studio.analysis.aggregation import cohort_word_profile
 
     words, _ = example
     native = cohort_word_profile(
@@ -102,8 +103,8 @@ def test_a_default_style_leaves_the_figure_as_built(profiles):
 
 
 def test_a_chart_is_drawn_in_the_app_font_not_the_stimulus_font(profiles):
-    from scanpath_studio import corpus_tab
-    from scanpath_studio.figure_style import CHART_FONT_FAMILY, FONT_FAMILY
+    from scanpath_studio.figures.figure_style import CHART_FONT_FAMILY, FONT_FAMILY
+    from scanpath_studio.ui import corpus_tab
 
     fig = sps.plot_corpus_figure(profiles, kind="profile", series_col="group")
     assert fig.layout.font.family == CHART_FONT_FAMILY
@@ -126,7 +127,7 @@ def test_a_chart_is_drawn_in_the_app_font_not_the_stimulus_font(profiles):
 
 
 def test_the_style_reaches_titles_axes_marks_and_size(example):
-    from scanpath_studio.aggregation import corpus_overview
+    from scanpath_studio.analysis.aggregation import corpus_overview
 
     words, _ = example
     table = corpus_overview(words, MEASURES["tfd"], "text")
@@ -278,7 +279,7 @@ def test_names_in_one_row_stay_on_the_y_titles_row_when_there_is_room(profiles):
 
 @pytest.fixture(scope="module")
 def word_lengths(example):
-    from scanpath_studio.aggregation import word_measure_vs_feature
+    from scanpath_studio.analysis.aggregation import word_measure_vs_feature
 
     words, _ = example
     words = words.assign(word_length=words["text"].astype(str).str.len())
@@ -288,7 +289,7 @@ def word_lengths(example):
 
 
 def test_a_feature_chart_states_r_inside_the_plot_and_takes_its_marks(word_lengths):
-    from scanpath_studio.corpus_figures import CORRELATION_ANNOTATION
+    from scanpath_studio.figures.corpus_figures import CORRELATION_ANNOTATION
 
     fig = sps.plot_corpus_figure(
         word_lengths,
@@ -415,10 +416,15 @@ def test_the_corpus_command_takes_the_layout_flags(profiles, tmp_path):
 def _overlay_app():
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
+    from tests import made_up_study
 
     token = corpus_tab._RECIPE_CONTEXT.set(
-        {"dataset": {"source": "Example study"}, "section": "Groups", "selection": {}}
+        {
+            "dataset": {"source": made_up_study.NAME},
+            "section": "Groups",
+            "selection": {},
+        }
     )
     try:
         corpus_tab.render_group_comparison_tab(
@@ -456,7 +462,8 @@ _LAYOUT = {
 def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
     example, tmp_path, monkeypatch
 ):
-    from scanpath_studio import api, cli, corpus_tab
+    from scanpath_studio import api, cli
+    from scanpath_studio.ui import corpus_tab
 
     captures = {}
 
@@ -504,7 +511,7 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
     saved, table = tmp_path / "overlay.recipe.json", tmp_path / "overlay.csv"
     saved.write_text(json.dumps(recipe), encoding="utf-8")
     table.write_bytes(captures["csv"]())
-    replayed = api.run_analysis_recipe(saved, *api.load_example_data())
+    replayed = api.run_analysis_recipe(saved, *made_up_study.load())
     assert replayed.to_csv(index=False, lineterminator="\n").encode() == (
         table.read_bytes()
     )
@@ -522,7 +529,7 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
         [
             "recipe",
             str(saved),
-            "--example",
+            *made_up_study.flags(),
             "-o",
             str(tmp_path / "re.csv"),
             "--figure",
@@ -548,7 +555,7 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
 
 
 def test_a_recipe_without_a_figure_says_so(profiles):
-    from scanpath_studio.analysis_recipe import build_analysis_recipe
+    from scanpath_studio.analysis.analysis_recipe import build_analysis_recipe
 
     recipe = build_analysis_recipe(
         app_version="1",
@@ -570,7 +577,7 @@ def test_a_split_group_takes_the_name_typed_for_it(example):
     def page():
         import streamlit as st
 
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         corpus_tab.render_group_comparison_tab(
             corpus_tab.CorpusContext(
@@ -602,7 +609,7 @@ def test_a_split_group_takes_the_name_typed_for_it(example):
 
 
 def test_a_redrawn_overview_keeps_its_ids_as_written(tmp_path):
-    from scanpath_studio.analysis_recipe import build_analysis_recipe
+    from scanpath_studio.analysis.analysis_recipe import build_analysis_recipe
 
     table = pd.DataFrame(
         {
@@ -642,7 +649,7 @@ def test_a_redrawn_overview_keeps_its_ids_as_written(tmp_path):
     ],
 )
 def test_a_malformed_recipe_figure_is_a_value_error(profiles, setting, message):
-    from scanpath_studio.analysis_recipe import build_analysis_recipe
+    from scanpath_studio.analysis.analysis_recipe import build_analysis_recipe
 
     recipe = build_analysis_recipe(
         app_version="1",
@@ -677,7 +684,7 @@ def test_a_group_name_is_cleared_when_its_values_change(example):
     def page():
         import streamlit as st
 
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         corpus_tab.render_group_comparison_tab(
             corpus_tab.CorpusContext(

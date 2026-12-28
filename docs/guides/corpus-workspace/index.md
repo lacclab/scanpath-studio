@@ -158,6 +158,28 @@ In **Edit filters**, **Study inclusion and exclusions** downloads participant an
 for the active pool. The separate per-reading file names all matching
 exclusion reasons, so a reading that fails two rules counts only once.
 
+## Redraw a chart in code
+
+Open **Code for this chart** below a chart. Select **Python** or **CLI** to
+see the code for the current view. For example, a **Per-trial trend** retains
+the trial order, gaps left by filters and any individual participant lines
+shown on a group trend.
+
+1. Choose **Download code and data (.zip)** and unzip it. The folder contains
+   two scripts and the chart's input table in Parquet format.
+2. In that folder, with Scanpath Studio installed, run `python` followed by
+   the `.py` filename or `sh` followed by the `.sh` filename. Either writes
+   an interactive HTML figure. If you copy the code, **Data only (.parquet)**
+   downloads the same input table separately.
+3. To adapt the figure, edit the settings in the script. Change the output
+   extension to `.svg`, `.pdf` or `.png` for a static figure.
+
+The scripts plot the saved values. The table preserves identifiers such as
+`001`, missing values and the rows needed to draw the chart. It may include
+participant IDs and stimulus text. Check the files before sharing them.
+To recalculate measures for a different selection of trials, use the original
+data and the analysis recipe where available.
+
 ## Save results
 
 In **Texts** or **Participants**, open **Table and downloads** below the comparison.
@@ -188,10 +210,9 @@ merges used at import. Supply the original files to reproduce the CSV.
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the sample data, use `--sample` in place of the table paths, and for the
-example study `--example`. A profile of two datasets needs the other one too:
-`--compare-words` and `--compare-fixations`, or `--compare-sample` or
-`--compare-example`. Its recipe records that dataset's name and column mapping. If you
+For the sample data, use `--sample` in place of the table paths. A profile of
+two datasets needs the other one too: `--compare-words` and
+`--compare-fixations`, or `--compare-sample`. Its recipe records that dataset's name and column mapping. If you
 filtered by participant, trial or text metadata, supply the original table with
 `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star
 or tag filter, supply the dataset’s exported annotations with `--annotations`.

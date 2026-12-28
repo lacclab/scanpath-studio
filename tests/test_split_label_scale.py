@@ -13,7 +13,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 
 BASE_FONT = 16
 
@@ -57,10 +57,10 @@ def _figure(layout: str, canvas_b: tuple[int, int], **overrides):
         canvas_width=800,
         canvas_height=600,
         base_font_size=BASE_FONT,
-        show_words=True,
-        show_word_labels=True,
+        show_word_boxes=True,
+        show_text=True,
         scale_text_to_boxes=False,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         fit_to_monitor=True,
         layout=layout,
         canvas_b=canvas_b,

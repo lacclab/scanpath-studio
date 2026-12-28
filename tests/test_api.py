@@ -9,18 +9,13 @@ import pytest
 import streamlit
 
 import scanpath_studio as sps
-from scanpath_studio import (
-    alignment,
-    api,
-    caller_frames,
-    constants,
-    controls,
-    figure_defaults,
-    figure_style,
-    plots,
-    rail_settings,
-)
-from scanpath_studio import data as data_module
+from scanpath_studio import api
+from scanpath_studio.analysis import alignment
+from scanpath_studio.dataio import caller_frames
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.figures import figure_defaults, figure_style, plots, rail_settings
+from scanpath_studio.shared import constants
+from scanpath_studio.ui import controls
 from tests.synthetic_data import (
     EXPECTED,
     make_synthetic_fixations,
@@ -187,11 +182,11 @@ def test_fixations_schema_error_names_field_candidates_and_columns():
     # Duration is optional: a predicted scanpath loads without one.
     assert "missing Duration" not in message
     assert (
-        "Fixation location (fix_schema keys): need either (x, y) or (word_id)"
+        "Fixation location (fixation_schema keys): need either (x, y) or (word_id)"
         in message
     )
     assert "Fields that did resolve: participant='participant_id'" in message
-    assert "fix_schema={'trial': '<column>'" in message
+    assert "fixation_schema={'trial': '<column>'" in message
 
 
 def test_schema_error_truncates_a_wide_table():
@@ -236,11 +231,13 @@ def test_fixations_schema_rejects_mapped_columns_and_reports_every_one():
     with pytest.raises(
         ValueError, match="Fixations schema maps 2 column names"
     ) as excinfo:
-        sps.load_scanpath_data(fixations=fix_raw, fix_schema=schema, names="canonical")
+        sps.load_scanpath_data(
+            fixations=fix_raw, fixation_schema=schema, names="canonical"
+        )
     message = str(excinfo.value)
     assert "maps 2 column names the fixations table doesn't have" in message
-    assert "fix_schema['x'] = 'GAZE_X': no such column" in message
-    assert "fix_schema['y'] = 'GAZE_Y': no such column" in message
+    assert "fixation_schema['x'] = 'GAZE_X': no such column" in message
+    assert "fixation_schema['y'] = 'GAZE_Y': no such column" in message
 
 
 def test_schema_column_check_accepts_a_composite_trial_mapping():
@@ -251,13 +248,13 @@ def test_schema_column_check_accepts_a_composite_trial_mapping():
     schema["trial"] = ["participant_id", "TRIAL_INDEX"]
     # Both tables take the same composite, so each screen's words and fixations
     # name one reading.
-    fix_schema = api.propose_schema(fix_raw, "fixations")
-    fix_schema["trial"] = ["participant_id", "TRIAL_INDEX"]
+    fixation_schema = api.propose_schema(fix_raw, "fixations")
+    fixation_schema["trial"] = ["participant_id", "TRIAL_INDEX"]
     words, _fixations = sps.load_scanpath_data(
         words=words_raw,
         fixations=fix_raw,
         word_schema=schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
     # The demo's reader ids hold a `_` ("l37_273"), escaped inside the
@@ -352,7 +349,7 @@ def test_plot_scanpath_returns_figure(sample):
         words, fixations, {"participants": [pid], "trials": [tid]}
     )
     fig = sps.plot_scanpath(
-        words, fixations, pid, tid, canvas_size=(2560, 1440), show_words=True
+        words, fixations, pid, tid, canvas_size=(2560, 1440), show_word_boxes=True
     )
     assert isinstance(fig, go.Figure)
     # One box shape per word of the trial, plus the plot-border rect — and the
@@ -378,7 +375,7 @@ def test_plot_scanpath_overrides(sample):
         fixations,
         pid,
         tid,
-        show_words=True,
+        show_word_boxes=True,
         show_heatmap=True,
         heatmap_metric="counts",
     )
@@ -494,7 +491,7 @@ def test_plot_scanpath_filters_raw_gaze(sample):
 
 
 def _fifth_to_twelfth(trial_fixations: pd.DataFrame) -> tuple[int, int]:
-    """The ``fix_index_range`` of a screen's 5th to 12th fixation.
+    """The ``fixation_index_range`` of a screen's 5th to 12th fixation.
 
     ``order_in_trial`` counts across the reading's screens, so the paragraph's
     first fixation follows those of the screens before it."""
@@ -502,7 +499,7 @@ def _fifth_to_twelfth(trial_fixations: pd.DataFrame) -> tuple[int, int]:
     return first + 4, first + 11
 
 
-def test_plot_scanpath_fix_index_range_windows_the_trial(sample):
+def test_plot_scanpath_fixation_index_range_windows_the_trial(sample):
     """Headless: draw only fixations start..end (1-based, inclusive)."""
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -511,7 +508,12 @@ def test_plot_scanpath_fix_index_range_windows_the_trial(sample):
     )
     window_range = _fifth_to_twelfth(trial_fixations)
     fig = sps.plot_scanpath(
-        words, fixations, pid, tid, show_heatmap=False, fix_index_range=window_range
+        words,
+        fixations,
+        pid,
+        tid,
+        show_heatmap=False,
+        fixation_index_range=window_range,
     )
     (markers,) = [t for t in fig.data if t.mode and "markers" in t.mode]
     window = trial_fixations[trial_fixations["order_in_trial"].between(*window_range)]
@@ -520,14 +522,16 @@ def test_plot_scanpath_fix_index_range_windows_the_trial(sample):
     assert list(markers.y) == list(window["y"])
 
 
-def test_animate_scanpath_fix_index_range_windows_the_replay(sample):
+def test_animate_scanpath_fixation_index_range_windows_the_replay(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
     _, trial_fixations = data_module.filter_data(
         words, fixations, {"participants": [pid], "trials": [tid]}
     )
     window_range = _fifth_to_twelfth(trial_fixations)
-    fig = sps.animate_scanpath(words, fixations, pid, tid, fix_index_range=window_range)
+    fig = sps.animate_scanpath(
+        words, fixations, pid, tid, fixation_index_range=window_range
+    )
     assert len(fig.frames[-1].data[0].x) == 8
 
 
@@ -543,7 +547,7 @@ def test_non_realtime_animation_is_labeled_as_an_illustration(sample):
     assert not (realtime.layout.meta or {}).get("illustration", False)
 
 
-def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
+def test_fixation_index_range_rejects_a_window_that_selects_nothing(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
     _, trial_fixations = data_module.filter_data(
@@ -554,13 +558,13 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
     last = int(trial_fixations["order_in_trial"].max())
     with pytest.raises(ValueError, match="selects no fixations") as excinfo:
         sps.plot_scanpath(
-            words, fixations, pid, tid, fix_index_range=(last + 1, last + 10)
+            words, fixations, pid, tid, fixation_index_range=(last + 1, last + 10)
         )
     assert f"has {n} fixations (order_in_trial {first}–{last})" in str(excinfo.value)
     with pytest.raises(ValueError, match="start 12 is after end 5"):
-        sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=(12, 5))
+        sps.plot_scanpath(words, fixations, pid, tid, fixation_index_range=(12, 5))
     with pytest.raises(ValueError, match=r"must be a \(start, end\) pair"):
-        sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=20)
+        sps.plot_scanpath(words, fixations, pid, tid, fixation_index_range=20)
 
 
 @pytest.mark.parametrize(
@@ -568,18 +572,21 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
     [(0, 3), (1.5, 3), (True, 3), (1, float("inf")), ("1.0000000000000000001", 3)],
 )
 def test_fixation_window_requires_positive_whole_indices(sample, bad):
-    from scanpath_studio import view_links
-    from scanpath_studio.session_keys import COMPARE_FIX_RANGE_PARAM, FIX_RANGE_PARAM
-    from scanpath_studio.settings_kinds import read_link_value
+    from scanpath_studio.figures import view_links
+    from scanpath_studio.figures.settings_kinds import read_link_value
+    from scanpath_studio.shared.session_keys import (
+        COMPARE_FIX_RANGE_PARAM,
+        FIX_RANGE_PARAM,
+    )
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
-    with pytest.raises(ValueError, match="fix_index_range"):
-        sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=bad)
-    with pytest.raises(ValueError, match="fix_index_range"):
-        view_links._fix_index_range(bad)
+    with pytest.raises(ValueError, match="fixation_index_range"):
+        sps.plot_scanpath(words, fixations, pid, tid, fixation_index_range=bad)
+    with pytest.raises(ValueError, match="fixation_index_range"):
+        view_links._fixation_index_range(bad)
     for param in (FIX_RANGE_PARAM, COMPARE_FIX_RANGE_PARAM):
-        with pytest.raises(ValueError, match="fix_index_range"):
+        with pytest.raises(ValueError, match="fixation_index_range"):
             read_link_value(param, ",".join(map(str, bad)))
 
 
@@ -591,7 +598,7 @@ def test_full_decimal_window_draws_the_original_without_a_subset_label(sample):
     )
     order = reading["order_in_trial"]
     full = (f"{bound}.0" for bound in (int(order.min()), int(order.max())))
-    figure = sps.plot_scanpath(words, fixations, pid, tid, fix_index_range=full)
+    figure = sps.plot_scanpath(words, fixations, pid, tid, fixation_index_range=full)
     assert "fixation subset" not in (figure.layout.meta or {}).get(
         "illustration_reasons", []
     )
@@ -610,7 +617,7 @@ def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
 def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
     """``fixation_opacity=None`` is the option's default in the static figure
     and in the replay alike."""
-    from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
+    from scanpath_studio.figures.figure_style import DEFAULT_FIXATION_OPACITY
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -740,7 +747,7 @@ def test_figure_options_cover_every_builder_keyword():
     static = api.figure_options()
     assert set(static) == set(figure_defaults.STATIC_FIGURE_PARAMS)
     assert static["show_heatmap"] is False  # the app's Scanpath design
-    assert static["show_words"] is False  # overrides the builder's True
+    assert static["show_word_boxes"] is False  # overrides the builder's True
     assert static["heatmap_style"] == "Word boxes"  # builder default, no override
     animation = api.figure_options("animation")
     assert set(animation) == set(figure_defaults.ANIMATION_FIGURE_PARAMS)
@@ -873,17 +880,17 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
     assert all(
         cat["mode"] == "Off" for cat in app_settings["fixation_flags"].values()
     )  # ≡ fixation_flags=None
-    assert app_settings["saccade_class_colors"] == {
+    assert app_settings["saccade_type_colors"] == {
         name: figure_style.SACCADE_CLASS_COLORS[name]
-        for name in app_settings["saccade_class_colors"]
-    }  # ≡ saccade_class_colors=None (plots merges over SACCADE_CLASS_COLORS)
+        for name in app_settings["saccade_type_colors"]
+    }  # ≡ saccade_type_colors=None (plots merges over SACCADE_CLASS_COLORS)
     # The app's Highlight words switch starts off ("None"); the API leaves the
     # style at "Mark text" and highlights nothing by naming no column. With no
     # column on either side the style marks nothing.
-    assert app_settings["critical_span_style"] == "None"
+    assert app_settings["highlight_style"] == "None"
     assert effective(app_settings, "highlight_column") is None
     assert effective(headless, "highlight_column") is None
-    equivalent = {"fixation_flags", "saccade_class_colors", "critical_span_style"}
+    equivalent = {"fixation_flags", "saccade_type_colors", "highlight_style"}
 
     differing = {
         key
@@ -933,7 +940,7 @@ def test_animation_shares_the_static_defaults(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
     anim = sps.animate_scanpath(
-        words, fixations, pid, tid, canvas_size=(2560, 1440), show_order=False
+        words, fixations, pid, tid, canvas_size=(2560, 1440), show_fixation_index=False
     )
     assert tuple(anim.layout.xaxis.range) == (0, 2560)
     trail = [t for t in anim.data if t.name == "Scanpath A"]
@@ -1032,17 +1039,17 @@ def test_animate_scanpath_no_autoplay_saves_paused(sample, tmp_path):
 
 def test_compute_word_metrics_matches_the_hand_traced_trial():
     """Every measure the API returns on the synthetic ground-truth trial, against
-    the values hand-traced in scanpath_studio/synthetic.py."""
+    the values hand-traced in scanpath_studio/dataio/synthetic.py."""
     words = make_synthetic_words()
     fixations = make_synthetic_fixations()
     metrics = sps.compute_word_metrics(words, fixations).set_index("word_id")
     for column in (
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
         "n_fixations",
-        "skip_flag",
+        "first_pass_skip_flag",
         "regression_in_flag",
         "regression_out_flag",
     ):
@@ -1096,7 +1103,7 @@ def test_analysis_tables_exposes_complete_family(sample):
 def test_analysis_tables_computes_no_reading_measures(sample):
     """`word_measures` is the words table as it came — the
     measures the dataset brought — and a words table with none leaves it out."""
-    from scanpath_studio.data import READING_MEASURE_COLUMNS
+    from scanpath_studio.dataio.data import READING_MEASURE_COLUMNS
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*sample)
@@ -1111,8 +1118,8 @@ def test_analysis_tables_summaries_match_the_data_page(sample, brought):
     page build the same summaries, from the per-word measures (brought or
     computed): a words table that brought no measures still gives each reader
     a skip and a regression-in rate, and question accuracy is kept."""
-    from scanpath_studio.data import READING_MEASURE_COLUMNS, frame_fingerprint
-    from scanpath_studio.data_page import (
+    from scanpath_studio.dataio.data import READING_MEASURE_COLUMNS, frame_fingerprint
+    from scanpath_studio.ui.data_page import (
         _c_derived_tables,
     )
     from tests.conftest import demo_text_slice
@@ -1179,18 +1186,27 @@ def test_save_figure_refuses_frames_without_a_replay_clock(tmp_path):
 
 
 def test_save_figure_forwards_size(tmp_path, monkeypatch):
-    """width/height/scale reach Kaleido for raster output (no Chrome needed)."""
+    """A size enlarges the whole figure: the layout stays, the scale follows."""
     captured = {}
-    fig = go.Figure()
+    fig = go.Figure(layout={"width": 960, "height": 540})
 
     def raster(_figure, *, fmt, **kwargs):
         assert fmt == "png"
         captured.update(kwargs)
         return b"raster"
 
-    monkeypatch.setattr("scanpath_studio.export.render_static_figure_bytes", raster)
-    sps.save_figure(fig, tmp_path / "fig.png", scale=1, width=900, height=600)
-    assert captured == {"scale": 1, "width": 900, "height": 600}
+    monkeypatch.setattr(
+        "scanpath_studio.figures.export.render_static_figure_bytes", raster
+    )
+    sps.save_figure(fig, tmp_path / "fig.png")
+    assert captured == {"scale": 2, "width": 960, "height": 540}
+    sps.save_figure(fig, tmp_path / "fig.png", width=1920, height=1080)
+    assert captured == {"scale": 2, "width": 960, "height": 540}
+    sps.save_figure(fig, tmp_path / "fig.png", width=480, scale=3)
+    assert captured == {"scale": 1.5, "width": 960, "height": 540}
+    # Of another shape, the figure keeps its size against the text in it.
+    sps.save_figure(fig, tmp_path / "fig.png", width=1920, height=1200)
+    assert captured == {"scale": 2, "width": 960, "height": 600}
 
 
 def test_save_figure_reports_installed_renderer_readiness_separately(
@@ -1199,7 +1215,7 @@ def test_save_figure_reports_installed_renderer_readiness_separately(
     import kaleido
     import plotly.graph_objects as go
 
-    from scanpath_studio import animation_export
+    from scanpath_studio.figures import animation_export
 
     destination = tmp_path / "figure.svg"
     monkeypatch.setattr(animation_export, "chrome_available", lambda: False)
@@ -1229,7 +1245,7 @@ def test_save_figure_layers_one_file_per_layer(sample, tmp_path, monkeypatch):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
     fig = sps.plot_scanpath(
-        words, fixations, pid, tid, show_heatmap=True, show_words=True
+        words, fixations, pid, tid, show_heatmap=True, show_word_boxes=True
     )
 
     def fake_save(f, path, **kw):
@@ -1359,7 +1375,7 @@ def test_a_failed_layer_export_leaves_no_empty_folder(tmp_path, monkeypatch):
 def test_a_palette_is_found_by_any_of_its_names(spelling):
     """A palette is found by its name (US spelling) or short name, any case."""
     from scanpath_studio.api import resolve_palette
-    from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.figures.figure_style import PALETTES
 
     name = resolve_palette(spelling)
     assert name in PALETTES and "print" in name.lower()
@@ -1380,7 +1396,7 @@ def test_an_unknown_schema_key_is_named_with_its_field():
         api.load_scanpath_data(
             words=None,
             fixations=fixations,
-            fix_schema={
+            fixation_schema={
                 "participant": "p",
                 "trial": "t",
                 "x_pos": "X",

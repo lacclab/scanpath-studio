@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import caller_frames
-from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+from scanpath_studio.dataio import caller_frames
+from scanpath_studio.dataio.synthetic import (
+    make_synthetic_fixations,
+    make_synthetic_words,
+)
 
 
 @pytest.mark.parametrize(

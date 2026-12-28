@@ -6,9 +6,12 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, data, export, fixation_source, preprocessing
-from scanpath_studio.data_fields import TableKind
-from tests.conftest import infer_fix_schema
+from scanpath_studio import api
+from scanpath_studio.analysis import preprocessing
+from scanpath_studio.dataio import data, fixation_source
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures import export
+from tests.conftest import infer_fixation_schema
 
 
 def load_reading(tmp_path):
@@ -75,12 +78,12 @@ def test_remapping_retains_only_previously_recorded_input_cells():
     raw = pd.DataFrame(
         [{"participant_id": "p", "trial_id": "t", "x": 21, "y": 20, "FPOGD": 0.04}]
     )
-    schema = infer_fix_schema(raw)
+    schema = infer_fixation_schema(raw)
     ordinary = data.normalize(TableKind.FIXATIONS, raw, schema).frame
     recorded = data.normalize(
         TableKind.FIXATIONS, raw, schema, keep_source_cells=True
     ).frame
-    mapping = infer_fix_schema(ordinary)
+    mapping = infer_fixation_schema(ordinary)
 
     remapped = data.remap_normalized_frame(ordinary, mapping, kind="fixations").frame
     assert not fixation_source.PRIVATE_COLUMNS.intersection(ordinary)
@@ -169,8 +172,8 @@ def test_duplicate_filenames_are_distinct_even_with_filtered_records():
     import numpy as np
     import pandas as pd
 
-    from scanpath_studio import fixation_source as src
-    from scanpath_studio.data import shareable_frame
+    from scanpath_studio.dataio import fixation_source as src
+    from scanpath_studio.dataio.data import shareable_frame
 
     raw = pd.DataFrame({"x": [1, 2, 3, 4]})
     raw.attrs[src.FILE_SPANS] = (("a.csv", 2), ("a.csv", 2))

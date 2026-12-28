@@ -183,9 +183,9 @@ def test_render_forwards_saccade_color_by_type(tmp_path, monkeypatch):
         ]
     )
     assert captured["saccade_color_mode"] == "By type"
-    assert captured["saccade_class_colors"]["regression"] == "#000000"
+    assert captured["saccade_type_colors"]["regression"] == "#000000"
     # Untouched classes keep their default palette colour.
-    assert captured["saccade_class_colors"]["forward"] != "#000000"
+    assert captured["saccade_type_colors"]["forward"] != "#000000"
 
 
 def test_render_forwards_heatmap_norm(tmp_path, monkeypatch):
@@ -419,7 +419,7 @@ def test_render_animate_forwards_every_option_the_replay_takes(tmp_path, monkeyp
     assert set(captured) - {"palette"} <= set(api.figure_options("animation")) | {
         "playback_speed",
         "autoplay",
-        "fix_index_range",
+        "fixation_index_range",
         "illustration_label",
         "canvas_size",
         "base_font_size",
@@ -567,7 +567,7 @@ def test_render_separable_layers_skips_html(tmp_path, monkeypatch, capsys):
 
 
 def test_render_from_files(tmp_path):
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     words_raw, fix_raw = data_module.load_sample_data()
     words_path = tmp_path / "ia.csv"
@@ -593,7 +593,7 @@ def test_render_from_files(tmp_path):
 def test_render_multipart_manifest_lists_and_renders_all_screens(tmp_path, capsys):
     import json
 
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     words["page_code"] = words.pop("screen_id")
@@ -635,10 +635,10 @@ def test_render_multipart_manifest_lists_and_renders_all_screens(tmp_path, capsy
         str(words_path),
         "--fixations",
         str(fixations_path),
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         str(manifest_path),
     ]
-    cli.main([*common, "--list-parts"])
+    cli.main([*common, "--list-screens"])
     assert "intro" in capsys.readouterr().out
 
     output = tmp_path / "parent.html"
@@ -678,7 +678,7 @@ def test_render_multipart_manifest_lists_and_renders_all_screens(tmp_path, capsy
 
 def test_render_fixations_only_multifile(tmp_path):
     """Fixations-only, multi-file glob input renders without a words table."""
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     _, fix_raw = data_module.load_sample_data()
     for pid, group in fix_raw.groupby("participant_id"):
@@ -697,7 +697,7 @@ def test_render_potec_conflicts_with_other_inputs():
 def test_render_potec_narrows_by_the_text_in_a_reader_text_trial(tmp_path, monkeypatch):
     """A PoTeC trial is ``<reader>_<text>``; ``-t 0_b0`` loads text b0
     and renders that reader's reading of it."""
-    from scanpath_studio import potec
+    from scanpath_studio.dataio import potec
 
     calls = []
     real = potec.load_potec
@@ -768,7 +768,11 @@ def _write_tiny_potec(root) -> None:
 
 
 def test_render_authoring_json(tmp_path):
-    from scanpath_studio.authoring import authoring_json, default_events, layout_text
+    from scanpath_studio.figures.authoring import (
+        authoring_json,
+        default_events,
+        layout_text,
+    )
 
     words = layout_text("alpha beta")
     source = tmp_path / "authored.json"
@@ -783,7 +787,7 @@ def test_render_authoring_json(tmp_path):
 def test_analyze_and_corpus_commands(tmp_path):
     import pandas as pd
 
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*data_module.load_sample_data())
@@ -832,7 +836,7 @@ def _seed_cache(state_dir):
     """Write a cache the way a local app session would."""
     import pandas as pd
 
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     session = {
         "_datasets": {
@@ -1183,7 +1187,7 @@ def test_render_refuses_c_s_dataset_flags_it_cannot_use(tmp_path):
     with pytest.raises(SystemExit, match="maps a table"):
         cli.main(
             _compare_with_c(
-                "--compare-words-c", words_c, "--compare-fix-schema-c", "{}"
+                "--compare-words-c", words_c, "--compare-fixation-schema-c", "{}"
             )
         )
 
@@ -1254,7 +1258,7 @@ def test_compare_setup_snapshot_comes_from_a_stated_canvas_only():
     screen to `api.compare_scanpaths`, which reads it off the data. Nothing
     else builds one: a snapshot around the *default* canvas (ASSUMED) would
     replace the data's own screen in the gate with one nobody stated."""
-    from scanpath_studio.experimental_setup import Provenance, setups_comparable
+    from scanpath_studio.dataio.experimental_setup import Provenance, setups_comparable
 
     assert cli._compare_setup_snapshot(None) is None
     stated = cli._compare_setup_snapshot((1680, 1050))
@@ -1319,20 +1323,20 @@ def test_an_explicit_flag_wins_over_the_illustration_preset(tmp_path, monkeypatc
         ],
     )
     assert captured["color_by"] == "line"
-    assert captured["show_word_labels"] is False
+    assert captured["show_text"] is False
     assert captured["saccade_color_mode"] == "By type"
     # What the command didn't state still comes from the preset.
-    assert captured["show_words"] is False
+    assert captured["show_word_boxes"] is False
     assert captured["saccade_render_mode"] == "Arc"
 
 
 def test_the_illustration_preset_alone_is_unchanged(tmp_path, monkeypatch):
-    from scanpath_studio.figure_style import UNIFORM_COLOR_FIELD
+    from scanpath_studio.figures.figure_style import UNIFORM_COLOR_FIELD
 
     captured = _captured_static(tmp_path, monkeypatch, ["--illustration"])
     assert captured["color_by"] == UNIFORM_COLOR_FIELD
-    assert captured["show_word_labels"] is True
-    assert captured["show_words"] is False
+    assert captured["show_text"] is True
+    assert captured["show_word_boxes"] is False
     assert captured["saccade_color_mode"] == "One color"
 
 
@@ -1553,20 +1557,22 @@ def _captured_static(tmp_path, monkeypatch, argv):
 def test_render_forwards_the_fixation_index_window(tmp_path, monkeypatch):
     """The fixation-index window has a `render` flag, so the CLI draws the
     same window the Python form does, not the whole trial."""
-    captured = _captured_static(tmp_path, monkeypatch, ["--fix-index-range", "3:9"])
-    assert captured["fix_index_range"] == (3, 9)
+    captured = _captured_static(
+        tmp_path, monkeypatch, ["--fixation-index-range", "3:9"]
+    )
+    assert captured["fixation_index_range"] == (3, 9)
 
 
 def test_the_replay_takes_the_fixation_index_window_too(tmp_path, monkeypatch):
     captured = _captured_static(
-        tmp_path, monkeypatch, ["--animate", "--fix-index-range", "2:5"]
+        tmp_path, monkeypatch, ["--animate", "--fixation-index-range", "2:5"]
     )
-    assert captured["fix_index_range"] == (2, 5)
+    assert captured["fixation_index_range"] == (2, 5)
 
 
 def test_a_comparison_takes_the_fixation_index_window_too(tmp_path, monkeypatch):
-    """The compare branch passes `fix_index_range` to `compare_scanpaths`, so
-    `--compare-participant … --fix-index-range 1:10` does not draw both whole trials."""
+    """The compare branch passes `fixation_index_range` to `compare_scanpaths`, so
+    `--compare-participant … --fixation-index-range 1:10` does not draw both whole trials."""
     from scanpath_studio import api
 
     captured = {}
@@ -1590,30 +1596,30 @@ def test_a_comparison_takes_the_fixation_index_window_too(tmp_path, monkeypatch)
             _SAMPLE_PARTICIPANT,
             "--compare-trial",
             _SAMPLE_TRIAL_B,
-            "--fix-index-range",
+            "--fixation-index-range",
             "1:10",
             "-o",
             str(out),
         ]
     )
-    assert captured["fix_index_range"] == (1, 10)
+    assert captured["fixation_index_range"] == (1, 10)
     assert out.exists()
 
 
 @pytest.mark.parametrize("bad", ["3", "0:9", "9:3", "a:b"])
 def test_a_malformed_fixation_index_window_is_refused(tmp_path, monkeypatch, bad):
     with pytest.raises(SystemExit):
-        _captured_static(tmp_path, monkeypatch, ["--fix-index-range", bad])
+        _captured_static(tmp_path, monkeypatch, ["--fixation-index-range", bad])
 
 
 def test_render_forwards_the_critical_span_pair(tmp_path, monkeypatch):
     captured = _captured_static(
         tmp_path,
         monkeypatch,
-        ["--highlight-column", "is_critical", "--critical-span-style", "mark-border"],
+        ["--highlight-column", "is_critical", "--highlight-style", "mark-border"],
     )
     assert captured["highlight_column"] == "is_critical"
-    assert captured["critical_span_style"] == "Mark border"
+    assert captured["highlight_style"] == "Mark border"
 
 
 def test_an_empty_highlight_column_means_highlight_nothing(tmp_path, monkeypatch):
@@ -1662,7 +1668,7 @@ def test_a_malformed_fixation_flag_is_refused(tmp_path, monkeypatch, bad):
 # ---------------------------------------------------------------------------
 def _renamed_sample(tmp_path):
     """The raw demo with its id/box columns renamed past auto-detection."""
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     words, fixations = data_module.load_sample_data()
     words = words.rename(
@@ -1727,8 +1733,8 @@ def test_render_maps_unrecognised_columns_with_the_schema_flags(tmp_path):
         "top": "t",
         "bottom": "b",
     }
-    fix_schema_path = tmp_path / "fix_schema.json"
-    fix_schema_path.write_text(
+    fixation_schema_path = tmp_path / "fixation_schema.json"
+    fixation_schema_path.write_text(
         json.dumps(
             {
                 "participant": "participant_id",
@@ -1750,8 +1756,8 @@ def test_render_maps_unrecognised_columns_with_the_schema_flags(tmp_path):
             str(fix_path),
             "--word-schema",
             json.dumps(word_schema),
-            "--fix-schema",
-            str(fix_schema_path),
+            "--fixation-schema",
+            str(fixation_schema_path),
             "-o",
             str(out),
         ]
@@ -1927,7 +1933,7 @@ def test_analyze_writes_a_readable_cleaning_qa_with_preprocessing_off(tmp_path):
     `pd.read_csv` refuses."""
     import pandas as pd
 
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*data_module.load_sample_data())
@@ -1957,7 +1963,7 @@ def test_analyze_writes_a_readable_cleaning_qa_with_preprocessing_off(tmp_path):
 def test_analyze_keeps_the_preprocessing_report_when_it_ran(tmp_path):
     import pandas as pd
 
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*data_module.load_sample_data())
@@ -2045,12 +2051,12 @@ def test_streamlit_flags_and_script_paths_still_launch_the_app(monkeypatch):
 
 
 def test_the_sample_help_names_the_readers_it_ships(capsys):
-    """The demo is two participants, every one with fixations."""
+    """The demo is four participants, every one with fixations."""
     with pytest.raises(SystemExit):
         cli.main(["render", "--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "3-participant" not in out and "3 readers" not in out
-    assert "2 participants, 12 trials each" in out
+    assert "36 trials by 4 participants" in out
 
 
 # ---------------------------------------------------------------------------
@@ -2314,7 +2320,7 @@ def test_check_counts_every_demo_sample_and_reports_recorded_position_gaps(capsy
     cli.main(["check", "--sample"])
     report = capsys.readouterr().out
     assert "[note] Raw-gaze samples" in report
-    assert "19,043 of 640,441 rows in 18 trials" in report
+    assert "32,759 of 1,286,082 rows in 30 trials" in report
 
 
 def test_check_needs_an_input():
@@ -2324,18 +2330,22 @@ def test_check_needs_an_input():
         cli.main(["check", "--sample", "--words", "w.csv"])
 
 
-def test_style_spec_reads_a_box_color():
+def test_style_spec_reads_a_word_box_color():
     from scanpath_studio.cli import _parse_style_spec
 
-    assert _parse_style_spec(["box_color=#abcdef"], "--style-a") == {
-        "box_color": "#abcdef"
+    assert _parse_style_spec(["word_box_color=#abcdef"], "--style-a") == {
+        "word_box_color": "#abcdef"
     }
     with pytest.raises(SystemExit):
-        _parse_style_spec(["box_color=red"], "--style-a")
+        _parse_style_spec(["word_box_color=red"], "--style-a")
 
 
 def test_version_command_names_the_build_and_install(capsys):
-    from scanpath_studio.build_info import INSTALL_KINDS, build_info, install_kind
+    from scanpath_studio.shared.build_info import (
+        INSTALL_KINDS,
+        build_info,
+        install_kind,
+    )
 
     cli.main(["version"])
     out = capsys.readouterr().out.splitlines()
@@ -2347,7 +2357,7 @@ def test_version_command_names_the_build_and_install(capsys):
 
 
 def test_version_check_prints_the_answer(capsys, monkeypatch):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     release = updates.Release(
         "99.0.0",
@@ -2367,7 +2377,7 @@ def test_version_check_prints_the_answer(capsys, monkeypatch):
 
 
 def test_version_check_waits_as_long_as_it_is_told(capsys, monkeypatch):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     waited = []
 
@@ -2382,7 +2392,7 @@ def test_version_check_waits_as_long_as_it_is_told(capsys, monkeypatch):
 
 
 def test_a_failed_version_check_exits_1(capsys, monkeypatch):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     def offline(timeout=5.0):
         raise updates.UpdateCheckError(

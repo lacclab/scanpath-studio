@@ -66,7 +66,7 @@ def teardown_module():
 
 
 def _cached_functions():
-    for path in sorted(PACKAGE.glob("*.py")):
+    for path in sorted(PACKAGE.rglob("*.py")):
         for fn in _decorated(path.read_text(encoding="utf-8")):
             yield path.name, fn
 

@@ -6,9 +6,9 @@ check, so a change is seen *working*, not only compiling. A feature option is
 checked on all four surfaces by passing its spelling on each:
 
     uv run --extra test python scripts/verify_change.py \\
-        --check-option order_label_position=below \\
-        --render-args "--order-label-position below" \\
-        --api-kwargs '{"order_label_position": "below"}'
+        --check-option fixation_index_position=below \\
+        --render-args "--fixation-index-position below" \\
+        --api-kwargs '{"fixation_index_position": "below"}'
 
 Without options it checks the defaults: the three views draw without an
 exception, ``render --sample`` writes a figure, and ``plot_scanpath`` builds
@@ -43,8 +43,8 @@ def _check_app(
 ) -> list[tuple[str, bool, str]]:
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
-    from scanpath_studio.settings_kinds import read_link_value
+    from scanpath_studio.figures.settings_kinds import read_link_value
+    from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 
     results = []
     for view in (VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA):
@@ -157,8 +157,8 @@ def _requested_links(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The deep link to open, and the figure settings it should land on."""
-    from scanpath_studio import session_keys as sk
-    from scanpath_studio.view_request import LINK_ALIASES, link_params
+    from scanpath_studio.figures.view_request import LINK_ALIASES, link_params
+    from scanpath_studio.shared import session_keys as sk
 
     known = (
         sk.URL_PRESET_PARAMS

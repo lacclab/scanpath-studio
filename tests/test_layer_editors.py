@@ -5,15 +5,15 @@ from __future__ import annotations
 from plotly.colors import get_colorscale
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import tabs
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.figures.figure_style import (
     COLORSCALE_NOTES,
     CUSTOM_PALETTE,
     DEFAULT_PALETTE,
     palette_settings,
 )
-from scanpath_studio.plots import _colorscale_as_drawn
+from scanpath_studio.figures.plots import _colorscale_as_drawn
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 
@@ -154,7 +154,11 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
     for layer, common, details in (
         (
             "fix",
-            ("global_color_by", "global_marker_size_range", "global_show_order"),
+            (
+                "global_color_by",
+                "global_marker_size_range",
+                "global_show_fixation_index",
+            ),
             (
                 "plot_detail_fix_marker",
                 "plot_detail_fix_duration",
@@ -169,7 +173,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         ),
         (
             "stim",
-            ("global_show_word_labels", "global_redact_text"),
+            ("global_show_text", "global_redact_text"),
             (
                 "plot_detail_stim_text",
                 "plot_detail_stim_highlight",

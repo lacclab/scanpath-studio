@@ -25,9 +25,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio
-from scanpath_studio import aggregation, api, caller_frames, cli, plots
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.synthetic import make_multipart_synthetic_data
+from scanpath_studio import api, cli
+from scanpath_studio.analysis import aggregation
+from scanpath_studio.dataio import caller_frames
+from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
 
 SAMPLE = Path(scanpath_studio.__file__).parent / "sample_data"
 
@@ -61,7 +64,7 @@ class Shape:
                 self.words,
                 self.fixations,
                 word_schema=self.schemas.get("word_schema"),
-                fix_schema=self.schemas.get("fix_schema"),
+                fixation_schema=self.schemas.get("fixation_schema"),
                 names="canonical",
             )
         raw_gaze = (
@@ -208,7 +211,7 @@ def _text_word_ids() -> Shape:
                 "height": "height",
                 "measure_tfd": "dwell",
             },
-            "fix_schema": common | {"word_id": "fix_ia", "duration": "duration"},
+            "fixation_schema": common | {"word_id": "fix_ia", "duration": "duration"},
         },
         readings={("r1", "t1"): 3},
         fixation_x=(25.0, 225.0, 125.0),
@@ -257,7 +260,7 @@ def _composite_trial_id() -> Shape:
             "word_schema": api.propose_schema(words, "words")
             | trial
             | {"measure_tfd": "dwell_time"},
-            "fix_schema": api.propose_schema(fixations, "fixations") | trial,
+            "fixation_schema": api.propose_schema(fixations, "fixations") | trial,
         },
         readings={("r1", "block\\_A_B"): 1, ("r1", "block_A\\_B"): 1},
         figures=2,
@@ -365,7 +368,7 @@ def _render(shape: Shape, tmp_path: Path, *extra: str) -> None:
     argv = ["render"]
     for name, flag, schema_flag, option in (
         ("words", "--words", "--word-schema", "word_schema"),
-        ("fixations", "--fixations", "--fix-schema", "fix_schema"),
+        ("fixations", "--fixations", "--fixation-schema", "fixation_schema"),
         ("raw_gaze", "--raw-gaze", None, None),
     ):
         frame = getattr(shape, name)
@@ -542,7 +545,7 @@ _SLICED = [name for name in SHAPES if name != "raw gaze only"]
 def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(name):
     """The app takes one reading out of the tables with `extract_trial`, the
     API with `caller_frames.select_trial`: both must return the same rows."""
-    from scanpath_studio.readings import extract_trial
+    from scanpath_studio.dataio.readings import extract_trial
 
     shape = SHAPES[name]()
     words, fixations, raw_gaze = shape.load()
@@ -569,7 +572,7 @@ def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(name):
 def test_ids_a_file_spells_as_numbers_slice_the_same_rows():
     """Reader and trial ids a file holds as numbers on some rows and text on
     others are read as one reading by both paths."""
-    from scanpath_studio.readings import extract_trial
+    from scanpath_studio.dataio.readings import extract_trial
 
     words = pd.DataFrame(
         {

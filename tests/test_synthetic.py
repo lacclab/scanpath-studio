@@ -10,14 +10,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.measures import (
+from scanpath_studio.analysis.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
     cluster_word_lines,
     compute_per_word_measures,
     fixation_in_text_mask,
 )
+from scanpath_studio.dataio.data_fields import TableKind
 from tests.synthetic_data import (
     EXPECTED,
     make_synthetic_fixations,
@@ -65,7 +65,7 @@ def test_per_word_measures_exact():
     measures = compute_per_word_measures(fix, words).set_index("word_id")
 
     for col in (
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
@@ -76,7 +76,7 @@ def test_per_word_measures_exact():
     for wid, exp in EXPECTED["n_fixations"].items():
         assert int(measures.loc[wid, "n_fixations"]) == exp, ("n_fixations", wid)
 
-    for col in ("skip_flag", "regression_in_flag", "regression_out_flag"):
+    for col in ("first_pass_skip_flag", "regression_in_flag", "regression_out_flag"):
         for wid, exp in EXPECTED[col].items():
             assert bool(measures.loc[wid, col]) == exp, (col, wid)
 
@@ -84,18 +84,18 @@ def test_per_word_measures_exact():
 def test_synthetic_source_through_app_pipeline():
     """The 'Synthetic test trial' data source must survive infer + normalize
     (the app's load path) and still yield the ground-truth measures."""
-    from scanpath_studio.data import compute_word_metrics, normalize
-    from scanpath_studio.synthetic import load_synthetic_data
-    from tests.conftest import infer_fix_schema, infer_word_schema
+    from scanpath_studio.dataio.data import compute_word_metrics, normalize
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
+    from tests.conftest import infer_fixation_schema, infer_word_schema
 
     words, fixations = load_synthetic_data()
     words_n = normalize(TableKind.WORDS, words, infer_word_schema(words)).frame
     fixations_n = normalize(
-        TableKind.FIXATIONS, fixations, infer_fix_schema(fixations)
+        TableKind.FIXATIONS, fixations, infer_fixation_schema(fixations)
     ).frame
     assert words_n["trial_id"].nunique() == 1
     measures = compute_word_metrics(words_n, fixations_n).set_index("word_id")
-    for wid, exp in EXPECTED["first_fixation_ms"].items():
-        assert float(measures.loc[wid, "first_fixation_ms"]) == float(exp)
+    for wid, exp in EXPECTED["first_fixation_duration_ms"].items():
+        assert float(measures.loc[wid, "first_fixation_duration_ms"]) == float(exp)
     for wid, exp in EXPECTED["total_fixation_duration_ms"].items():
         assert float(measures.loc[wid, "total_fixation_duration_ms"]) == float(exp)

@@ -15,11 +15,14 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, code_snippet, persistence, tabs, url_state, view_links
-from scanpath_studio.code_snippet import _comparable
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.link_defaults import expand
-from scanpath_studio.view_request import ViewRequest
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.figures import code_snippet, view_links
+from scanpath_studio.figures.code_snippet import _comparable
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.link_defaults import expand
+from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.ui import tabs, url_state
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
 
@@ -49,7 +52,8 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     view turns them into the builder's keywords."""
     import streamlit as st
 
-    from scanpath_studio import controls, rail_settings
+    from scanpath_studio.figures import rail_settings
+    from scanpath_studio.ui import controls
 
     words, fixations = sps.load_sample_data(names="canonical")
     first = fixations.iloc[0]
@@ -81,8 +85,8 @@ def _flags(figure: dict) -> dict:
 def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatch):
     """Every option a link carries reaches the figure the app builds as the
     value the script gave it."""
-    from scanpath_studio.plots import normalize_legend_layout
-    from scanpath_studio.selection import included_selection
+    from scanpath_studio.dataio.selection import included_selection
+    from scanpath_studio.figures.plots import normalize_legend_layout
 
     options = dict(LINKED)
     # Two spellings of the colour field: each on its own.
@@ -102,7 +106,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
     off_figure = {
         "line_spacing": state.get("global_line_spacing"),
         "scale_text_to_boxes": state.get("global_scale_text_to_boxes"),
-        "background_image_opacity": state.get("global_background_image_opacity"),
+        "stimulus_image_opacity": state.get("global_stimulus_image_opacity"),
         "anim_grid_step_ms": viz["anim_grid_step_ms"],
         "anim_max_frames": viz["anim_max_frames"],
         "grow_fixations": viz["anim_grow_fixations"],
@@ -122,7 +126,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
             assert _flags(got) == _flags(value), key
         elif key == "legend_layout":
             assert normalize_legend_layout(got) == normalize_legend_layout(value)
-        elif key == "saccade_class_colors":
+        elif key == "saccade_type_colors":
             # The rail colours every class but *other*.
             assert {cls: value[cls] for cls in got} == got, key
         else:
@@ -154,8 +158,8 @@ def test_a_link_and_share_write_the_same_view_alike(monkeypatch):
 
 
 def test_an_option_a_link_cannot_carry_is_named():
-    with pytest.raises(TypeError, match="background_image .*image file"):
-        sps.app_link("D", background_image="page.png")
+    with pytest.raises(TypeError, match="stimulus_image .*image file"):
+        sps.app_link("D", stimulus_image="page.png")
     with pytest.raises(TypeError, match="no figure option is called show_wrods"):
         sps.app_link("D", show_wrods=True)
     with pytest.raises(ValueError, match="fixation_opacity=7"):
@@ -165,7 +169,7 @@ def test_an_option_a_link_cannot_carry_is_named():
     with pytest.raises(ValueError, match="port"):
         sps.app_link("D", port=0)
     with pytest.raises(ValueError, match="other"):
-        sps.app_link("D", saccade_class_colors={"other": "#123456"})
+        sps.app_link("D", saccade_type_colors={"other": "#123456"})
     with pytest.raises(TypeError, match="title .*pattern"):
         sps.app_link("D", title="Pilot")
     # Values the app would read otherwise than `plot_scanpath` draws them.
@@ -199,7 +203,7 @@ def test_none_keeps_the_app_s_own_value():
     assert _query(
         sps.app_link(
             "D",
-            show_word_labels=None,
+            show_text=None,
             background_color=None,
             saccade_style=None,
             highlight_column=None,
@@ -209,8 +213,10 @@ def test_none_keeps_the_app_s_own_value():
 
 
 def test_illustration_is_plot_scanpath_s_design():
-    assert _query(sps.app_link("D", illustration=True, show_order=True)) == _query(
-        sps.app_link("D", **{**sps.ILLUSTRATION_PRESET, "show_order": True})
+    assert _query(
+        sps.app_link("D", illustration=True, show_fixation_index=True)
+    ) == _query(
+        sps.app_link("D", **{**sps.ILLUSTRATION_PRESET, "show_fixation_index": True})
     )
 
 
@@ -329,7 +335,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "trail_length",
         "estimate_onsets",
         "fixation_gap_ms",
-        "heatmap_range",
+        "heatmap_color_range",
         "highlight_tags",
         "highlight_text_color",
         "plot_frame_color",
@@ -398,7 +404,7 @@ def test_open_carries_the_window_and_the_player(capsys):
             "D",
             "--print",
             "--animate",
-            "--fix-index-range",
+            "--fixation-index-range",
             "2:9",
             "--illustration-label",
             "show",
@@ -411,7 +417,7 @@ def test_open_carries_the_window_and_the_player(capsys):
         sps.app_link(
             "D",
             animate=True,
-            fix_index_range=(2, 9),
+            fixation_index_range=(2, 9),
             illustration_label="show",
             playback_speed=2.0,
             autoplay=False,
@@ -560,7 +566,7 @@ def test_the_saved_names_reach_the_link(cache_dir):
     the link finds it by that name."""
     import json
 
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     words, fixations = sps.load_sample_data(names="canonical")
     sps.add_dataset("Pilot 3", words, fixations, select=False)
@@ -587,9 +593,9 @@ def test_every_figure_option_is_linked_or_named_unlinkable(kind):
 
 def test_link_can_hide_every_saccade_type(monkeypatch):
     figure, _, _ = _rail_figure(
-        _query(sps.app_link("D", saccade_classes=[])), monkeypatch
+        _query(sps.app_link("D", saccade_types=[])), monkeypatch
     )
-    assert list(figure["saccade_classes"]) == []
+    assert list(figure["saccade_types"]) == []
 
 
 @pytest.mark.parametrize(
@@ -619,7 +625,8 @@ def test_ready_requires_streamlit_health_body(monkeypatch, status, body, ready):
 
 
 def test_script_corpus_names_cover_the_live_registry():
-    from scanpath_studio import corpora, dataset_registry
+    from scanpath_studio.dataio import corpora
+    from scanpath_studio.ui import dataset_registry
 
     assert corpora.PUBLIC_DATASET_NAMES == {
         label: spec["short"]
@@ -710,7 +717,7 @@ def _cli_url(command: str, capsys) -> str:
 def test_the_rail_s_keywords_come_back_from_its_session_keys(name):
     """`state_options` is the way back from `options_state`: the keywords it
     names set the keys they were read from."""
-    if name == "fix_index_range":
+    if name == "fixation_index_range":
         pytest.skip("the caller's: it belongs to one reading")
     state = view_links.options_state({name: LINKED[name]})
     again = view_links.options_state(view_links.state_options(state))
@@ -725,7 +732,7 @@ def test_the_code_opens_the_same_link_in_python_and_on_the_cli(by_type, capsys):
     options["saccade_color_mode"] = "By type" if by_type else "One color"
     if not by_type:
         # The flag switches the colours by type on, so the command omits it.
-        options.pop("saccade_class_colors")
+        options.pop("saccade_type_colors")
     view = ViewRequest(
         mode=Mode.REPLAY,
         settings=options,
@@ -764,14 +771,16 @@ def _written(state: dict, monkeypatch, *, explicit: bool = False):
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-@pytest.mark.parametrize("name", [None, *sorted(set(LINKED) - {"fix_index_range"})])
+@pytest.mark.parametrize(
+    "name", [None, *sorted(set(LINKED) - {"fixation_index_range"})]
+)
 def test_one_changed_setting_opens_alike_from_every_form(
     name, explicit, monkeypatch, capsys
 ):
     """A session with one setting off its default: the Python code sets what
     Share writes for it, and the command sets what the Python code does, but for
     what the panel says it can't."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     changed = view_links.options_state({name: LINKED[name]}) if name else {}
     state = {**controls.fresh_settings(), **changed}
@@ -796,13 +805,13 @@ def test_one_changed_setting_opens_alike_from_every_form(
     assert command.items() <= (extra | python).items()
     assert python.items() - command.items() <= unsaid.items()
     if not explicit:
-        assert set(code.cli_unsupported) <= {"saccade_class_colors"}
+        assert set(code.cli_unsupported) <= {"saccade_type_colors"}
 
 
 def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
     monkeypatch, capsys
 ):
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     state = {
         **controls.fresh_settings(),
@@ -817,22 +826,22 @@ def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
 
 
 def test_a_stimulus_switched_off_takes_its_layers_with_it(monkeypatch):
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     state = {
         **controls.fresh_settings(),
         "global_show_stimulus": False,
-        "global_critical_span_style": "Mark border",
+        "global_highlight_style": "Mark border",
     }
     code, _ = _written(state, monkeypatch)
-    assert "show_word_labels=False" in code.python
-    assert "critical_span_style" not in code.python
+    assert "show_text=False" in code.python
+    assert "highlight_style" not in code.python
 
 
 def test_every_setting_of_a_link_is_written_named_or_page_chrome():
     """A new link setting reaches the code that opens the app, or the note on
     what the code leaves out."""
-    from scanpath_studio.settings_kinds import LINK_FIELDS
+    from scanpath_studio.figures.settings_kinds import LINK_FIELDS
 
     written = {
         *view_links._SAME_VALUE.values(),
@@ -893,8 +902,8 @@ def test_every_built_in_dataset_has_a_name_the_code_can_open(monkeypatch):
     """The name the code gives a source is one `app_link` reads as that source."""
     import streamlit as st
 
-    from scanpath_studio.constants import AUTHOR_CHOICE
-    from scanpath_studio.dataset_registry import public_dataset_registry
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
+    from scanpath_studio.ui.dataset_registry import public_dataset_registry
 
     monkeypatch.setattr(st, "session_state", {})
     for choice in {*view_links.SHAREABLE_SOURCES, *public_dataset_registry()}:
@@ -973,7 +982,7 @@ def test_the_share_subtab_writes_the_code_for_the_open_view(share_app, capsys):
 def _share_panel():
     import streamlit as st
 
-    from scanpath_studio.url_state import _render_code_snippet_body
+    from scanpath_studio.ui.url_state import _render_code_snippet_body
 
     _render_code_snippet_body(st.session_state["choice"])
 
@@ -1020,11 +1029,11 @@ def test_the_window_is_named_only_once_it_was_cut():
     }
     view = ViewRequest(participant="p1", trial="t1")
     at, _ = _app_code_panel("Bundled demo", view, **chosen)
-    assert "fix_index_range" not in at.code[0].value
+    assert "fixation_index_range" not in at.code[0].value
     at, _ = _app_code_panel(
         "Bundled demo", view, **chosen, single_fix_range_user_set=True
     )
-    assert "fix_index_range=(3, 9)" in at.code[0].value
+    assert "fixation_index_range=(3, 9)" in at.code[0].value
 
 
 def test_a_comparisons_view_is_named_by_its_match():
@@ -1037,7 +1046,7 @@ def test_a_comparisons_view_is_named_by_its_match():
 
 
 def test_an_unsaved_drawing_has_no_name_to_open():
-    from scanpath_studio.constants import AUTHOR_CHOICE
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
 
     at, notes = _app_code_panel(AUTHOR_CHOICE, ViewRequest(participant="p", trial="t"))
     assert "Save this drawing" in notes

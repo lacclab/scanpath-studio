@@ -6,18 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import (
-    comparisons_tab,
-    data,
-    data_panel,
-    measures,
-    plots,
-    preprocessing,
-    replay_frames,
-    similarity,
-    tabs,
-)
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio.analysis import measures, preprocessing, similarity
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.figures import plots, replay_frames
+from scanpath_studio.ui import comparisons_tab, data_panel, tabs
 
 
 def _reading(onsets, durations) -> pd.DataFrame:
@@ -278,7 +271,7 @@ def _app():
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import api
-    from scanpath_studio.synthetic import example_import_tables
+    from scanpath_studio.dataio.synthetic import example_import_tables
     from tests.conftest import APP_SCRIPT
 
     words, fix = api.load_scanpath_data(*example_import_tables(), names="canonical")

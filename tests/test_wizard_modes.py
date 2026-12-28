@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio.mapping_ui import ADD_ATTEMPTED_KEY
+from scanpath_studio.ui.mapping_ui import ADD_ATTEMPTED_KEY
 from tests.conftest import APP_SCRIPT, pin_data_view
 from tests.element_tree import snapshot, write_snapshot
 
@@ -41,7 +41,7 @@ pytestmark = pytest.mark.timeout(300)
 def _sample() -> tuple[pd.DataFrame, pd.DataFrame]:
     """The bundled sample's first reader, two trials: EyeLink-named reports
     with conditions, linguistic features and reading measures to keep."""
-    from scanpath_studio.data import read_sample_tables
+    from scanpath_studio.dataio.data import read_sample_tables
 
     words, fixations = read_sample_tables()
     reader = fixations["participant_id"].iloc[0]
@@ -70,7 +70,7 @@ def _sample() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _raw_gaze(fixations: pd.DataFrame) -> pd.DataFrame:
-    from scanpath_studio.data import read_sample_raw_gaze
+    from scanpath_studio.dataio.data import read_sample_raw_gaze
 
     raw = read_sample_raw_gaze()
     trials = set(fixations["unique_trial_id"])
@@ -375,7 +375,7 @@ CASES: dict[str, Case] = {
 
 
 def _fake_uploads(monkeypatch, frames: dict[str, pd.DataFrame]) -> None:
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(
         uploads,
@@ -402,7 +402,7 @@ def _multipleye(monkeypatch, at: AppTest, how: str, root) -> None:
 
 
 def _wizard(name: str, monkeypatch, tmp_path) -> AppTest:
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     case = CASES[name]
     monkeypatch.setenv("SCANPATH_LOCAL_FS", "1" if case.local else "0")

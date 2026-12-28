@@ -24,7 +24,7 @@ OPACITY = "global_word_box_fill_opacity"
 def _app(opacity: float | None = None):
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=180)
     at.session_state["plot_menu_boxes"] = True
-    at.session_state["global_show_words"] = True
+    at.session_state["global_show_word_boxes"] = True
     if opacity is not None:
         at.session_state[OPACITY] = opacity
     at.run()
@@ -34,8 +34,8 @@ def _app(opacity: float | None = None):
 
 @pytest.mark.timeout(180)
 def test_picking_a_fill_over_a_faint_one_makes_it_show(monkeypatch):
-    from scanpath_studio import controls, tabs
-    from scanpath_studio.figure_style import WORD_BOX_FILL_OPACITY
+    from scanpath_studio.figures.figure_style import WORD_BOX_FILL_OPACITY
+    from scanpath_studio.ui import controls, tabs
 
     built: list = []
     real = tabs.make_scanpath_figure
@@ -70,7 +70,7 @@ def test_a_fill_opacity_the_user_chose_is_kept():
 
 
 def test_the_fill_help_says_a_pick_raises_the_opacity():
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     assert "raises" in controls._FILL_PICK_NOTE
     assert f"{controls._FILL_PICKED_OPACITY:.2f}" in controls._FILL_PICK_NOTE

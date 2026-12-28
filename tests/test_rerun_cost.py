@@ -26,9 +26,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import dataset_setup, tabs
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+from scanpath_studio.ui import dataset_setup, tabs
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -68,8 +68,8 @@ def _seed_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import app as app_mod
-    from scanpath_studio import dataset_setup
+    from scanpath_studio.ui import app as app_mod
+    from scanpath_studio.ui import dataset_setup
 
     _WORDS = pd.DataFrame(
         {
@@ -193,7 +193,7 @@ class TestTheImageCaptionCountsPathsNotRows:
     def test_a_thousand_rows_of_two_texts_probe_two_paths(self, tmp_path, monkeypatch):
         from pathlib import Path
 
-        from scanpath_studio.data import match_stimulus_images
+        from scanpath_studio.dataio.data import match_stimulus_images
 
         (tmp_path / "a.png").write_bytes(b"\x89PNG")
         probes: list[str] = []
@@ -209,14 +209,14 @@ class TestTheImageCaptionCountsPathsNotRows:
         assert len(probes) == 2, "one probe per distinct text"
 
     def test_missing_values_are_not_counted(self, tmp_path):
-        from scanpath_studio.data import match_stimulus_images
+        from scanpath_studio.dataio.data import match_stimulus_images
 
         (tmp_path / "nan.png").write_bytes(b"\x89PNG")
         frame = pd.DataFrame({"text_id": [None, np.nan, None]})
         assert match_stimulus_images(frame, tmp_path, "{text_id}.png").found == 0
 
     def test_nothing_to_match_counts_nothing(self, tmp_path):
-        from scanpath_studio.data import match_stimulus_images
+        from scanpath_studio.dataio.data import match_stimulus_images
 
         assert match_stimulus_images(None, tmp_path).found == 0
         assert match_stimulus_images(pd.DataFrame(), tmp_path).found == 0

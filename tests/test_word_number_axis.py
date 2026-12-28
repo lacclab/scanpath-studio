@@ -12,12 +12,14 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, chart_axes, cli, comparisons_tab, controls
-from scanpath_studio.constants import EXAMPLE_CHOICE
-from scanpath_studio.plots import FigureSettings, make_scanpath_figure
-from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
-from scanpath_studio.synthetic import example_import_tables
-from scanpath_studio.tabs import _DrawnReading, _off_words_note, subtab_labels_for
+from scanpath_studio import api, cli
+from scanpath_studio.dataio.synthetic import example_import_tables
+from scanpath_studio.figures import chart_axes
+from scanpath_studio.figures.plots import FigureSettings, make_scanpath_figure
+from scanpath_studio.shared.session_keys import COMPARE_EXTRA_COUNT
+from scanpath_studio.ui import comparisons_tab, controls
+from scanpath_studio.ui.tabs import _DrawnReading, _off_words_note, subtab_labels_for
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key
 
 ON_WORDS = ("timestamp_ms", "word_id")
@@ -136,7 +138,7 @@ def test_samples_are_drawable_when_any_of_them_is_on_a_word(words, samples):
 
 
 def test_placing_many_points_does_not_depend_on_the_block(words, samples, monkeypatch):
-    from scanpath_studio import measures
+    from scanpath_studio.analysis import measures
 
     monkeypatch.setattr(measures, "_POINTS_PER_BLOCK", 2)
     np.testing.assert_array_equal(
@@ -282,10 +284,10 @@ def test_the_app_charts_samples_by_word_from_the_menu_and_from_a_link():
     assert not link.toggle(key=editor_key(link, "global_show_raw_gaze")).disabled
 
 
-def _example(**state) -> AppTest:
-    """The example study, whose tables carry no Word ID, by word number."""
+def _study(**state) -> AppTest:
+    """The made-up study, whose tables carry no Word ID, by word number."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
-    at.session_state["data_source_choice"] = EXAMPLE_CHOICE
+    made_up_study.open_in(at)
     at.session_state["single_animate"] = False
     at.session_state["global_x_field"] = "timestamp_ms"
     at.session_state["global_y_field"] = "word_id"
@@ -301,7 +303,7 @@ def _example(**state) -> AppTest:
     "state", [{}, {"single_compare_toggle": True, COMPARE_EXTRA_COUNT: 1}]
 )
 def test_the_app_says_which_fixations_and_samples_it_put_on_words(state):
-    said = [c.value for c in _example(**state).caption]
+    said = [c.value for c in _study(**state).caption]
     assert (
         "Each fixation without a Word ID and each gaze sample is on the word whose "
         "box it falls in. Those outside every word box are not drawn." in said
@@ -326,7 +328,7 @@ def test_the_comparisons_tab_places_fixations_as_the_main_plot_does(monkeypatch)
         for label in subtab_labels_for(simple=False, line_assignment=False)
         if label.endswith("Comparisons")
     )
-    _example(single_subtab=subtab)
+    _study(single_subtab=subtab)
     assert drawn
     assert all(field == "word_id" and ids.notna().any() for field, ids in drawn)
 
@@ -367,7 +369,7 @@ def test_the_count_leaves_out_fixations_the_other_axis_cannot_place(words, sampl
 
 
 def test_the_caption_leaves_out_fixations_the_other_axis_cannot_place():
-    at = _example(global_x_field="pupil_area")
+    at = _study(global_x_field="pupil_area")
     said = [c.value for c in at.caption]
     assert (
         "Each gaze sample is on the word whose box it falls in. "

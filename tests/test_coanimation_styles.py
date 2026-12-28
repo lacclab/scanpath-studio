@@ -14,22 +14,27 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, cli, plots, tabs
-from scanpath_studio.figure_style import COMPARE_FIXATION_OPACITY, COMPARISON_PALETTE
+from scanpath_studio import api, cli
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.figure_style import (
+    COMPARE_FIXATION_OPACITY,
+    COMPARISON_PALETTE,
+)
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE_A = dict(
-    fix_color="#00ff00",
+    fixation_color="#00ff00",
     marker_size_range=(4, 10),
-    opacity=0.2,
+    fixation_opacity=0.2,
     saccade_color="#112233",
     saccade_style="dot",
     saccade_width=1.5,
 )
 STYLE_B = dict(
-    fix_color="#ff00ff",
+    fixation_color="#ff00ff",
     marker_size_range=(20, 40),
-    opacity=0.9,
+    fixation_opacity=0.9,
     saccade_color="#445566",
     saccade_style="dash",
     saccade_width=6.0,
@@ -73,7 +78,7 @@ def _settings(**overrides) -> plots.FigureSettings:
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         show_saccades=True,
     )
     return plots.FigureSettings(**{**options, **overrides})
@@ -108,7 +113,7 @@ def _replay_look(fig) -> dict:
         look[name] = dict(
             color=marker.color,
             sizes=[round(float(v), 6) for v in marker.size],
-            opacity=float(marker.opacity),
+            fixation_opacity=float(marker.opacity),
             saccade=(lines[idx].color, lines[idx].dash, float(lines[idx].width)),
         )
     return look
@@ -122,7 +127,7 @@ def _static_look(fig) -> dict:
         name: dict(
             color=trace.marker.color,
             sizes=[round(float(v), 6) for v in trace.marker.size],
-            opacity=float(trace.marker.opacity),
+            fixation_opacity=float(trace.marker.opacity),
             saccade=(line.color, line.dash, float(line.width)),
         )
         for name, trace, line in zip(
@@ -150,7 +155,7 @@ def test_unstyled_co_animation_keeps_the_comparison_palette():
     look = _replay_look(_co_animation())
     assert look["Scanpath A"]["color"] == COMPARISON_PALETTE[0]
     assert look["Scanpath B"]["color"] == COMPARISON_PALETTE[1]
-    assert look["Scanpath A"]["opacity"] == COMPARE_FIXATION_OPACITY
+    assert look["Scanpath A"]["fixation_opacity"] == COMPARE_FIXATION_OPACITY
     # One shared range: equal durations draw equal sizes on either side.
     assert look["Scanpath A"]["sizes"] == look["Scanpath B"]["sizes"]
 
@@ -165,9 +170,9 @@ def test_co_animation_matches_the_static_comparison_styles():
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("fix_color", "#123456"),
+        ("fixation_color", "#123456"),
         ("marker_size_range", (30, 40)),
-        ("opacity", 0.3),
+        ("fixation_opacity", 0.3),
         ("saccade_color", "#654321"),
         ("saccade_style", "dashdot"),
         ("saccade_width", 7.0),
@@ -184,7 +189,9 @@ def test_every_style_control_changes_the_co_animation(side, key, value):
 
 
 def test_hollow_style_reaches_the_co_animation():
-    marker = _trail(_co_animation(style_b={"hollow": True}), "Scanpath B").marker
+    marker = _trail(
+        _co_animation(style_b={"hollow_fixations": True}), "Scanpath B"
+    ).marker
     assert marker.color == "rgba(0,0,0,0)"
     assert _trail(_co_animation(), "Scanpath B").marker.color != "rgba(0,0,0,0)"
 
@@ -206,7 +213,9 @@ def test_fixation_index_color_in_each_public_view():
     words, fixations = pd.concat([words_a, words_b]), pd.concat([fix_a, fix_b])
     a, b = ("p", "t"), ("q", "t")
     color = "#123456"
-    common = dict(show_order=True, show_word_labels=False, order_font_color=color)
+    common = dict(
+        show_fixation_index=True, show_text=False, fixation_index_font_color=color
+    )
     styles = dict(style_a=STYLE_A, style_b=STYLE_B)
 
     def assert_index_colors(figure, expected):
@@ -219,7 +228,7 @@ def test_fixation_index_color_in_each_public_view():
 
     assert_index_colors(api.plot_scanpath(words, fixations, *a, **common), [color])
     assert_index_colors(api.animate_scanpath(words, fixations, *a, **common), [color])
-    expected = [STYLE_A["fix_color"], STYLE_B["fix_color"]]
+    expected = [STYLE_A["fixation_color"], STYLE_B["fixation_color"]]
     for layout in ("overlay", "side_by_side", "stacked"):
         fig = api.compare_scanpaths(
             words, fixations, a, b, layout=layout, **common, **styles
@@ -247,12 +256,12 @@ def test_size_ranges_share_one_duration_scale():
 
 def test_duration_key_only_while_the_ranges_agree():
     shared = _co_animation(
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         style_a={"marker_size_range": (6, 12)},
         style_b={"marker_size_range": (6, 12)},
     )
     split = _co_animation(
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         style_a={"marker_size_range": (4, 10)},
         style_b={"marker_size_range": (20, 40)},
     )
@@ -319,7 +328,7 @@ def test_api_co_animation_refuses_a_saccade_class_style():
             "p",
             "t",
             trial_b=("q", "t"),
-            style_b={"saccade_classes": ["forward"]},
+            style_b={"saccade_types": ["forward"]},
         )
 
 
@@ -347,14 +356,14 @@ def test_cli_animate_compare_forwards_the_styles(tmp_path, monkeypatch):
             "l37_273_2_1_3_Adv",
             "--animate",
             "--style-a",
-            "fix_color=#00ff00,opacity=0.2",
+            "fixation_color=#00ff00,fixation_opacity=0.2",
             "--style-b",
-            "fix_color=#ff00ff,marker_size_range=20:40",
+            "fixation_color=#ff00ff,marker_size_range=20:40",
             "-o",
             str(tmp_path / "co.html"),
         ]
     )
-    assert seen["style_a"]["fix_color"] == "#00ff00"
+    assert seen["style_a"]["fixation_color"] == "#00ff00"
     assert seen["style_b"]["marker_size_range"] == (20, 40)
 
 
@@ -366,12 +375,12 @@ AppTest = streamlit_testing.AppTest
 
 def _assert_coanimation_styles(settings):
     """Assert the replay settings carry the rail's A and B styles, filters apart."""
-    assert settings.style_a["fix_color"] == "#00ff00"
+    assert settings.style_a["fixation_color"] == "#00ff00"
     assert tuple(settings.style_a["marker_size_range"]) == (4, 10)
-    assert settings.style_a["opacity"] == pytest.approx(0.2)
-    assert settings.style_b["fix_color"] == "#ff00ff"
+    assert settings.style_a["fixation_opacity"] == pytest.approx(0.2)
+    assert settings.style_b["fixation_color"] == "#ff00ff"
     assert tuple(settings.style_b["marker_size_range"]) == (20, 40)
-    assert settings.style_b["opacity"] == pytest.approx(0.9)
+    assert settings.style_b["fixation_opacity"] == pytest.approx(0.9)
     assert settings.style_b["saccade_color"] == "#445566"
     assert settings.style_b["saccade_style"] == "dash"
     assert settings.style_b["saccade_width"] == pytest.approx(6.0)
@@ -431,12 +440,12 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     assert not at.exception, at.exception
     at.session_state["single_compare_toggle"] = True
     at.session_state["single_animate"] = True
-    at.session_state["cmp0_fix_color"] = "#00ff00"
-    at.session_state["cmp1_fix_color"] = "#ff00ff"
+    at.session_state["cmp0_fixation_color"] = "#00ff00"
+    at.session_state["cmp1_fixation_color"] = "#ff00ff"
     at.session_state["cmp0_marker_size_range"] = (4, 10)
     at.session_state["cmp1_marker_size_range"] = (20, 40)
-    at.session_state["cmp0_opacity"] = 0.2
-    at.session_state["cmp1_opacity"] = 0.9
+    at.session_state["cmp0_fixation_opacity"] = 0.2
+    at.session_state["cmp1_fixation_opacity"] = 0.9
     at.session_state["cmp1_saccade_color"] = "#445566"
     at.session_state["cmp1_saccade_style"] = "Dashed"
     at.session_state["cmp1_saccade_width"] = 6.0
@@ -447,7 +456,7 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     settings = seen["anim"][-1]
     _assert_coanimation_styles(settings)
     # Every A/B style row is live under Compare + Animate.
-    for key in ("cmp0_fix_color", "cmp1_fix_color"):
+    for key in ("cmp0_fixation_color", "cmp1_fixation_color"):
         assert not at.color_picker(key=editor_key(at, key)).proto.disabled
 
     # Animate off: the static comparison draws the same, stored, styles.

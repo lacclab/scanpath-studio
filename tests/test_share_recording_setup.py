@@ -19,8 +19,8 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from scanpath_studio import session_keys as sk
-from scanpath_studio.compared_readings import ComparedReading
+from scanpath_studio.figures.compared_readings import ComparedReading
+from scanpath_studio.shared import session_keys as sk
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -41,32 +41,32 @@ SETUP_SENT = {
 
 #: Both scanpaths' styles, every value off its default.
 STYLES_SENT = {
-    "cmp0_fix_color": "#aa0000",
+    "cmp0_fixation_color": "#aa0000",
     "cmp0_saccade_color": "#00aa00",
     "cmp0_saccade_style": "Dash-dot",
     "cmp0_saccade_width": 3.5,
     "cmp0_marker_size_range": (6, 18),
-    "cmp0_opacity": 0.4,
-    "cmp0_hollow": True,
+    "cmp0_fixation_opacity": 0.4,
+    "cmp0_hollow_fixations": True,
     "cmp0_label_pattern": "A: {trial_id}",
-    "cmp0_box_color": "#cc6600",
-    "cmp0_box_fill_color": "#ccee00",
-    "cmp0_box_line_opacity": 0.6,
-    "cmp0_box_fill_opacity": 0.0,
+    "cmp0_word_box_color": "#cc6600",
+    "cmp0_word_box_fill_color": "#ccee00",
+    "cmp0_word_box_line_opacity": 0.6,
+    "cmp0_word_box_fill_opacity": 0.0,
     "cmp0_raw_gaze_color": "#ee0011",
     "cmp0_heatmap_colorscale": "Blues",
-    "cmp1_fix_color": "#0000aa",
+    "cmp1_fixation_color": "#0000aa",
     "cmp1_saccade_color": "#aa00aa",
     "cmp1_saccade_style": "Dotted",
     "cmp1_saccade_width": 1.5,
     "cmp1_marker_size_range": (5, 30),
-    "cmp1_opacity": 0.9,
-    "cmp1_hollow": True,
+    "cmp1_fixation_opacity": 0.9,
+    "cmp1_hollow_fixations": True,
     "cmp1_label_pattern": "B: {participant_id}",
-    "cmp1_box_color": "#6600cc",
-    "cmp1_box_fill_color": "#00eecc",
-    "cmp1_box_line_opacity": 0.25,
-    "cmp1_box_fill_opacity": 0.4,
+    "cmp1_word_box_color": "#6600cc",
+    "cmp1_word_box_fill_color": "#00eecc",
+    "cmp1_word_box_line_opacity": 0.25,
+    "cmp1_word_box_fill_opacity": 0.4,
     "cmp1_raw_gaze_color": "#1100ee",
     "cmp1_heatmap_colorscale": "Greens",
     # B's own filters ride the same group.
@@ -78,34 +78,34 @@ STYLES_SENT = {
     "cmp1_fixclass_blink_mode": "Highlight",
     "cmp1_fixclass_flagged_mode": "Hide",
     "cmp1_fixclass_tagged_mode": "Highlight",
-    "cmp1_saccade_classes": ["forward", "regression"],
+    "cmp1_saccade_types": ["forward", "regression"],
     # C's and D's styles, beside the `compare2` / `compare3` naming them.
-    "cmp2_fix_color": "#118800",
+    "cmp2_fixation_color": "#118800",
     "cmp2_saccade_color": "#881100",
     "cmp2_saccade_style": "Dashed",
     "cmp2_saccade_width": 2.5,
     "cmp2_marker_size_range": (7, 21),
-    "cmp2_opacity": 0.3,
-    "cmp2_hollow": True,
+    "cmp2_fixation_opacity": 0.3,
+    "cmp2_hollow_fixations": True,
     "cmp2_label_pattern": "C: {trial_id}",
-    "cmp2_box_color": "#223344",
-    "cmp2_box_fill_color": "#445566",
-    "cmp2_box_line_opacity": 0.5,
-    "cmp2_box_fill_opacity": 0.2,
+    "cmp2_word_box_color": "#223344",
+    "cmp2_word_box_fill_color": "#445566",
+    "cmp2_word_box_line_opacity": 0.5,
+    "cmp2_word_box_fill_opacity": 0.2,
     "cmp2_raw_gaze_color": "#667788",
     "cmp2_heatmap_colorscale": "Reds",
-    "cmp3_fix_color": "#008811",
+    "cmp3_fixation_color": "#008811",
     "cmp3_saccade_color": "#110088",
     "cmp3_saccade_style": "Dotted",
     "cmp3_saccade_width": 4.0,
     "cmp3_marker_size_range": (8, 22),
-    "cmp3_opacity": 0.6,
-    "cmp3_hollow": True,
+    "cmp3_fixation_opacity": 0.6,
+    "cmp3_hollow_fixations": True,
     "cmp3_label_pattern": "D: {participant_id}",
-    "cmp3_box_color": "#998877",
-    "cmp3_box_fill_color": "#776655",
-    "cmp3_box_line_opacity": 0.75,
-    "cmp3_box_fill_opacity": 0.1,
+    "cmp3_word_box_color": "#998877",
+    "cmp3_word_box_fill_color": "#776655",
+    "cmp3_word_box_line_opacity": 0.75,
+    "cmp3_word_box_fill_opacity": 0.1,
     "cmp3_raw_gaze_color": "#554433",
     "cmp3_heatmap_colorscale": "Purples",
     # …and their own filters.
@@ -121,7 +121,7 @@ STYLES_SENT = {
             (f"{side}_fixclass_blink_mode", "Hide"),
             (f"{side}_fixclass_flagged_mode", "Highlight"),
             (f"{side}_fixclass_tagged_mode", "Hide"),
-            (f"{side}_saccade_classes", ["regression"]),
+            (f"{side}_saccade_types", ["regression"]),
         )
     },
 }
@@ -154,13 +154,13 @@ def test_the_new_params_are_exactly_the_saved_config_only_keys():
 def test_the_snap_protected_keys_are_the_ones_the_snap_writes():
     """The reader names these to `seed_canvas_state`; a snap key it does not
     know would still overwrite a linked value on the recipient's first run."""
-    from scanpath_studio import app, url_state
-    from scanpath_studio.constants import SETUP_OVERRIDE_SESSION_KEYS
+    from scanpath_studio.shared.constants import SETUP_OVERRIDE_SESSION_KEYS
+    from scanpath_studio.ui import dataset_setup, url_state
 
     assert url_state._SOURCE_SNAPPED_KEYS == {
         "global_canvas_width",
         "global_canvas_height",
-        *app._FONT_SNAP_KEYS,
+        *dataset_setup.FONT_SNAP_KEYS,
         # A recording setup the recipient saved for the dataset applies on
         # the same first seeding.
         *SETUP_OVERRIDE_SESSION_KEYS,
@@ -176,7 +176,7 @@ def _round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     sent = st.session_state["_sent"]
     for key, value in sent.items():
@@ -200,7 +200,7 @@ def _round_trip_app():
 
 
 def _round_trip(sent: dict, choice: str | None = None):
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = sent
@@ -224,8 +224,8 @@ def test_the_params_are_spelled_by_side():
     `--label-a` / `cmp_stimulus=A` name them everywhere else."""
     at = _round_trip(SENT)
     emitted = parse_qs(at.session_state["_query"])
-    assert emitted["cmp_a_fix_color"] == ["#aa0000"]
-    assert emitted["cmp_b_fix_color"] == ["#0000aa"]
+    assert emitted["cmp_a_fixation_color"] == ["#aa0000"]
+    assert emitted["cmp_b_fixation_color"] == ["#0000aa"]
     assert emitted["canvas_width"] == ["1920"]
     assert emitted["cmp_a_marker_size_range"] == ["6,18"]
 
@@ -234,9 +234,9 @@ def _defaults_app():
     """Seed the setup + styles exactly as a fresh demo session does, then link."""
     import streamlit as st
 
-    from scanpath_studio.controls import compare_style_defaults
-    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.controls import compare_style_defaults
+    from scanpath_studio.ui.dataset_setup import SETUP_DEFAULTS
+    from scanpath_studio.ui.url_state import _build_share_query
 
     for key, value in {**SETUP_DEFAULTS, **compare_style_defaults()}.items():
         st.session_state[key] = value
@@ -264,7 +264,7 @@ def _emitted_defaults(choice: str, compare: dict | None = None) -> set:
 
 
 def test_a_setting_at_its_default_stays_off_the_link():
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     compare = {"participant_id": "p2", "trial_id": "t2"}
     assert _emitted_defaults(DEMO_CHOICE, compare) == set()
@@ -273,7 +273,7 @@ def test_a_setting_at_its_default_stays_off_the_link():
 def test_a_source_that_declares_no_screen_always_carries_its_canvas():
     """The synthetic trial's canvas is estimated from the data, which the link
     writer does not have — so there is no default to leave off against."""
-    from scanpath_studio.constants import SYNTHETIC_CHOICE
+    from scanpath_studio.shared.constants import SYNTHETIC_CHOICE
 
     assert _emitted_defaults(SYNTHETIC_CHOICE) == {"canvas_width", "canvas_height"}
 
@@ -282,13 +282,13 @@ def _own_setup_app():
     """The demo with a recording setup the sender saved for it, applied."""
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.dataset_setup import (
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.dataset_setup import (
         apply_setup_override,
         save_dataset_setup_override,
     )
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     own = SetupSnapshot(
         canvas_width=1920,
@@ -319,8 +319,8 @@ def test_a_saved_setup_for_a_built_in_dataset_travels_on_the_link():
 def _no_compare_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     for key, value in st.session_state["_sent"].items():
         st.session_state[key] = value
@@ -331,7 +331,7 @@ def _no_compare_app():
 def test_the_styles_travel_only_with_a_comparison():
     """Like `cmp_layout`: without `compare=` they restore nothing, and the
     widgets keep them in session state long after Compare was switched off."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = STYLES_SENT
@@ -351,7 +351,7 @@ def test_the_styles_travel_only_with_a_comparison():
 def test_c_and_d_styles_travel_only_with_their_reading():
     """C's styles ride beside the ``compare2`` naming C, and not without it:
     a link with no D carries none of D's styles."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = STYLES_SENT
@@ -363,13 +363,13 @@ def test_c_and_d_styles_travel_only_with_their_reading():
     assert "compare2" in emitted and "compare3" not in emitted
     assert sk.COMPARE_EXTRA_STYLE_PARAMS[2] <= emitted
     assert not emitted & sk.COMPARE_EXTRA_STYLE_PARAMS[3]
-    assert at.session_state["_got"]["cmp2_fix_color"] == "#118800"
+    assert at.session_state["_got"]["cmp2_fixation_color"] == "#118800"
 
 
 def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
     """A C the link cannot name is left out and D moves up to ``compare2``;
     D's own styles, filters and window move up with it, and C's stay home."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = {
@@ -390,27 +390,27 @@ def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
         key: values[0] for key, values in parse_qs(at.session_state["_query"]).items()
     }
     assert query["compare2"] == "p4:t4" and "compare3" not in query
-    assert query["cmp_c_fix_color"] == STYLES_SENT["cmp3_fix_color"]
+    assert query["cmp_c_fixation_color"] == STYLES_SENT["cmp3_fixation_color"]
     assert query["cmp_c_saccade_style"] == STYLES_SENT["cmp3_saccade_style"]
-    assert query["fix_index_range_c"] == "3,5"
+    assert query["fixation_index_range_c"] == "3,5"
     assert not set(query) & sk.COMPARE_EXTRA_STYLE_PARAMS[3]
-    assert "fix_index_range_d" not in query
+    assert "fixation_index_range_d" not in query
     got = at.session_state["_got"]
-    assert got["cmp2_fix_color"] == STYLES_SENT["cmp3_fix_color"]
+    assert got["cmp2_fixation_color"] == STYLES_SENT["cmp3_fixation_color"]
     assert tuple(got["single_compare2_fix_range"]) == (3, 5)
 
 
 def test_a_moved_d_keeps_its_default_colour():
     """D in its own default colour, moved up to C, still arrives in D's
     colour: the recipient would otherwise seed C's."""
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.controls import compare_style_defaults
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.controls import compare_style_defaults
 
     defaults = compare_style_defaults()
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = {
         **STYLES_SENT,
-        "cmp3_fix_color": defaults["cmp3_fix_color"],
+        "cmp3_fixation_color": defaults["cmp3_fixation_color"],
     }
     at.session_state["_choice"] = DEMO_CHOICE
     at.session_state["_extras"] = [
@@ -419,10 +419,13 @@ def test_a_moved_d_keeps_its_default_colour():
     ]
     at.run(timeout=60)
     assert not at.exception, at.exception
-    assert defaults["cmp3_fix_color"] != defaults["cmp2_fix_color"]
+    assert defaults["cmp3_fixation_color"] != defaults["cmp2_fixation_color"]
     query = parse_qs(at.session_state["_query"])
-    assert query["cmp_c_fix_color"] == [defaults["cmp3_fix_color"]]
-    assert at.session_state["_got"]["cmp2_fix_color"] == defaults["cmp3_fix_color"]
+    assert query["cmp_c_fixation_color"] == [defaults["cmp3_fixation_color"]]
+    assert (
+        at.session_state["_got"]["cmp2_fixation_color"]
+        == defaults["cmp3_fixation_color"]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -431,7 +434,7 @@ def test_a_moved_d_keeps_its_default_colour():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     keys = st.session_state["_keys"]
@@ -458,14 +461,14 @@ def test_setup_controls_clamp_and_comparison_styles_reject_invalid_links():
         viewing_distance_mm="99999",
         display_dpi="5000",
         stimulus_font_pt="1",
-        cmp_a_opacity="3",
+        cmp_a_fixation_opacity="3",
         cmp_a_saccade_width="99",
         cmp_b_marker_size_range="1,99",
     )
     warned = [w.value for w in at.warning]
     assert len(warned) == 10, warned
     assert sum("outside the control's range" in w for w in warned) == 8
-    assert any("invalid cmp_a_opacity=3" in w for w in warned)
+    assert any("invalid cmp_a_fixation_opacity=3" in w for w in warned)
     assert any("invalid cmp_a_saccade_width=99" in w for w in warned)
     seeded = at.session_state["_seeded"]
     assert seeded["global_canvas_width"] == 100
@@ -475,7 +478,7 @@ def test_setup_controls_clamp_and_comparison_styles_reject_invalid_links():
     assert seeded["global_viewing_distance_mm"] == 3000.0
     assert seeded["global_display_dpi"] == 1000.0
     assert seeded["global_stimulus_font_pt"] == 4.0
-    assert seeded["cmp0_opacity"] is None
+    assert seeded["cmp0_fixation_opacity"] is None
     assert seeded["cmp0_saccade_width"] is None
     assert seeded["cmp1_marker_size_range"] == (4, 40)
 
@@ -484,7 +487,7 @@ def test_setup_controls_clamp_and_comparison_styles_reject_invalid_links():
     ("param", "value"),
     [
         ("cmp_a_saccade_style", "Wavy"),  # not one of the selectbox's labels
-        ("cmp_b_fix_color", "zzz"),
+        ("cmp_b_fixation_color", "zzz"),
         ("cmp_a_saccade_color", "red"),  # the pickers only ever hold #rrggbb
         ("canvas_width", "wide"),
     ],
@@ -517,9 +520,9 @@ def _seed_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.app import seed_canvas_state
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.session_keys import LINK_SETUP_STATE_KEY
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.shared.session_keys import LINK_SETUP_STATE_KEY
+    from scanpath_studio.ui.app import seed_canvas_state
 
     words = pd.DataFrame(
         {"x": [10.0], "y": [10.0], "stimulus_font_px": [30.0]},
@@ -576,7 +579,7 @@ def test_a_linked_canvas_and_font_survive_the_source_snap():
 
 
 def test_the_reader_names_what_it_seeded_for_the_snap():
-    at = _open_link(canvas_width="1920", base_font_size="20", show_words="1")
+    at = _open_link(canvas_width="1920", base_font_size="20", show_word_boxes="1")
     marker = at.session_state[sk.LINK_SETUP_STATE_KEY]
     assert marker["keys"] == ["global_base_font_size", "global_canvas_width"]
     # Unscoped until `app.main` knows which source the link resolved to.
@@ -621,7 +624,7 @@ def test_a_link_whose_source_did_not_resolve_protects_nothing():
     """`scope_link_setup(None)`: an uploaded-dataset link (no `source=`), a
     corpus this machine can't open — the recipient stays on their own source,
     which must snap to its own monitor."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     for choice, expected in ((None, None), (DEMO_CHOICE, DEMO_CHOICE)):
         at = AppTest.from_function(_scope_app_body)
@@ -636,8 +639,8 @@ def test_a_link_whose_source_did_not_resolve_protects_nothing():
 def _scope_app_body():
     import streamlit as st
 
-    from scanpath_studio.session_keys import LINK_SETUP_STATE_KEY
-    from scanpath_studio.url_state import apply_url_preset, scope_link_setup
+    from scanpath_studio.shared.session_keys import LINK_SETUP_STATE_KEY
+    from scanpath_studio.ui.url_state import apply_url_preset, scope_link_setup
 
     apply_url_preset()
     scope_link_setup(st.session_state["_choice"])
@@ -677,7 +680,7 @@ def test_a_canvas_for_a_source_the_app_did_not_open_is_not_pinned(params):
 def _upload_link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_canvas_width"] = 1920
     st.session_state["global_canvas_height"] = 1080
@@ -700,8 +703,8 @@ def test_a_link_that_cannot_name_its_source_carries_no_recording_setup():
 def _font_corpus_link_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_base_font_size"] = 16
     if st.session_state["_snapped"]:
@@ -727,8 +730,8 @@ def _font_read_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import app
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import app
 
     calls = []
     real = app._dataset_font
@@ -778,9 +781,12 @@ def test_the_whole_app_reopens_the_senders_comparison():
     assert not sender.exception, [e.message for e in sender.exception]
     query, caveats = sender.session_state["_share_query_current"]
     assert caveats == []
-    assert {"compare2", "compare3", "cmp_c_fix_color", "cmp_d_fix_color"} <= set(
-        parse_qs(query)
-    )
+    assert {
+        "compare2",
+        "compare3",
+        "cmp_c_fixation_color",
+        "cmp_d_fixation_color",
+    } <= set(parse_qs(query))
     sent_state = sender.session_state["_snippet_state"]
     assert sent_state.mode.builder == "comparison"
 
@@ -808,9 +814,9 @@ def _early_return_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.app import seed_canvas_state
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import apply_url_preset, scope_link_setup
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.app import seed_canvas_state
+    from scanpath_studio.ui.url_state import apply_url_preset, scope_link_setup
 
     apply_url_preset()
     scope_link_setup("PoTeC — the corpus the link named")

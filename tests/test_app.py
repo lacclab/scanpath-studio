@@ -6,17 +6,20 @@ from urllib.parse import parse_qs, urlsplit
 import pandas as pd
 import pytest
 
-from scanpath_studio import app as app_module
-from scanpath_studio import dataset_registry, uploads
-from scanpath_studio.app import (
+from scanpath_studio.dataio.data import compute_canvas_size
+from scanpath_studio.dataio.readings import compute_trial_stats, reading_key
+from scanpath_studio.shared.constants import HEBREW_SAMPLE_CHOICE
+from scanpath_studio.ui import app as app_module
+from scanpath_studio.ui import dataset_registry, uploads
+from scanpath_studio.ui.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
 )
-from scanpath_studio.constants import HEBREW_SAMPLE_CHOICE
-from scanpath_studio.data import compute_canvas_size
-from scanpath_studio.readings import compute_trial_stats, reading_key
-from scanpath_studio.trial_picker import build_combo_options, build_comparison_options
-from scanpath_studio.url_state import (
+from scanpath_studio.ui.trial_picker import (
+    build_combo_options,
+    build_comparison_options,
+)
+from scanpath_studio.ui.url_state import (
     _build_share_query,
     apply_url_preset,
     apply_url_trial_selection,
@@ -222,7 +225,7 @@ def fake_st(monkeypatch):
     # The share/deep-link helpers live in url_state; patch its module-level
     # `st` (and app's and the dataset registry's, for the callers there) so the
     # link logic runs headless.
-    from scanpath_studio import url_state as url_state_module
+    from scanpath_studio.ui import url_state as url_state_module
 
     monkeypatch.setattr(app_module, "st", fake)
     monkeypatch.setattr(dataset_registry, "st", fake)
@@ -234,7 +237,11 @@ def fake_st(monkeypatch):
 def test_named_drawing_keeps_gaze_and_respects_screen_edits(
     fake_st, width, expected_height
 ):
-    from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
+    from scanpath_studio.figures.authoring import (
+        authoring_json,
+        layout_text,
+        sample_draft,
+    )
 
     text, layout, events = sample_draft()
     original_gaze = pd.DataFrame({"x": [17]})
@@ -292,22 +299,22 @@ def _assert_full_viz_panel_query(parsed):
     assert parsed["fixation_snap_to_line"] == ["1"]
     assert parsed["fixation_snap_position"] == ["0.25"]
     assert parsed["autoplay"] == ["0"]
-    assert parsed["background_image_opacity"] == ["0.5"]
+    assert parsed["stimulus_image_opacity"] == ["0.5"]
     assert parsed["text_color"] == ["#0a0b0c"]
     assert parsed["highlight_text_color"] == ["#fedcba"]
     assert parsed["color_by"] == ["duration_ms"]
     assert parsed["heatmap_style"] == ["Smoothed"]
     assert parsed["heatmap_norm"] == ["Log"]
     assert parsed["marker_size_range"] == ["10,30"]
-    assert parsed["order_font_size"] == ["18"]
-    assert parsed["order_label_position"] == ["inside"]
+    assert parsed["fixation_index_font_size"] == ["18"]
+    assert parsed["fixation_index_position"] == ["inside"]
     assert parsed["line_spacing"] == ["2.5"]
     assert parsed["scale_text_to_boxes"] == ["0"]
 
 
 def _assert_full_viz_panel_restored(ss):
     """Assert the session state restored from the full Visualization-panel link."""
-    assert ss["global_show_words"] is False
+    assert ss["global_show_word_boxes"] is False
     assert ss["global_hollow_fixations"] is True
     assert ss["global_show_saccade_arrows"] is True
     assert ss["global_saccade_style"] == "Dashed"
@@ -319,15 +326,15 @@ def _assert_full_viz_panel_restored(ss):
     assert ss["global_fixation_snap_to_line"] is True
     assert ss["global_fixation_snap_position"] == 0.25
     assert ss["global_autoplay"] is False
-    assert ss["global_background_image_opacity"] == 0.5
+    assert ss["global_stimulus_image_opacity"] == 0.5
     assert ss["global_text_color"] == "#0a0b0c"
     assert ss["global_highlight_text_color"] == "#fedcba"
     assert ss["global_color_by"] == "duration_ms"
     assert ss["global_heatmap_style"] == "Smoothed"
     assert ss["global_heatmap_norm"] == "Log"
     assert ss["global_marker_size_range"] == (10, 30)
-    assert ss["global_order_font_size"] == 18
-    assert ss["global_order_label_position"] == "inside"
+    assert ss["global_fixation_index_font_size"] == 18
+    assert ss["global_fixation_index_position"] == "inside"
     assert ss["global_line_spacing"] == 2.5
     assert ss["global_scale_text_to_boxes"] is False
 
@@ -339,9 +346,9 @@ class TestBuildShareQuery:
     def test_print_comparison_round_trips_both_readers_styles(
         self, fake_st, use_palette_styles
     ):
-        from scanpath_studio.compared_readings import ComparedReading
-        from scanpath_studio.controls import compare_style_defaults
-        from scanpath_studio.presets import palette_state
+        from scanpath_studio.figures.compared_readings import ComparedReading
+        from scanpath_studio.figures.presets import palette_state
+        from scanpath_studio.ui.controls import compare_style_defaults
 
         palette = "Print / grayscale"
         styles = palette_state(palette, include_compare=True)
@@ -367,9 +374,9 @@ class TestBuildShareQuery:
             assert fake_st.session_state[key] == value
 
     def test_renamed_drawing_shares_its_display_name_and_portable_draft(self, fake_st):
-        from scanpath_studio.authoring import authoring_json, sample_draft
-        from scanpath_studio.constants import DATASET_ALIASES_KEY
-        from scanpath_studio.url_state import _snippet_source
+        from scanpath_studio.figures.authoring import authoring_json, sample_draft
+        from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
+        from scanpath_studio.ui.url_state import _snippet_source
 
         text, layout, events = sample_draft()
         key = "original-name"
@@ -396,16 +403,17 @@ class TestBuildShareQuery:
         ],
     )
     def test_manual_sample_link_is_scoped_to_the_sample(self, fake_st, source, token):
-        from scanpath_studio.authoring import (
+        from scanpath_studio.figures.authoring import (
             DEFAULT_LAYOUT,
             default_events,
             layout_text,
         )
 
         private = default_events(layout_text("Private draft"))
-        fake_st.session_state.update(
-            author_text="Private draft", _authored_events_frame=private
-        )
+        fake_st.session_state["author_text"] = "Private draft"
+        fake_st.session_state["_manual_scanpath_drafts"] = {
+            app_module.AUTHOR_CHOICE: ("Private draft", dict(DEFAULT_LAYOUT), private)
+        }
         query, _ = _build_share_query(source)
         params = parse_qs(query)
         assert params["source"] == [token]
@@ -458,7 +466,7 @@ class TestBuildShareQuery:
     ):
         """B's ids travel in one `compare=` value, so a colon inside one must
         not move the split."""
-        from scanpath_studio.url_state import PENDING_COMPARE_STATE_KEY
+        from scanpath_studio.ui.url_state import PENDING_COMPARE_STATE_KEY
 
         compare = {"participant_id": participant, "trial_id": trial}
         fake_st.session_state = {
@@ -476,7 +484,7 @@ class TestBuildShareQuery:
         assert fake_st.session_state.get("single_compare_screen_id") == screen
 
     def test_an_older_compare_link_still_restores(self, fake_st):
-        from scanpath_studio.url_state import PENDING_COMPARE_STATE_KEY
+        from scanpath_studio.ui.url_state import PENDING_COMPARE_STATE_KEY
 
         fake_st.query_params = {"compare": "p2:t2"}
         apply_url_preset()
@@ -498,19 +506,19 @@ class TestBuildShareQuery:
         assert len(caveats) == 1
 
     def test_no_selection_yields_settings_only(self, fake_st):
-        fake_st.session_state = {"global_show_words": True}
+        fake_st.session_state = {"global_show_word_boxes": True}
         query, _ = _build_share_query(DEMO_CHOICE)
         parsed = parse_qs(query)
         assert "participant" not in parsed
         assert "trial_id" not in parsed
-        assert parsed["show_words"] == ["1"]
+        assert parsed["show_word_boxes"] == ["1"]
 
     def test_serializes_full_viz_panel_and_round_trips(self, fake_st):
         # The whole Visualization-controls panel must travel in the link (not just
         # a handful of toggles) and survive a build → apply round-trip.
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p1", "trial_id": "t3"},
-            "global_show_words": False,
+            "global_show_word_boxes": False,
             "global_hollow_fixations": True,
             "global_show_saccade_arrows": True,
             "global_saccade_style": "Dashed",
@@ -522,15 +530,15 @@ class TestBuildShareQuery:
             "global_fixation_snap_to_line": True,
             "global_fixation_snap_position": 0.25,
             "global_autoplay": False,
-            "global_background_image_opacity": 0.5,
+            "global_stimulus_image_opacity": 0.5,
             "global_text_color": "#0a0b0c",
             "global_highlight_text_color": "#fedcba",
             "global_color_by": "duration_ms",
             "global_heatmap_style": "Smoothed",
             "global_heatmap_norm": "Log",
             "global_marker_size_range": (10, 30),
-            "global_order_font_size": 18,
-            "global_order_label_position": "inside",
+            "global_fixation_index_font_size": 18,
+            "global_fixation_index_position": "inside",
             "global_line_spacing": 2.5,
             "global_scale_text_to_boxes": False,
         }
@@ -550,14 +558,14 @@ class TestBuildShareQuery:
             "marker_size_range": "1,99",  # widget bounds [4, 40]
             "line_spacing": "999",  # bounds [1.0, 10.0]
             "saccade_width": "99",  # bounds [0.5, 10.0]
-            "order_font_size": "1000",  # bounds [6, 72]
+            "fixation_index_font_size": "1000",  # bounds [6, 72]
         }
         apply_url_preset()
         ss = fake_st.session_state
         assert ss["global_marker_size_range"] == (4, 40)
         assert ss["global_line_spacing"] == 10.0
         assert "global_saccade_width" not in ss
-        assert ss["global_order_font_size"] == 72
+        assert ss["global_fixation_index_font_size"] == 72
 
     def test_malformed_range_url_value_is_skipped(self, fake_st):
         # Malformed range params are caught and skipped (no crash, key not set).
@@ -602,7 +610,7 @@ class TestBuildShareQuery:
 
     def test_a_onestop_regime_shares_as_its_own_token(self, fake_st):
         # Each OneStop regime is its own dataset and its own token.
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
@@ -667,14 +675,14 @@ class TestExplicitReaderIsBinding:
     )
 
     def test_a_filtered_out_reader_is_not_substituted(self, fake_st):
-        from scanpath_studio.url_state import _restore_selection
+        from scanpath_studio.ui.url_state import _restore_selection
 
         selection = {"participant_id": "requested-reader", "trial_id": "trial-1"}
         assert _restore_selection(selection, self._COMBOS) is False
         assert "single_trial_id" not in fake_st.session_state
 
     def test_a_participant_free_request_takes_a_unique_trial(self, fake_st):
-        from scanpath_studio.url_state import _restore_selection
+        from scanpath_studio.ui.url_state import _restore_selection
 
         assert _restore_selection({"trial_id": "trial-1"}, self._COMBOS) is True
         assert fake_st.session_state["single_trial_id"] == reading_key(
@@ -682,7 +690,7 @@ class TestExplicitReaderIsBinding:
         )
 
     def test_the_in_app_open_says_why_it_could_not_navigate(self, fake_st):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.ui.url_state import (
             PENDING_TRIAL_KEY,
             apply_pending_trial_selection,
         )
@@ -702,7 +710,7 @@ class TestExplicitReaderIsBinding:
         assert "single_trial_id" not in fake_st.session_state
 
     def test_the_in_app_open_still_opens_a_reading_in_the_pool(self, fake_st):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.ui.url_state import (
             PENDING_TRIAL_KEY,
             apply_pending_trial_selection,
         )
@@ -939,7 +947,7 @@ class TestResolveDataDir:
         package = tmp_path / "site-packages" / "scanpath_studio"
         package.mkdir(parents=True)
         monkeypatch.setattr(
-            dataset_registry, "__file__", str(package / "dataset_registry.py")
+            dataset_registry, "__file__", str(package / "ui" / "dataset_registry.py")
         )
         monkeypatch.setenv("SCANPATH_STUDIO_DATA_HOME", str(tmp_path / "home"))
         assert dataset_registry.resolve_data_dir("data/OneStop") == str(
@@ -956,7 +964,7 @@ class TestResolveDataDir:
     def test_a_source_checkout_still_anchors_to_the_repo(self):
         from pathlib import Path
 
-        repo = Path(app_module.__file__).resolve().parent.parent
+        repo = Path(app_module.__file__).resolve().parents[2]
         assert (repo / "pyproject.toml").is_file()
         assert dataset_registry._project_root() == repo
 
@@ -981,7 +989,8 @@ def test_every_view_installs_every_page_script_from_one_carrier(view):
     No other frame carries any of them."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import constants, page_scripts
+    from scanpath_studio.shared import constants
+    from scanpath_studio.ui import page_scripts
     from tests.conftest import APP_SCRIPT, iframe_sources, pin_view
 
     views = {
@@ -1012,22 +1021,22 @@ class TestConvertPairReportsItsParts:
 
     def _convert(self) -> None:
         """The app's uncached conversion of a (words, fixations) pair."""
-        from scanpath_studio import data as data_module
+        from scanpath_studio.dataio import data as data_module
         from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
         words = make_synthetic_words()
         fixations = make_synthetic_fixations()
         word_schema = data_module.propose_word_schema(words)
-        fix_schema = data_module.propose_fix_schema(fixations)
+        fixation_schema = data_module.propose_fixation_schema(fixations)
         uploads._convert_pair_logged(
             uploads._pair_sources(
-                (words, word_schema, None), (fixations, fix_schema, None)
+                (words, word_schema, None), (fixations, fixation_schema, None)
             ),
-            {"words": word_schema, "fixations": fix_schema},
+            {"words": word_schema, "fixations": fixation_schema},
         )
 
     def test_the_final_snapshot_is_done_equals_total_equals_three(self):
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         with progress.task(("t", "normalize-parts"), title="Normalizing") as task:
             self._convert()
@@ -1035,7 +1044,7 @@ class TestConvertPairReportsItsParts:
         assert snap.done == snap.total == 3
 
     def test_cancelling_first_raises_cancelled(self):
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         key = ("t", "normalize-parts-cancel")
         with progress.task(key, title="Normalizing"):
@@ -1056,8 +1065,8 @@ def test_a_commercial_font_is_named_without_a_link():
 def test_upload_caches_get_a_table_kind_as_its_plain_name():
     """Streamlit hashes a `TableKind` member and its name to different keys, so
     the upload caches are always handed the name: one upload, one entry."""
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.uploads import _cache_kind
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.ui.uploads import _cache_kind
 
     for kind in (TableKind.WORDS, "words"):
         assert type(_cache_kind(kind)) is str

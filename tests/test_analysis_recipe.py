@@ -13,8 +13,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.aggregation import MEASURES
-from scanpath_studio.analysis_recipe import (
+from scanpath_studio.analysis.aggregation import MEASURES
+from scanpath_studio.analysis.analysis_recipe import (
     EXCLUDES,
     RECIPE_KIND,
     analysis_choices,
@@ -24,6 +24,7 @@ from scanpath_studio.analysis_recipe import (
     recipe_file_name,
     result_counts,
 )
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -53,7 +54,7 @@ class TestAnalysisChoices:
 
     @pytest.mark.parametrize("requested", ["SD", "SEM", "IQR"])
     def test_a_sum_records_and_describes_the_bootstrap_it_draws(self, requested):
-        from scanpath_studio.cohort_audit import profile_methods
+        from scanpath_studio.dataio.cohort_audit import profile_methods
 
         analysis = analysis_choices(
             text=("unique_paragraph_id", "3_1"),
@@ -169,7 +170,7 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     import functools
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     # The recipe is built when its button is clicked, which AppTest cannot do.
     # Record what the button's callable is bound to, then build it from that.
@@ -203,9 +204,9 @@ def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     assert recipe["trial_filters"] == [{"field": "Participant", "values": ["l7_183"]}]
     assert recipe["pool"] == {
         "trials": 12,
-        "trials_in_dataset": 24,
+        "trials_in_dataset": 36,
         "readers": 1,
-        "readers_in_dataset": 2,
+        "readers_in_dataset": 4,
     }
     assert recipe["analysis"]["section"] == "Per text"
     assert recipe["analysis"]["view"] == "Per-participant profiles"
@@ -218,7 +219,8 @@ def test_downloaded_filtered_profile_replays_through_cli_and_api(monkeypatch, tm
     """The app's two download payloads are the independent scientific oracle."""
     import functools
 
-    from scanpath_studio import api, cli, corpus_tab
+    from scanpath_studio import api, cli
+    from scanpath_studio.ui import corpus_tab
 
     captured = {}
 
@@ -268,7 +270,8 @@ def test_measure_vs_feature_replays_its_table_and_chart_unfiltered(
     selection and the chart, and the CLI and the API reproduce both."""
     import functools
 
-    from scanpath_studio import api, cli, corpus_tab
+    from scanpath_studio import api, cli
+    from scanpath_studio.ui import corpus_tab
 
     captured = {}
 
@@ -314,11 +317,12 @@ def test_measure_vs_feature_replays_its_table_and_chart_unfiltered(
 
 @pytest.mark.timeout(240)
 def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_path):
-    """The Example study brings no word features: Measure vs feature offers
+    """The made-up study brings no word features: Measure vs feature offers
     Word length, counted from the words, and its recipe replays from the CLI."""
     import functools
 
-    from scanpath_studio import cli, corpus_tab
+    from scanpath_studio import cli
+    from scanpath_studio.ui import corpus_tab
 
     captured = {}
 
@@ -332,7 +336,7 @@ def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_
 
     monkeypatch.setattr(corpus_tab, "partial", capture)
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
-    at.query_params["source"] = "example"
+    made_up_study.open_in(at)
     at.run(timeout=90)
     pin_view(at, "Corpus Analysis")
     at.session_state["corpus_subtab"] = "Per text"
@@ -348,7 +352,7 @@ def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_
     saved = tmp_path / "feature.recipe.json"
     saved.write_text(captured["recipe"](), encoding="utf-8-sig")
     out = tmp_path / "feature.csv"
-    cli.main(["recipe", str(saved), "--example", "-o", str(out)])
+    cli.main(["recipe", str(saved), *made_up_study.flags(), "-o", str(out)])
     assert out.read_bytes() == captured["csv"]()
 
 
@@ -475,7 +479,9 @@ def test_required_metadata_table_and_annotations_restrict_readings(
 def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
     monkeypatch, tmp_path, mapping, expected
 ):
-    from scanpath_studio import metadata, run_analysis_recipe, trial_filters_ui
+    from scanpath_studio import run_analysis_recipe
+    from scanpath_studio.dataio import metadata
+    from scanpath_studio.ui import trial_filters_ui
 
     words = _profile_words().assign(trial_id=["item_01", "item_01", "item_02"])
     source = pd.DataFrame(
@@ -642,7 +648,9 @@ def test_replay_keeps_its_screen_and_minimum_per_word():
 
 
 def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
-    from scanpath_studio import api, cli, data, metadata, trial_filters_ui
+    from scanpath_studio import api, cli
+    from scanpath_studio.dataio import data, metadata
+    from scanpath_studio.ui import trial_filters_ui
 
     source = pd.DataFrame(
         {
@@ -702,7 +710,7 @@ def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
 
 def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
     from scanpath_studio import run_analysis_recipe
-    from scanpath_studio.aggregation import group_word_difference
+    from scanpath_studio.analysis.aggregation import group_word_difference
 
     first = _profile_words().iloc[:2].assign(text="ink")
     # Both groups saw both words. Only Group B measured the second word.
@@ -744,7 +752,7 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
 def _group_difference_app():
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     token = corpus_tab._RECIPE_CONTEXT.set(
         {"dataset": {"source": "Lab"}, "section": "Groups", "selection": {}}
@@ -766,7 +774,7 @@ def _group_difference_app():
 
 
 def test_paired_contrast_counts_a_reader_who_has_only_fixations(monkeypatch):
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     words = (
         _profile_words()
@@ -800,7 +808,8 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
     import functools
     import hashlib
 
-    from scanpath_studio import api, cli, corpus_tab
+    from scanpath_studio import api, cli
+    from scanpath_studio.ui import corpus_tab
 
     source = _profile_words().assign(
         text=["ink", "ink", "end"],
@@ -877,7 +886,7 @@ def test_cohort_recipe_replays_the_word_version_it_names():
 
 def test_a_version_follows_the_words_after_its_first_reader_leaves():
     from scanpath_studio import run_analysis_recipe
-    from scanpath_studio.aggregation import word_version_options
+    from scanpath_studio.analysis.aggregation import word_version_options
 
     words = _profile_words().assign(text=["same", "same", "changed"])
     versions = word_version_options(words, "text_id", "story")
@@ -896,8 +905,8 @@ def test_a_version_follows_the_words_after_its_first_reader_leaves():
 
 def test_recipe_keeps_original_word_keys_when_a_reload_renumbers_words():
     from scanpath_studio import api
-    from scanpath_studio.aggregation import word_version_options
-    from scanpath_studio.dataset_overview import stimuli_table
+    from scanpath_studio.analysis.aggregation import word_version_options
+    from scanpath_studio.dataio.dataset_overview import stimuli_table
 
     source = pd.DataFrame(
         dict(
@@ -931,9 +940,10 @@ def test_recipe_keeps_original_word_keys_when_a_reload_renumbers_words():
 
 
 def test_manual_row_order_distinguishes_equal_spellings_on_different_word_keys():
-    from scanpath_studio import api, data
-    from scanpath_studio.aggregation import word_version_options, word_versions
-    from scanpath_studio.dataset_overview import stimuli_table
+    from scanpath_studio import api
+    from scanpath_studio.analysis.aggregation import word_version_options, word_versions
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio.dataset_overview import stimuli_table
 
     source = pd.DataFrame(
         dict(
@@ -963,8 +973,8 @@ def test_manual_row_order_distinguishes_equal_spellings_on_different_word_keys()
 
 def test_recipe_keeps_the_shorter_word_set_separate():
     from scanpath_studio import run_analysis_recipe
-    from scanpath_studio.aggregation import word_version_options
-    from scanpath_studio.cohort_audit import profile_methods
+    from scanpath_studio.analysis.aggregation import word_version_options
+    from scanpath_studio.dataio.cohort_audit import profile_methods
 
     first = _profile_words().assign(text="the")
     second = first.iloc[:2].assign(word_id=2, text="end")
@@ -984,7 +994,8 @@ def test_recipe_keeps_the_shorter_word_set_separate():
 
 
 def test_a_group_with_no_matches_stays_empty_on_replay():
-    from scanpath_studio import aggregation, analysis_recipe, corpus_tab
+    from scanpath_studio.analysis import aggregation, analysis_recipe
+    from scanpath_studio.ui import corpus_tab
 
     words = _profile_words().assign(
         participant_id=["\x00__no_such_participant__", "02", "03"],
@@ -1083,8 +1094,8 @@ def test_a_difference_recipe_takes_the_version_its_two_groups_saw():
 
 
 def test_recipe_preparation_reads_both_word_id_columns_as_literal_keys(tmp_path):
-    from scanpath_studio.analysis_recipe import _source_frames
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.analysis.analysis_recipe import _source_frames
+    from scanpath_studio.dataio.data_fields import TableKind
 
     words, fixations = tmp_path / "words.csv", tmp_path / "fixations.csv"
     words.write_text("id,word\n01,first\n1,second\n")
@@ -1094,7 +1105,7 @@ def test_recipe_preparation_reads_both_word_id_columns_as_literal_keys(tmp_path)
         fixations,
         None,
         word_schema={"word_id": "id", "text": "word", "word_order": "@rows"},
-        fix_schema={"word_id": "target"},
+        fixation_schema={"word_id": "target"},
         gaze_schema=None,
     )
     assert frames[TableKind.WORDS]["id"].tolist() == ["01", "1"]

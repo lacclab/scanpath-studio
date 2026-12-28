@@ -11,8 +11,7 @@ from urllib.parse import parse_qs
 import pandas as pd
 import pytest
 
-from scanpath_studio import tabs
-from scanpath_studio.session_keys import (
+from scanpath_studio.shared.session_keys import (
     MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
@@ -21,6 +20,7 @@ from scanpath_studio.session_keys import (
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
 )
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -124,7 +124,7 @@ def test_essentials_says_where_comparisons_is_then_full_opens_it():
 def test_a_kept_column_is_matched_by_its_own_name():
     """A column a dataset kept as it was named (`add_dataset(keep_columns=…)`)
     is a Match field a link names as the dataset does."""
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     fixations = pd.concat(

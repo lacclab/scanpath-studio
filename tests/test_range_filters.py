@@ -12,11 +12,11 @@ import pandas as pd
 import pytest
 import streamlit as st
 
-from scanpath_studio import column_names as cn
-from scanpath_studio import trial_filters_ui
-from scanpath_studio.data import filter_trials
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.trial_filters import Range, TrialFilters
+from scanpath_studio.dataio import column_names as cn
+from scanpath_studio.dataio.data import filter_trials
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.trial_filters import Range, TrialFilters
+from scanpath_studio.ui import trial_filters_ui
 
 
 @pytest.fixture(autouse=True)
@@ -259,15 +259,15 @@ class TestTheBundledDemoOffersOne:
 
     @staticmethod
     def _demo_frames():
-        from scanpath_studio import data as sps_data
-        from tests.conftest import infer_fix_schema, infer_word_schema
+        from scanpath_studio.dataio import data as sps_data
+        from tests.conftest import infer_fixation_schema, infer_word_schema
 
         raw = sps_data.load_sample_data()
         words = sps_data.normalize(
             TableKind.WORDS, raw[0], infer_word_schema(raw[0])
         ).frame
         fixations = sps_data.normalize(
-            TableKind.FIXATIONS, raw[1], infer_fix_schema(raw[1])
+            TableKind.FIXATIONS, raw[1], infer_fixation_schema(raw[1])
         ).frame
         return sps_data.harmonize_frames(words, fixations)
 

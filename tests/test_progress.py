@@ -1,4 +1,4 @@
-"""The Streamlit-free progress hook (`scanpath_studio.progress`)."""
+"""The Streamlit-free progress hook (`scanpath_studio.shared.progress`)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,11 @@ import threading
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, plots, progress, tabs
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio import api
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.figures import plots
+from scanpath_studio.shared import progress
+from scanpath_studio.ui import tabs
 
 
 def test_calls_without_an_active_task_do_nothing():
@@ -307,7 +310,7 @@ def test_a_replay_cancelled_mid_build_caches_nothing_and_the_next_starts_afresh(
             base_font_size=12,
             font_family="Arial",
         ),
-        viz_settings={"critical_span_style": "None"},
+        viz_settings={"highlight_style": "None"},
         playback_speed=1.0,
     )
     key = ("t", "replay-cancelled-mid-build")

@@ -6,7 +6,7 @@ dropped with the "Ignored the link's invalid …" notice (`_parse_hex_color`), a
 every param whose control offers a closed set of options is checked against
 that set (its `settings_kinds.Choice`, the recovery cache's rule too). Without
 a bound, ``?raw_gaze_opacity=5`` would crash the slider; read as any string,
-``?order_font_color=zzz`` would crash Plotly inside the figure builder. This boots
+``?fixation_index_font_color=zzz`` would crash Plotly inside the figure builder. This boots
 the real app with garbage in *every* such param at once, so a param added later
 without a bound or a validator fails here by name.
 """
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.session_keys import FIXATION_FLAG_TAGS, HIGHLIGHT_TAGS
+from scanpath_studio.shared.session_keys import FIXATION_FLAG_TAGS, HIGHLIGHT_TAGS
 from tests.conftest import APP_SCRIPT, editor_owners
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -24,7 +24,7 @@ AppTest = streamlit_testing.AppTest
 
 def _bounded_params() -> dict[str, tuple[str, tuple]]:
     """``url param → (session key, (lo, hi))`` for every clamped deep-link param."""
-    from scanpath_studio.settings_kinds import BOUNDS, LINK_PARAMS
+    from scanpath_studio.figures.settings_kinds import BOUNDS, LINK_PARAMS
 
     return {
         url_key: (state_key, BOUNDS[state_key])
@@ -36,7 +36,7 @@ def _bounded_params() -> dict[str, tuple[str, tuple]]:
 def _checked_keys() -> set[str]:
     """The session keys whose value is checked against what the control
     offers: a closed choice, or a setting with a check of its own."""
-    from scanpath_studio.settings_kinds import SETTINGS, Choice, Custom
+    from scanpath_studio.figures.settings_kinds import SETTINGS, Choice, Custom
 
     return {
         key
@@ -94,7 +94,7 @@ def test_the_link_rejects_invalid_figure_options_and_clamps_other_controls(side)
 
 
 def test_garbage_colours_are_dropped_with_a_warning():
-    from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
+    from scanpath_studio.figures.settings_kinds import LINK_PARAMS, SETTINGS, Color
 
     colours = [p for p, key in LINK_PARAMS.items() if isinstance(SETTINGS[key], Color)]
     at = _boot(dict.fromkeys(colours, "zzz"))
@@ -116,8 +116,8 @@ def _choice_params() -> dict[str, str]:
     closed set of options (`_checked_keys`). A param of a
     feature this build has off is ignored silently, by design, so it is left
     out, and so is a list of tags, which takes any text."""
-    from scanpath_studio.settings_kinds import LINK_PARAMS
-    from scanpath_studio.view_links import GATED_URL_PARAMS
+    from scanpath_studio.figures.settings_kinds import LINK_PARAMS
+    from scanpath_studio.figures.view_links import GATED_URL_PARAMS
 
     checked = _checked_keys()
     return {
@@ -144,10 +144,10 @@ def test_garbage_choices_are_dropped_with_a_warning():
 
 
 def test_a_valid_colour_still_lands():
-    at = _boot({"order_font_color": "#123456", "raw_gaze_color": " #ABCDEF "})
+    at = _boot({"fixation_index_font_color": "#123456", "raw_gaze_color": " #ABCDEF "})
 
     assert not at.exception
-    assert at.session_state["global_order_font_color"] == "#123456"
+    assert at.session_state["global_fixation_index_font_color"] == "#123456"
     assert at.session_state["global_raw_gaze_color"] == "#ABCDEF"
 
 
@@ -232,26 +232,26 @@ class TestTheParsers:
         "raw", ["1", "true", "TRUE", "Yes", "on", " On ", "0", "false", "No", "OFF"]
     )
     def test_a_real_on_off_spelling_reads(self, raw):
-        from scanpath_studio.settings_kinds import coerce_bool
+        from scanpath_studio.figures.settings_kinds import coerce_bool
 
         assert coerce_bool(raw) is (raw.strip().lower() in {"1", "true", "yes", "on"})
 
     @pytest.mark.parametrize("raw", ["maybe", "-1", "2", "", "y", "enabled"])
     def test_anything_else_raises(self, raw):
-        from scanpath_studio.settings_kinds import coerce_bool
+        from scanpath_studio.figures.settings_kinds import coerce_bool
 
         with pytest.raises(ValueError, match="not an on/off value"):
             coerce_bool(raw)
 
     def test_share_writes_only_spellings_the_reader_accepts(self):
-        from scanpath_studio.settings_kinds import coerce_bool
+        from scanpath_studio.figures.settings_kinds import coerce_bool
 
         assert coerce_bool("1") is True
         assert coerce_bool("0") is False
 
     @pytest.mark.parametrize("raw", ["nan", "NaN", "inf", "-inf", "1e309", "x"])
     def test_numbers_must_be_finite(self, raw):
-        from scanpath_studio.settings_kinds import (
+        from scanpath_studio.figures.settings_kinds import (
             _parse_finite_float,
             _parse_float_range,
             _parse_int,
@@ -272,7 +272,7 @@ class TestTheParsers:
                 parse(f"1,{raw}")
 
     def test_whole_numbers_and_pairs_still_read(self):
-        from scanpath_studio.settings_kinds import (
+        from scanpath_studio.figures.settings_kinds import (
             _parse_float_range,
             _parse_int,
             _parse_int_range,
@@ -288,7 +288,7 @@ class TestTheParsers:
             _parse_int_range("1,2,3")
 
     def test_figure_text_is_capped(self):
-        from scanpath_studio.settings_kinds import (
+        from scanpath_studio.figures.settings_kinds import (
             _MAX_LINK_TEXT_CHARS,
             _parse_figure_text,
         )
@@ -316,14 +316,14 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "cmp3_heatmap_colorscale": _COLORSCALE_PICKER,
     "cmp2_saccade_style": _NO_EXTRAS,
     "cmp3_saccade_style": _NO_EXTRAS,
-    "cmp2_saccade_classes": _NO_EXTRAS,
+    "cmp2_saccade_types": _NO_EXTRAS,
     "cmp2_fixclass_short_mode": _NO_EXTRAS,
     "cmp2_fixclass_long_mode": _NO_EXTRAS,
     "cmp2_fixclass_blink_mode": _NO_EXTRAS,
     "cmp2_fixclass_oob_mode": _NO_EXTRAS,
     "cmp2_fixclass_flagged_mode": _NO_EXTRAS,
     "cmp2_fixclass_tagged_mode": _NO_EXTRAS,
-    "cmp3_saccade_classes": _NO_EXTRAS,
+    "cmp3_saccade_types": _NO_EXTRAS,
     "cmp3_fixclass_short_mode": _NO_EXTRAS,
     "cmp3_fixclass_long_mode": _NO_EXTRAS,
     "cmp3_fixclass_blink_mode": _NO_EXTRAS,
@@ -333,7 +333,7 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_palette": "the palette is a row of tiles (buttons), not a menu",
     "global_marker_size_scale": "its control writes the key from a callback",
     "global_highlight_tags": "drawn only while the tagged words are highlighted",
-    "global_critical_span_style": "drawn only while a highlight column is on",
+    "global_highlight_style": "drawn only while a highlight column is on",
     "export_figure_width_unit": "the Export subtab's print size",
     "single_data_panel": "drawn only while the data panel is open",
     "single_eye": "drawn only for data recorded with both eyes",
@@ -394,14 +394,14 @@ def _refused_menu_values(offered: dict[str, list]) -> dict[str, list]:
     """The offered values a link would not read back, by setting."""
     from functools import partial
 
-    from scanpath_studio.settings_kinds import sanitize_session_value
+    from scanpath_studio.figures.settings_kinds import sanitize_session_value
 
     refused = {}
     for key, options in offered.items():
         parse = partial(sanitize_session_value, key)
         values = (
             [[option] for option in options]
-            if key.endswith("_classes") or key in _ANY_TAG
+            if key.endswith("_saccade_types") or key in _ANY_TAG
             else options
         )
         dropped = [value for value in values if not _reads_back(parse, value)]
@@ -435,7 +435,7 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
             "plot_menu_legends",
             "global_show_heatmap",
             "global_show_raw_gaze",
-            "global_show_order",
+            "global_show_fixation_index",
         ):
             at.session_state[key] = True
         for key, value in state.items():

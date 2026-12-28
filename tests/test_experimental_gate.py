@@ -17,9 +17,10 @@ import argparse
 import pandas as pd
 import pytest
 
-from scanpath_studio import (
-    api,
-    constants,
+from scanpath_studio import api
+from scanpath_studio.shared import constants
+from scanpath_studio.shared.session_keys import CorpusSection
+from scanpath_studio.ui import (
     controls,
     corpus_navigation,
     corpus_tab,
@@ -27,7 +28,6 @@ from scanpath_studio import (
     feedback,
     tabs,
 )
-from scanpath_studio.session_keys import CorpusSection
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -223,7 +223,7 @@ class TestTheGuidanceMatchesTheBuild:
 
 class TestTheExportManifestDoesNotAdvertiseIt:
     def test_the_settings_json_omits_the_drift_keys(self):
-        from scanpath_studio.export import _plot_config_dict
+        from scanpath_studio.figures.export import _plot_config_dict
 
         config = _plot_config_dict(
             "p1",
@@ -239,7 +239,7 @@ class TestTheExportManifestDoesNotAdvertiseIt:
 
     def test_they_are_present_with_the_flag_on(self, monkeypatch):
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
-        from scanpath_studio.export import _plot_config_dict
+        from scanpath_studio.figures.export import _plot_config_dict
 
         config = _plot_config_dict(
             "p1",
@@ -257,7 +257,7 @@ def test_the_modules_themselves_are_untouched():
     """A gate, not a deletion: both stay importable and working, which is what
     keeps them reachable for development and keeps the rest of the suite
     honest."""
-    from scanpath_studio import alignment, similarity
+    from scanpath_studio.analysis import alignment, similarity
 
     assert alignment.ALGORITHMS
     assert similarity.METRICS
@@ -273,13 +273,13 @@ class TestPreprocessingGate:
     """
 
     def test_it_is_hidden_by_default(self, monkeypatch):
-        from scanpath_studio import constants
+        from scanpath_studio.shared import constants
 
         monkeypatch.delenv(constants.EXPERIMENTAL_ENV_VAR, raising=False)
         assert constants.preprocessing_enabled() is False
 
     def test_the_experimental_flag_brings_it_back(self, monkeypatch):
-        from scanpath_studio import constants
+        from scanpath_studio.shared import constants
 
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
         assert constants.preprocessing_enabled() is True
@@ -288,7 +288,8 @@ class TestPreprocessingGate:
         """A share link or saved config cannot run a pipeline with no control."""
         import streamlit as st
 
-        from scanpath_studio import app, constants
+        from scanpath_studio.shared import constants
+        from scanpath_studio.ui import app
 
         monkeypatch.delenv(constants.EXPERIMENTAL_ENV_VAR, raising=False)
         st.session_state["global_preproc_enabled"] = True
@@ -300,8 +301,8 @@ class TestPreprocessingGate:
         assert st.session_state["global_preproc_enabled"] is True
 
     def test_the_tutorial_drops_its_preprocessing_step(self, monkeypatch):
-        from scanpath_studio import constants
-        from scanpath_studio.tour import TUTORIALS, steps_of
+        from scanpath_studio.shared import constants
+        from scanpath_studio.ui.tour import TUTORIALS, steps_of
 
         tutorial = next(t for t in TUTORIALS if any(s.gate for s in t.steps))
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
@@ -348,13 +349,13 @@ class TestDerivedAnalysisTablesGate:
     """
 
     def test_it_is_hidden_by_default(self, monkeypatch):
-        from scanpath_studio import constants
+        from scanpath_studio.shared import constants
 
         monkeypatch.delenv(constants.EXPERIMENTAL_ENV_VAR, raising=False)
         assert constants.derived_analysis_tables_enabled() is False
 
     def test_the_experimental_flag_brings_it_back(self, monkeypatch):
-        from scanpath_studio import constants
+        from scanpath_studio.shared import constants
 
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
         assert constants.derived_analysis_tables_enabled() is True
@@ -382,7 +383,7 @@ class TestDerivedAnalysisTablesGate:
         assert not any("Derived analysis" in label for label in labels), labels
 
     def test_the_flag_restores_the_section(self, monkeypatch):
-        from scanpath_studio import constants
+        from scanpath_studio.shared import constants
         from tests.conftest import pin_data_view
 
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
@@ -396,7 +397,7 @@ class TestDerivedAnalysisTablesGate:
         assert any("Derived analysis" in label for label in labels), labels
 
     def test_the_stimuli_table_shows_each_version_readers_saw(self, monkeypatch):
-        from scanpath_studio import constants
+        from scanpath_studio.shared import constants
         from tests.conftest import DEMO_TEXT, pin_data_view
 
         monkeypatch.setenv(constants.EXPERIMENTAL_ENV_VAR, "1")
@@ -623,7 +624,7 @@ class TestMultiplEYEFormatGate:
         assert constants.multipleye_format_enabled() is True
 
     def test_the_loader_refuses_naming_the_env_var(self, tmp_path):
-        from scanpath_studio.datasets import load_multipleye
+        from scanpath_studio.dataio.datasets import load_multipleye
 
         with pytest.raises(ValueError, match=constants.EXPERIMENTAL_ENV_VAR):
             load_multipleye(tmp_path)
@@ -655,7 +656,7 @@ class TestMultiplEYEFormatGate:
         assert args.multipleye is None
 
     def test_the_wizard_offers_no_format_choice(self):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import pin_data_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
@@ -675,8 +676,8 @@ class TestMultiplEYEFormatGate:
 def _zero_duration_notice_app() -> None:
     import streamlit as st
 
-    from scanpath_studio import data_page
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
+    from scanpath_studio.ui import data_page
 
     words, fixations = load_synthetic_data()
     data_page.render_data_health_notice(

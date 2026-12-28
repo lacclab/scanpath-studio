@@ -30,16 +30,14 @@ __all__ = [
     "combine_datasets",
     "compare_scanpaths",
     "download_sample_data",
-    "example_reading_draft",
     "export_bundle",
     "figure_code",
     "figure_from_settings",
     "figure_options",
-    "list_parts",
+    "list_screens",
+    "list_texts",
     "list_trials",
     "load_authored_scanpath",
-    "load_example_data",
-    "load_example_raw_gaze",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -57,13 +55,13 @@ __all__ = [
     "publication_figure",
     "read_annotations",
     "remove_dataset",
-    "render_parent_trial",
+    "render_trial_screens",
     "run_analysis_recipe",
+    "sample_reading_draft",
     "save_figure",
     "save_figure_layers",
     "save_panel_proof",
     "save_publication",
-    "texts_table",
     "version_info",
     "write_annotations",
 ]
@@ -72,7 +70,7 @@ __all__ = [
 # against. `__version__` is the exact build, worked out from it lazily
 # (build_info.py) — "0.35.0" at the release itself,
 # "0.35.0.post3+g8f18219" three commits after it.
-__release__ = "0.54.0"
+__release__ = "0.55.0"
 
 # Public headless API (`api`, and the dataset loaders below). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/
@@ -102,10 +100,15 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
 #: The dataset loaders and the module each is in.
 _DATASET_EXPORTS = {
-    "download_sample_data": "datasets",
-    "load_multipleye": "datasets",
-    "load_onestop": "onestop",
-    "load_potec": "potec",
+    "download_sample_data": "dataio.datasets",
+    "load_multipleye": "dataio.datasets",
+    "load_onestop": "dataio.onestop",
+    "load_potec": "dataio.potec",
+    # What the code the app copies needs besides the API: served here, so that
+    # code never names a module, but not listed.
+    "load_synthetic_data": "dataio.synthetic",
+    "Provenance": "dataio.experimental_setup",
+    "SetupSnapshot": "dataio.experimental_setup",
 }
 # What an export bundle takes: its options, and the trials their scope names.
 _BUNDLE_EXPORTS = frozenset(
@@ -128,7 +131,7 @@ _API_EXPORTS = (
 
 def __getattr__(name: str) -> _Any:  # noqa: ANN401 — a lazy export of any type
     if name == "__version__":
-        from .build_info import build_info
+        from .shared.build_info import build_info
 
         # Worked out once (it may run `git describe`), then a plain attribute.
         globals()["__version__"] = build_info().version
@@ -143,7 +146,8 @@ def __getattr__(name: str) -> _Any:  # noqa: ANN401 — a lazy export of any typ
         return getattr(import_module(f".{_DATASET_EXPORTS[name]}", __name__), name)
     if name in _BUNDLE_EXPORTS:
         # `api` first: it quiets Streamlit's warnings for a script with no app.
-        from . import api, export
+        from . import api
+        from .figures import export
 
         return getattr(export, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -156,6 +160,6 @@ def __dir__() -> list[str]:
 def main() -> None:
     """The app's Streamlit script body. To open the app, run `scanpath-studio`;
     from Python, use the headless API instead."""
-    from .app import main as _main
+    from .ui.app import main as _main
 
     _main()

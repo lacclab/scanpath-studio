@@ -33,12 +33,12 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
 
 import scanpath_studio as sps
-from scanpath_studio.animation_export import (
+from scanpath_studio.figures.animation_export import (
     KALEIDO_LOCK,
     chromium_browser_path,
     figure_page,
 )
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.figures.file_citation import stamp
 
 INK = "#111111"
 MUTED = "#555555"
@@ -49,7 +49,7 @@ RULE = "#9a9a9a"  # under a section heading
 # The files every panel is drawn from (written by figure1_inputs.py): the
 # made-up sentence, its two readings and a settings file per Scanpath View panel.
 SENTENCE_DIR = Path(__file__).resolve().parent / "figure1" / "sentence"
-# The example study's tables and the two Corpus Analysis panels' recipes.
+# The made-up study's tables and the two Corpus Analysis panels' recipes.
 TEXTS_DIR = Path(__file__).resolve().parent / "figure1" / "texts"
 Rect = tuple[float, float, float, float]
 # Compare's colors for the first and second trial, as the settings files draw

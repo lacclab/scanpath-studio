@@ -10,9 +10,9 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.data import aggregate_char_boxes
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.table_cleaning import (
+from scanpath_studio.dataio.data import aggregate_char_boxes
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.table_cleaning import (
     as_setting,
     clean,
     missing_codes,
@@ -80,7 +80,7 @@ def _load(words=None, fixations=None, **kwargs):
             fixations,
             word_schema=None if words is None else WORD_SCHEMA,
             names="canonical",
-            **{"fix_schema": None if fixations is None else FIX_SCHEMA, **kwargs},
+            **{"fixation_schema": None if fixations is None else FIX_SCHEMA, **kwargs},
         )
 
 
@@ -93,13 +93,15 @@ class TestMissingCodes:
 
     def test_a_table_can_have_its_own_code(self):
         schema = {**FIX_SCHEMA, "missing_codes": [-99]}
-        _, fixations = _load(None, _fixations(), fix_schema=schema)
+        _, fixations = _load(None, _fixations(), fixation_schema=schema)
         assert fixations["duration_ms"].notna().all()
         assert fixations["x"].isna().sum() == 3
 
     def test_a_table_s_own_codes_come_before_the_loader_s(self):
         schema = {**FIX_SCHEMA, "missing_codes": [230]}
-        _, fixations = _load(None, _fixations(), fix_schema=schema, missing_codes=[-99])
+        _, fixations = _load(
+            None, _fixations(), fixation_schema=schema, missing_codes=[-99]
+        )
         assert (fixations["x"] == -99).sum() == 3
         assert fixations["duration_ms"].isna().sum() == 1
 
@@ -143,7 +145,7 @@ class TestMissingCodes:
 
     def test_the_load_warns_of_a_code_it_was_not_given(self):
         with pytest.warns(UserWarning, match=r"missing_codes=\[-99\]"):
-            sps.load_scanpath_data(None, _fixations(), fix_schema=FIX_SCHEMA)
+            sps.load_scanpath_data(None, _fixations(), fixation_schema=FIX_SCHEMA)
 
     def test_the_source_cell_keeps_the_code(self):
         with warnings.catch_warnings():
@@ -151,7 +153,7 @@ class TestMissingCodes:
             data = sps.load_scanpath_data(
                 None,
                 _fixations(),
-                fix_schema=FIX_SCHEMA,
+                fixation_schema=FIX_SCHEMA,
                 missing_codes=[-99],
                 include_source_cells=True,
             )
@@ -231,7 +233,7 @@ class TestRepeatedRows:
             data = sps.load_scanpath_data(
                 None,
                 frame,
-                fix_schema=FIX_SCHEMA,
+                fixation_schema=FIX_SCHEMA,
                 drop_repeated_rows=True,
                 include_source_cells=True,
             )
@@ -267,7 +269,7 @@ class TestSettings:
         ((key, message),) = setting_problems(bad)
         assert key in bad and repr(key) in message
         with pytest.raises(ValueError, match=key):
-            _load(None, _fixations(), fix_schema={**FIX_SCHEMA, **bad})
+            _load(None, _fixations(), fixation_schema={**FIX_SCHEMA, **bad})
 
     def test_cleaning_twice_changes_nothing_more(self):
         schema = {**FIX_SCHEMA, "missing_codes": [-99], "drop_repeated_rows": True}
@@ -316,7 +318,7 @@ def test_codes_given_as_an_array():
 
 
 def test_the_screen_is_not_estimated_from_a_code():
-    from scanpath_studio.data import canvas_geometry_frames
+    from scanpath_studio.dataio.data import canvas_geometry_frames
 
     fixations = pd.DataFrame({"x": [10, 9999, 500], "y": [20, 9999, 300]})
     schema = {"x": "x", "y": "y", "missing_codes": [9999]}

@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.plots import make_comparison_figure
+from scanpath_studio.figures.plots import make_comparison_figure
 
 #: Page 1 fixations sit near x 100–200 and page 2's near 1100–1200, so a
 #: segment between the two ranges is a cross-page saccade.
@@ -270,7 +270,7 @@ def _sized_pair(width_a: int, width_b: int):
 
 @pytest.mark.parametrize(("width_a", "width_b"), [(800, 1600), (1600, 800)])
 def test_one_datasets_two_screen_sizes_refuse_an_overlay(width_a, width_b):
-    from scanpath_studio.experimental_setup import IncomparableScreensError
+    from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
     words, fixations = _sized_pair(width_a, width_b)
     with pytest.raises(IncomparableScreensError, match="different screens"):
@@ -302,7 +302,7 @@ def test_one_screen_size_still_overlays():
 
 
 def test_a_co_animation_of_two_screen_sizes_in_one_dataset_is_refused():
-    from scanpath_studio.experimental_setup import IncomparableScreensError
+    from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
     words, fixations = _sized_pair(800, 1600)
     with pytest.raises(IncomparableScreensError, match="different screens"):

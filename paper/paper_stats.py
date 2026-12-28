@@ -42,21 +42,21 @@ import pandas as pd
 from scipy import stats
 
 import scanpath_studio as sps
-from scanpath_studio import data as _data
-from scanpath_studio import measures as _measures
+from scanpath_studio.analysis import measures as _measures
+from scanpath_studio.dataio import data as _data
 
 # Word-level columns that arrive pre-computed from the EyeLink IA report; these
 # are dropped before recomputation so compute_word_metrics derives everything
 # from raw fixations (pre-computed values otherwise take precedence).
 PRECOMPUTED = [
-    "first_fixation_ms",
+    "first_fixation_duration_ms",
     "first_pass_gaze_duration_ms",
     "regression_path_duration_ms",
     "total_fixation_duration_ms",
     "higher_pass_fixation_duration_ms",
     "last_run_dwell_time_ms",
     "n_fixations",
-    "skip_flag",
+    "first_pass_skip_flag",
     "regression_in_flag",
     "regression_out_flag",
     "regression_in_count",
@@ -69,7 +69,7 @@ PRECOMPUTED = [
 KEY = ["participant_id", "trial_id", "word_id"]
 
 DURATION_MEASURES = [
-    ("first_fixation_ms", "FFD"),
+    ("first_fixation_duration_ms", "FFD"),
     ("first_pass_gaze_duration_ms", "FPRT"),
     ("regression_path_duration_ms", "RPD"),
     ("total_fixation_duration_ms", "TFD"),
@@ -92,7 +92,7 @@ def validate(
     """Recompute every measure from geometry alone, score it against EyeLink,
     print the scores, and return them: each duration measure's and each
     flag's ``(share that agree exactly, n)``, plus the ``KEY`` of every word
-    whose regression-out flag disagrees."""
+    whose regression-in or regression-out flag disagrees."""
     stripped = words.drop(columns=[c for c in PRECOMPUTED if c in words.columns])
     fx_geo = _measures.assign_fixations_to_words(fixations, stripped, overwrite=True)
     computed = sps.compute_word_metrics(stripped, fx_geo)
@@ -110,8 +110,8 @@ def validate(
     both = both.merge(raw_flags, on=KEY, validate="one_to_one")
 
     read = both[
-        (both["skip_flag_sps"].astype(float) == 0)
-        & (both["skip_flag_el"].astype(float) == 0)
+        (both["first_pass_skip_flag_sps"].astype(float) == 0)
+        & (both["first_pass_skip_flag_el"].astype(float) == 0)
     ]
     if read.empty:
         raise ValueError(
@@ -130,8 +130,8 @@ def validate(
             f"median |diff|={mad:.1f}  n={len(sub)}"
         )
         scores[name] = (float(exact), len(sub))
-    skip_sps = both["skip_flag_sps"].astype(float)
-    skip_el = both["skip_flag_el"].astype(float)
+    skip_sps = both["first_pass_skip_flag_sps"].astype(float)
+    skip_el = both["first_pass_skip_flag_el"].astype(float)
     scores["skip"] = (float((skip_sps == skip_el).mean()), len(both))
     print(f"{'skip':15s} agreement={(skip_sps == skip_el).mean():.4f}  n={len(both)}")
     print(
@@ -147,11 +147,11 @@ def validate(
         agree = (both[sps_col].astype(float) == both[el_col].astype(float)).mean()
         print(f"{name:15s} agreement={agree:.4f}  n={len(both)}")
         scores[name] = (float(agree), len(both))
+        differ = both[sps_col].astype(float) != both[el_col]
+        scores[f"{name} differs"] = sorted(
+            tuple(row) for row in both.loc[differ, KEY].itertuples(index=False)
+        )
     print(f"{'':15s} (durations compared over n={len(read)} words fixated per both)")
-    differ = both["regression_out_flag_sps"].astype(float) != both["reg_out_el"]
-    scores["regression out differs"] = sorted(
-        tuple(row) for row in both.loc[differ, KEY].itertuples(index=False)
-    )
     return scores
 
 
@@ -178,7 +178,7 @@ def eyelink_reference() -> tuple[
     words, fixations = paragraph_demo()
     eyelink = sps.compute_word_metrics(words, fixations)  # IA values win
     raw = pd.read_csv(
-        Path(_data.__file__).parent / "sample_data" / "ia.csv", low_memory=False
+        Path(_data.__file__).parents[1] / "sample_data" / "ia.csv", low_memory=False
     )
     return words, fixations, eyelink, raw.loc[raw["part"].eq("Paragraph")]
 
@@ -194,9 +194,9 @@ def main() -> None:
     print(f"fixations:    {len(fixations)}")
 
     print("\n== Descriptives ==")
-    skip = eyelink["skip_flag"].astype(float)
+    skip = eyelink["first_pass_skip_flag"].astype(float)
     fixated = eyelink[skip == 0]
-    ffd = fixated["first_fixation_ms"].astype(float)
+    ffd = fixated["first_fixation_duration_ms"].astype(float)
     fprt = fixated["first_pass_gaze_duration_ms"].astype(float)
     print(f"skipping rate:        {skip.mean():.3f}  (n={len(eyelink)} words)")
     print(
@@ -225,7 +225,7 @@ def main() -> None:
 
     print("\n== Feature correlations (Spearman, fixated words) ==")
     for feat in ("gpt2_surprisal", "wordfreq_frequency", "word_length"):
-        for meas in ("first_fixation_ms", "first_pass_gaze_duration_ms"):
+        for meas in ("first_fixation_duration_ms", "first_pass_gaze_duration_ms"):
             sub = fixated[[feat, meas]].dropna().astype(float)
             rho, p = stats.spearmanr(sub[feat], sub[meas])
             print(f"{feat:20s} vs {meas:28s} rho={rho:+.3f}  p={p:.2g}  n={len(sub)}")

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import VIEW_CORPUS
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.shared.constants import VIEW_CORPUS
 from tests.conftest import APP_SCRIPT, editor_key, pin_view, widget_named
 
 
@@ -89,7 +89,7 @@ def test_screen_background_is_available_without_stimulus_text():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_stim"] = True
     at.run()
-    at.checkbox(key=editor_key(at, "global_show_word_labels")).uncheck().run()
+    at.checkbox(key=editor_key(at, "global_show_text")).uncheck().run()
     at.selectbox(key="_plot_axis_preset").set_value("Duration by fixation index").run()
     screen = next(menu for menu in at.get("popover") if menu.key == "plot_menu_screen")
     background = screen.selectbox(key=editor_key(at, "global_bg_choice"))

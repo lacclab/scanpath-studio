@@ -14,9 +14,9 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import tabs
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_SCANPATH
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 

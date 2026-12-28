@@ -52,7 +52,7 @@ def main() -> None:
         pid,
         tid,
         canvas_size=(1680, 1050),
-        show_order=False,
+        show_fixation_index=False,
         show_heatmap=False,
     )
     sps.save_figure(fig, str(OUT), scale=2)

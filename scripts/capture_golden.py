@@ -32,7 +32,7 @@ re-captures them:
     uv run --extra test python scripts/capture_golden.py --outputs
 
 A change to a default setting adds a version to
-`scanpath_studio/link_defaults.json`, which says what a Share link leaves out:
+`scanpath_studio/figures/link_defaults.json`, which says what a Share link leaves out:
 
     uv run --extra test python scripts/capture_golden.py --link-defaults
 """
@@ -58,7 +58,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scanpath_studio import __release__  # noqa: E402
-from scanpath_studio import metadata as md  # noqa: E402
+from scanpath_studio.dataio import metadata as md  # noqa: E402
 from tests import wire_golden as g  # noqa: E402
 
 
@@ -107,7 +107,7 @@ def capture_settings(
 
 
 def capture_cache(out: Path) -> None:
-    from scanpath_studio.persistence import save_state
+    from scanpath_studio.dataio.persistence import save_state
 
     target = out / "cache"
     assert save_state(g.cache_session(), target), "the cache saved nothing"
@@ -221,11 +221,13 @@ def capture_link_defaults() -> None:
     """Bring `link_defaults.json` up to today's defaults: a new version holding
     what changed. A stored version is never rewritten: the online app writes it
     into links as soon as it is on main."""
-    from scanpath_studio import link_defaults
+    from scanpath_studio.figures import link_defaults
 
-    path = ROOT / "scanpath_studio" / link_defaults.FILE_NAME
+    path = ROOT / "scanpath_studio" / "figures" / link_defaults.FILE_NAME
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    now, before = g.current_link_defaults(), link_defaults.merged(tuple(entries))
+    # Compared under the names links use now, so a rename is not a change.
+    stored = link_defaults.versions() if entries else ()
+    now, before = g.current_link_defaults(), link_defaults.merged(stored)
     changed = {
         part: {
             name: now[part].get(name)

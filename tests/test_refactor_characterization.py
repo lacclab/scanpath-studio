@@ -14,8 +14,10 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, caller_frames, data_page
-from scanpath_studio.readings import extract_trial
+from scanpath_studio import api
+from scanpath_studio.dataio import caller_frames
+from scanpath_studio.dataio.readings import extract_trial
+from scanpath_studio.ui import data_page
 from tests.test_shape_matrix import SHAPES
 
 #: Shapes with words and fixations, the tables both slices read.

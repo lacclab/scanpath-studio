@@ -11,8 +11,12 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import data_source, dataset_registry, tabs, url_state
-from scanpath_studio.session_keys import (
+from scanpath_studio.dataio.synthetic import (
+    make_multipart_synthetic_data,
+    make_synthetic_fixations,
+    make_synthetic_words,
+)
+from scanpath_studio.shared.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_IDENTITY_STATE_KEY,
     PENDING_COMPARE_STATE_KEY,
@@ -21,11 +25,7 @@ from scanpath_studio.session_keys import (
     SINGLE_SCREEN_ID,
     compare_extra_key,
 )
-from scanpath_studio.synthetic import (
-    make_multipart_synthetic_data,
-    make_synthetic_fixations,
-    make_synthetic_words,
-)
+from scanpath_studio.ui import data_source, dataset_registry, tabs, url_state
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)
@@ -143,7 +143,7 @@ def test_a_link_opens_c_and_d_beside_any_b(kind):
             "compare": ":".join(b),
             "compare2": ":".join(DEMO_C),
             "compare3": ":".join(d),
-            "cmp_c_box_fill_opacity": "0.7",
+            "cmp_c_word_box_fill_opacity": "0.7",
         }
     )
     assert _b(at) == b
@@ -151,7 +151,7 @@ def test_a_link_opens_c_and_d_beside_any_b(kind):
     assert [reading.ids for reading in extras] == [DEMO_C, d]
     # Named without a screen, a sample-data reading opens on its paragraph.
     assert [reading.screen for reading in extras] == ["Paragraph", "Paragraph"]
-    assert _state(at, "cmp2_box_fill_opacity") == 0.7
+    assert _state(at, "cmp2_word_box_fill_opacity") == 0.7
     at.session_state[COMPARE_EXTRA_COUNT] = 1
     assert _run(_run(at)).session_state[COMPARE_EXTRA_COUNT] == 1
 
@@ -186,16 +186,16 @@ def test_removing_b_moves_c_up_with_its_own_settings():
         "source": "demo",
         "compare": ":".join(DEMO_B),
         "compare2": ":".join(DEMO_C),
-        "cmp_b_box_fill_opacity": "0.7",
+        "cmp_b_word_box_fill_opacity": "0.7",
     }
     at = _open(query)
     assert _b(at) == DEMO_B
-    assert _state(at, "cmp1_box_fill_opacity") == 0.7
+    assert _state(at, "cmp1_word_box_fill_opacity") == 0.7
     at = _run(_run(at.button(key="compare_remove_b").click()))
     assert _b(at) == DEMO_C
     assert at.session_state[COMPARE_EXTRA_COUNT] == 0
     # C followed the figure's opacity, and does as B; its old slot is empty.
-    assert _state(at, "cmp1_box_fill_opacity") is None
+    assert _state(at, "cmp1_word_box_fill_opacity") is None
     assert _state(at, compare_extra_key(2, "trial")) is None
     at = _run(_run(at.button(key="compare_remove_b").click()))
     assert at.session_state[SINGLE_COMPARE_TOGGLE] is False
@@ -313,12 +313,12 @@ class TestTheReader:
     def test_an_opacity_set_back_to_the_figures_stays_so(
         self, monkeypatch, session, slot
     ):
-        key = f"cmp{'abcd'.index(slot)}_box_fill_opacity"
-        self._read(monkeypatch, **{f"cmp_{slot}_box_fill_opacity": "0.7"})
+        key = f"cmp{'abcd'.index(slot)}_word_box_fill_opacity"
+        self._read(monkeypatch, **{f"cmp_{slot}_word_box_fill_opacity": "0.7"})
         assert session.pop(key) == 0.7
-        self._read(monkeypatch, **{f"cmp_{slot}_box_fill_opacity": "0.7"})
+        self._read(monkeypatch, **{f"cmp_{slot}_word_box_fill_opacity": "0.7"})
         assert key not in session
         # A design takes the link's settings off the URL; Undo puts them back.
         self._read(monkeypatch, compare="p:t")
-        self._read(monkeypatch, **{f"cmp_{slot}_box_fill_opacity": "0.7"})
+        self._read(monkeypatch, **{f"cmp_{slot}_word_box_fill_opacity": "0.7"})
         assert key not in session

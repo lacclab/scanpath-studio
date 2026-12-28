@@ -7,7 +7,8 @@ from copy import deepcopy
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls, presets, tabs
+from scanpath_studio.figures import presets
+from scanpath_studio.ui import controls, tabs
 from tests.conftest import APP_SCRIPT, editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -244,7 +245,7 @@ def test_full_monitor_changes_only_framing_state_and_cache_input(monkeypatch):
     store = _viz_store()
     store.update(
         {
-            "global_show_words": True,
+            "global_show_word_boxes": True,
             "global_show_heatmap": True,
             "global_fixation_opacity": 0.55,
             "global_saccade_color": "#123456",
@@ -309,7 +310,7 @@ def test_full_monitor_changes_only_framing_state_and_cache_input(monkeypatch):
     assert dict(key_off)["fit_to_monitor"] is False
 
 
-@pytest.mark.parametrize("key", ["background_image", "background_image_b"])
+@pytest.mark.parametrize("key", ["stimulus_image", "stimulus_image_b"])
 def test_a_stimulus_page_replaced_on_disk_misses_the_figure_cache(key, tmp_path):
     """The figure embeds the page's bytes, so its cache key follows the file at
     that path, not only the path: a page re-exported over the old one shows."""
@@ -338,12 +339,12 @@ def test_every_page_path_the_figure_embeds_is_stamped_in_its_key():
     `_figure_input_key` stamps; a new one must be added there."""
     from dataclasses import fields
 
-    from scanpath_studio.plots import FigureSettings
+    from scanpath_studio.figures.plots import FigureSettings
 
     paths = {
         f.name
         for f in fields(FigureSettings)
-        if f.name.startswith("background_image")
+        if f.name.startswith("stimulus_image")
         and not f.name.removesuffix("_b").endswith(("_size", "_origin", "_opacity"))
     }
     assert paths == tabs._IMAGE_PATH_INPUTS
@@ -371,7 +372,7 @@ def test_mirror_keys_and_late_defaults_are_not_drift():
     # A key with no default (an explicit colour range) appearing is a choice
     # the user made.
     assert controls._design_drifted(
-        applied, {**applied, "global_heatmap_range": (0.0, 10.0)}
+        applied, {**applied, "global_heatmap_color_range": (0.0, 10.0)}
     )
 
 
@@ -441,15 +442,15 @@ def test_the_heatmap_preset_turns_the_highlight_off(monkeypatch):
     """The Heatmap design is the word colours and nothing else, so a
     highlighted span is switched off with the other layers."""
     store = _viz_store()
-    store["global_critical_span_style"] = "Mark text"
+    store["global_highlight_style"] = "Mark text"
     monkeypatch.setattr(controls.st, "session_state", store)
 
     controls._apply_view_preset("heatmap")
-    assert store["global_critical_span_style"] == "None"
+    assert store["global_highlight_style"] == "None"
     assert controls._active_quick_view() == "heatmap"
     # The Scanpath design leaves it at the app's default, which is off too.
     controls._apply_view_preset("scanpath")
-    assert store["global_critical_span_style"] == "None"
+    assert store["global_highlight_style"] == "None"
 
 
 @pytest.mark.timeout(180)

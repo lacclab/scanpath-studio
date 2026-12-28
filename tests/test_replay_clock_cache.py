@@ -15,12 +15,13 @@ import pickle
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots, tabs
-from scanpath_studio.plots import (
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.plots import (
     build_scanpath_replay,
     make_scanpath_animation,
     set_replay_clock,
 )
+from scanpath_studio.ui import tabs
 
 
 def _words() -> pd.DataFrame:
@@ -145,7 +146,7 @@ class TestRetimingIsByteIdentical:
                 settings=plots.FigureSettings.from_mapping(
                     {"illustration_text": text}, **_CANVAS
                 ),
-                viz_settings={"critical_span_style": "None"},
+                viz_settings={"highlight_style": "None"},
                 playback_speed=1.0,
             )
 
@@ -236,7 +237,7 @@ class TestTheAppReusesItsFrames:
             viz = {
                 "anim_autoplay": autoplay,
                 "illustration_reasons": reasons,
-                "critical_span_style": "None",
+                "highlight_style": "None",
             }
             shown[speed, autoplay] = self._render(settings, viz, speed)
 

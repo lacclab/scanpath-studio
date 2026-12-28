@@ -17,8 +17,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import aggregation as agg
-from scanpath_studio.aggregation import (
+from scanpath_studio.analysis import aggregation as agg
+from scanpath_studio.analysis.aggregation import (
     MEASURES,
     Measure,
     add_normalized_column,
@@ -57,9 +57,9 @@ from scanpath_studio.aggregation import (
     word_measure_vs_feature,
     word_rate_profile,
 )
-from scanpath_studio.data import derive_trial_index, has_explicit_trial_index
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.measures import word_box_space_px
+from scanpath_studio.analysis.measures import word_box_space_px
+from scanpath_studio.dataio.data import derive_trial_index, has_explicit_trial_index
+from scanpath_studio.dataio.data_fields import TableKind
 
 # -----------------------------------------------------------------------------
 # Hand-built fixtures
@@ -105,9 +105,17 @@ def _tidy_words() -> pd.DataFrame:
                 150.0,
                 900.0,
             ],
-            "first_fixation_ms": [80.0, 120.0, np.nan, 90.0, 140.0, 100.0, 200.0],
+            "first_fixation_duration_ms": [
+                80.0,
+                120.0,
+                np.nan,
+                90.0,
+                140.0,
+                100.0,
+                200.0,
+            ],
             "n_fixations": [1, 2, 0, 1, 3, 1, 4],
-            "skip_flag": [False, False, True, False, False, False, False],
+            "first_pass_skip_flag": [False, False, True, False, False, False, False],
             "regression_in_flag": [False, True, False, False, True, False, False],
             "gpt2_surprisal": [2.0, 8.0, 5.0, 2.0, 8.0, 5.0, 1.0],
             "universal_pos": ["DET", "NOUN", "VERB", "DET", "NOUN", "VERB", "NOUN"],
@@ -301,7 +309,9 @@ class TestMeasureRegistry:
         assert next(iter(MEASURES)) == "tfd"
 
     def test_available_measures_filters_on_backing_column(self):
-        words = pd.DataFrame({"total_fixation_duration_ms": [1.0], "skip_flag": [True]})
+        words = pd.DataFrame(
+            {"total_fixation_duration_ms": [1.0], "first_pass_skip_flag": [True]}
+        )
         fixations = pd.DataFrame({"duration_ms": [1.0]})
         assert [m.key for m in available_measures(words, fixations)] == [
             "tfd",
@@ -601,6 +611,18 @@ class TestWordBoxAggregate:
         )
         assert list(out["value"]) == [300.0, 800.0, 150.0]
 
+    def test_it_keeps_how_the_stimulus_drew_each_word(self):
+        words = _tidy_words().assign(
+            stimulus_font_px=32.0,
+            stimulus_font_weight=700,
+            stimulus_baseline_px=217.0,
+            stimulus_center_px=425.0,
+        )
+        out = word_box_aggregate(words, "text_id", "A", MEASURES["tfd"])
+        assert out["stimulus_baseline_px"].eq(217.0).all()
+        assert out["stimulus_center_px"].eq(425.0).all()
+        assert out["stimulus_font_weight"].eq(700).all()
+
     def test_rate_measure_becomes_a_share(self):
         out = word_box_aggregate(_tidy_words(), "text_id", "A", MEASURES["skip"])
         # Word 2 skipped by p1 only → 0.5; the others by nobody → 0.0.
@@ -666,7 +688,7 @@ class TestWordMeasureVsFeature:
         ],
     )
     def test_a_words_letters(self, word, letters):
-        from scanpath_studio.aggregation import word_letters
+        from scanpath_studio.analysis.aggregation import word_letters
 
         (got,) = word_letters(pd.Series([word])).tolist()
         assert np.isnan(got) if letters is None else got == letters
@@ -719,7 +741,7 @@ class TestWordRateProfile:
         assert not out["enough_regression_in"].any()
 
     def test_missing_flag_columns_yield_nan_rates(self):
-        w = _tidy_words().drop(columns=["skip_flag", "regression_in_flag"])
+        w = _tidy_words().drop(columns=["first_pass_skip_flag", "regression_in_flag"])
         out = word_rate_profile(w, "text_id", "A")
         assert out["skip_rate"].isna().all()
         assert out["regression_in_rate"].isna().all()
@@ -755,7 +777,7 @@ class TestMissingIsNotFalse:
                 "text_id": ["text", "text"],
                 "word_id": [1, 1],
                 "text": ["test", "test"],
-                "skip_flag": [0, np.nan],
+                "first_pass_skip_flag": [0, np.nan],
                 "regression_in_flag": [1, np.nan],
             }
         )
@@ -768,13 +790,13 @@ class TestMissingIsNotFalse:
         assert not row["enough_skip"] and not row["enough_regression_in"]
 
     def test_normalization_keeps_the_missing_flags(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         raw = self._words().assign(x=100, y=100, width=50, height=20)
         words = data.normalize(
             TableKind.WORDS, raw, data.propose_word_schema(raw)
         ).frame
-        assert words["skip_flag"].isna().tolist() == [False, True]
+        assert words["first_pass_skip_flag"].isna().tolist() == [False, True]
         assert words["regression_in_flag"].isna().tolist() == [False, True]
         out = word_rate_profile(words, "text_id", "text", min_readers=2)
         row = out.iloc[0]
@@ -783,14 +805,14 @@ class TestMissingIsNotFalse:
         assert row["n_regression_in"] == 1 and not row["enough_regression_in"]
 
     def test_eyelink_dot_is_missing_and_zero_is_false(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         flags = data.coerce_measure_flag(pd.Series(["0", "1", ".", "", None, "nan"]))
         assert flags.tolist()[:2] == [False, True]
         assert flags.isna().tolist() == [False, False, True, True, True, True]
 
     def test_operational_flags_still_read_missing_as_false(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         assert data.coerce_flag(pd.Series([1, np.nan])).tolist() == [True, False]
 
@@ -802,7 +824,9 @@ class TestMissingIsNotFalse:
                 "participant_id": ["p1", "p1", "p2", "p2"],
                 "text_id": "text",
                 "word_id": [1, 2, 1, 2],
-                "skip_flag": pd.array([False, True, False, False], dtype="boolean"),
+                "first_pass_skip_flag": pd.array(
+                    [False, True, False, False], dtype="boolean"
+                ),
                 "regression_in_flag": pd.array(
                     [False, pd.NA, True, False], dtype="boolean"
                 ),
@@ -814,7 +838,7 @@ class TestMissingIsNotFalse:
 
         # The page blanks the under-supported rate, keeps the word for the
         # other, and says which series lost what.
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         class Host:
             captions: list = []
@@ -893,9 +917,9 @@ def test_measured_zero_missing_time_and_unfixated_words_have_distinct_denominato
             "trial_id": "t",
             "text_id": "story",
             "word_id": [1, 2, 3],
-            "first_fixation_ms": [0.0, np.nan, 0.0],
+            "first_fixation_duration_ms": [0.0, np.nan, 0.0],
             "n_fixations": [1, 1, 0],
-            "skip_flag": [False, np.nan, True],
+            "first_pass_skip_flag": [False, np.nan, True],
             "total_fixation_duration_ms": [0.0, np.nan, 0.0],
         }
     )
@@ -1177,7 +1201,7 @@ class TestEnsureFixationEnrichment:
 
 class TestLandingPositions:
     def test_shared_layout_does_not_supply_an_individual_landing(self):
-        from scanpath_studio.data import AOI_TRIAL_ID
+        from scanpath_studio.dataio.data import AOI_TRIAL_ID
 
         words = _tidy_words().assign(**{AOI_TRIAL_ID: "page"}, first_fix_x=100)
         assert not landing_positions(words).size
@@ -1572,7 +1596,7 @@ def _multipart_words() -> pd.DataFrame:
                 3000.0,
                 4000.0,
             ],
-            "skip_flag": [False] * 8,
+            "first_pass_skip_flag": [False] * 8,
             "regression_in_flag": [False] * 8,
             "gpt2_surprisal": [2.0, 8.0, 1.0, 9.0, 2.0, 8.0, 1.0, 9.0],
         }
@@ -1695,7 +1719,7 @@ def test_equal_group_labels_keep_both_groups():
 
 def _aoi_only_groups_app():
     from scanpath_studio import api
-    from scanpath_studio.corpus_tab import CorpusContext, render_group_comparison_tab
+    from scanpath_studio.ui.corpus_tab import CorpusContext, render_group_comparison_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     render_group_comparison_tab(
@@ -1708,14 +1732,14 @@ def test_aoi_only_cohorts_count_their_readers():
     measures does not read "0 reader(s)" beside charts drawn from its readers."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.icons import md_literal
+    from scanpath_studio.shared.icons import md_literal
 
     at = AppTest.from_function(_aoi_only_groups_app).run(timeout=60)
     assert not at.exception, at.exception
     assert any(
         c.value.startswith(
-            f"**Group A ({md_literal('difficulty_level = Adv')})**: 2 participants · "
-            f"**Group B ({md_literal('difficulty_level = Ele')})**: 2 participants · **2 in both**"
+            f"**Group A ({md_literal('difficulty_level = Adv')})**: 4 participants · "
+            f"**Group B ({md_literal('difficulty_level = Ele')})**: 4 participants · **4 in both**"
         )
         for c in at.caption
     )
@@ -1773,7 +1797,7 @@ class TestTimestampFreeReadingTime:
         return api.load_scanpath_data(make_synthetic_words(), fixations)
 
     def test_normalization_marks_the_made_up_timestamps(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         _, fixations = self._load()
         assert data.timestamps_synthesized(fixations)
@@ -1794,7 +1818,7 @@ class TestTimestampFreeReadingTime:
         assert row["reading_time_source"] == agg.READING_TIME_ESTIMATED
 
     def test_recorded_timestamps_are_the_recorded_span(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         words, fixations = self._load(drop_timestamps=False)
         assert not data.timestamps_synthesized(fixations)
@@ -1802,7 +1826,7 @@ class TestTimestampFreeReadingTime:
         assert row["reading_time_source"] == agg.READING_TIME_RECORDED
 
     def test_the_replay_clock_is_the_same_estimate(self):
-        from scanpath_studio import measures
+        from scanpath_studio.analysis import measures
 
         _, fixations = self._load()
         ordered = fixations.sort_values("timestamp_ms")
@@ -1811,7 +1835,7 @@ class TestTimestampFreeReadingTime:
         assert onsets[-1] + durations[-1] == pytest.approx(960.0)
 
     def test_each_screen_is_its_own_estimate(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         fixations = pd.DataFrame(
             {
@@ -1832,10 +1856,10 @@ class TestTimestampFreeReadingTime:
         assert set(reading["reading_time_source"]) == {agg.READING_TIME_ESTIMATED}
 
     def test_a_remap_that_keeps_the_stored_clock_keeps_the_mark(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         _, fixations = self._load()
-        schema = data.propose_fix_schema(fixations)
+        schema = data.propose_fixation_schema(fixations)
         assert schema["timestamp"] == "timestamp_ms"
         remapped = data.remap_normalized_frame(
             fixations, schema, kind="fixations"
@@ -1852,14 +1876,14 @@ class TestReaderPercentileAmongOthers:
     )
 
     def test_the_selected_reader_is_left_out(self):
-        from scanpath_studio.corpus_tab import _percentile_among_others
+        from scanpath_studio.ui.corpus_tab import _percentile_among_others
 
         # p2 against p1 alone: everyone else is lower → 100th, out of 1.
         assert _percentile_among_others(self.cohort, "p2", "wpm", 200.0) == (100.0, 1)
         assert _percentile_among_others(self.cohort, "p1", "wpm", 100.0) == (0.0, 1)
 
     def test_no_other_reader_with_a_value_means_no_percentile(self):
-        from scanpath_studio.corpus_tab import _percentile_among_others
+        from scanpath_studio.ui.corpus_tab import _percentile_among_others
 
         alone = self.cohort[self.cohort["participant_id"] == "p1"]
         assert _percentile_among_others(alone, "p1", "wpm", 100.0) == (None, 0)
@@ -1868,7 +1892,7 @@ class TestReaderPercentileAmongOthers:
         assert _percentile_among_others(no_value, "p1", "wpm", 100.0) == (None, 0)
 
     def test_ordinals(self):
-        from scanpath_studio.corpus_tab import _ordinal
+        from scanpath_studio.ui.corpus_tab import _ordinal
 
         numbers = (0, 1, 2, 3, 11, 12, 13, 21, 22, 100)
         assert [_ordinal(n) for n in numbers] == [
@@ -1893,7 +1917,8 @@ class TestMadeUpTimestampsStayInside:
         import io
         import zipfile
 
-        from scanpath_studio import api, export
+        from scanpath_studio import api
+        from scanpath_studio.figures import export
         from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
         _, fixations = api.load_scanpath_data(
@@ -1909,7 +1934,8 @@ class TestMadeUpTimestampsStayInside:
         assert "duration_ms" in header
 
     def test_recorded_timestamps_are_kept(self):
-        from scanpath_studio import api, data
+        from scanpath_studio import api
+        from scanpath_studio.dataio import data
         from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
         _, fixations = api.load_scanpath_data(
@@ -1944,7 +1970,7 @@ def test_repeated_index_does_not_change_selected_screen():
 
 @pytest.mark.parametrize("agg", ["mean", "median", "sum"])
 def test_bootstrap_batches_preserve_seeded_draw_order(agg):
-    from scanpath_studio.aggregation import bootstrap_ci
+    from scanpath_studio.analysis.aggregation import bootstrap_ci
 
     finite = np.arange(4001, dtype=float)
     sampled = np.random.default_rng(9).choice(finite, size=(53, len(finite)))
@@ -2064,12 +2090,17 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
     `derived_tables` builds for the Data page, Export and ``analyze``, on words
     that brought no skip measure too, and on the fixations as that page holds
     them (already assigned to words) or as loaded."""
-    from scanpath_studio import api, corpus_tab
-    from scanpath_studio.data import frame_fingerprint
+    from scanpath_studio import api
+    from scanpath_studio.dataio.data import frame_fingerprint
+    from scanpath_studio.ui import corpus_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     words = words.drop(columns=[c for c in words.columns if "skip" in c.lower()])
     expected = agg.derived_tables(words, fixations)
+    # A downloaded table marks the combined screens; the page's pool has none.
+    expected["sentence_measures"] = expected["sentence_measures"].drop(
+        columns="combined_screen"
+    )
     shown = (
         corpus_tab._enriched_corpus_fixations(fixations, words)
         if enriched
@@ -2100,8 +2131,11 @@ def test_a_corpus_summary_keeps_its_inputs_out_of_the_per_trial_cache(monkeypatc
     """A pool's summary reports its work, so its gated card shows, and leaves
     the measured words out of `compute_word_metrics`' per-trial cache, which is
     not sized for a corpus' worth of them per pool."""
-    from scanpath_studio import api, corpus_tab, data, progress
-    from scanpath_studio.data import frame_fingerprint
+    from scanpath_studio import api
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio.data import frame_fingerprint
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import corpus_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     words = words.iloc[:-1]  # a pool no other test has cached
@@ -2126,8 +2160,9 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
     words, also when a reading holds several texts and the fixations carry no
     word id, so they are placed on words by position, and whatever the order
     of the rows."""
-    from scanpath_studio import api, corpus_tab
-    from scanpath_studio.data import frame_fingerprint, measured_words
+    from scanpath_studio import api
+    from scanpath_studio.dataio.data import frame_fingerprint, measured_words
+    from scanpath_studio.ui import corpus_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     flags = [
@@ -2153,7 +2188,7 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
             words, fixations, text_col, text_id, *keys
         )
         assert set(text_words[text_col].astype(str)) == {str(text_id)}
-        flags = ["skip_flag", "regression_in_flag"]
+        flags = ["first_pass_skip_flag", "regression_in_flag"]
         mine = whole[whole[text_col] == text_id]
         assert text_words[flags].notna().any().all()
         pd.testing.assert_frame_equal(

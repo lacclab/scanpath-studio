@@ -13,7 +13,8 @@ import pyarrow.parquet as pq
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, eyelink, persistence
+from scanpath_studio import cli
+from scanpath_studio.dataio import eyelink, persistence
 from tests.eyelink_fixtures import EXPECTED, SESSION, write_experiment
 
 RAW_GAZE_COLUMNS = [

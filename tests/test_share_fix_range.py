@@ -1,7 +1,7 @@
 """The fixation-index window on the deep-link / Share surface.
 
-The window reaches a link as well as the UI, ``render --fix-index-range`` and
-``api``'s ``fix_index_range`` — otherwise a shared "fixations 5–20" view would
+The window reaches a link as well as the UI, ``render --fixation-index-range`` and
+``api``'s ``fixation_index_range`` — otherwise a shared "fixations 5–20" view would
 open as the whole trial and nothing would say so. The awkward half is the *write* side:
 ``single_fix_range`` is set to the trial's own full range the moment the slider
 renders, so a generic range emitter would stamp ``fix_range`` onto every link
@@ -21,7 +21,7 @@ def _link_app():
     """Apply whatever deep link the test seeded into ``query_params``."""
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_window"] = st.session_state.get("single_fix_range")
@@ -33,8 +33,8 @@ def _share_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     query, _caveats = _build_share_query(
         DEMO_CHOICE, include_trial=st.session_state.get("_include_trial", True)
@@ -87,7 +87,7 @@ class TestTheReader:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import _render_fix_range_slider
+        from scanpath_studio.ui.controls import _render_fix_range_slider
 
         fixations = pd.DataFrame({"order_in_trial": list(range(1, 31))})
         st.session_state.clear()
@@ -100,8 +100,8 @@ class TestTheReader:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio import url_state
-        from scanpath_studio.controls import _render_fix_range_slider
+        from scanpath_studio.ui import url_state
+        from scanpath_studio.ui.controls import _render_fix_range_slider
 
         st.session_state.clear()
         monkeypatch.setattr(
@@ -127,33 +127,33 @@ class TestTheReader:
 class TestTheWriter:
     def test_a_chosen_window_travels(self):
         params = _share(window=(5, 20), user_set=True, full=(1, 30))
-        assert params["fix_index_range"] == ["5,20"]
+        assert params["fixation_index_range"] == ["5,20"]
 
     def test_an_untouched_window_does_not(self):
         """The default *is* the full range, so every link would carry one."""
         params = _share(window=(1, 30), user_set=False, full=(1, 30))
-        assert "fix_index_range" not in params
+        assert "fixation_index_range" not in params
 
     def test_a_window_dragged_back_out_to_both_ends_does_not(self):
         """It restores nothing, and would truncate a longer copy of the trial."""
         params = _share(window=(1, 30), user_set=True, full=(1, 30))
-        assert "fix_index_range" not in params
+        assert "fixation_index_range" not in params
         assert "fix_range_all_trials" not in params
 
     def test_a_window_kept_across_trials_travels_with_its_scope(self):
         """Kept across trials, a window spanning this trial still cuts a
         longer one, so it travels, as the settings file keeps it."""
         params = _share(window=(1, 30), user_set=True, full=(1, 30), all_trials=True)
-        assert params["fix_index_range"] == ["1,30"]
+        assert params["fixation_index_range"] == ["1,30"]
         assert params["fix_range_all_trials"] == ["1"]
 
     def test_a_multipart_screens_own_full_range_is_respected(self):
         """`order_in_trial` is parent-global, so a later screen's full
         range starts at 509 — the published range, not a hard-coded 1."""
         params = _share(window=(509, 578), user_set=True, full=(509, 578))
-        assert "fix_index_range" not in params
+        assert "fixation_index_range" not in params
         params = _share(window=(509, 540), user_set=True, full=(509, 578))
-        assert params["fix_index_range"] == ["509,540"]
+        assert params["fixation_index_range"] == ["509,540"]
 
     def test_a_link_that_withholds_the_trial_withholds_the_window(self):
         """An index window means nothing without the trial it indexes into.
@@ -169,22 +169,22 @@ class TestTheWriter:
         params = _share(
             window=(509, 540), user_set=True, full=(509, 578), include_trial=False
         )
-        assert "fix_index_range" not in params
+        assert "fixation_index_range" not in params
         assert "trial_id" not in params
 
     def test_without_a_published_full_range_the_flag_alone_decides(self):
         """A trial with no `order_in_trial` publishes none; a dragged window
         still has to travel."""
         params = _share(window=(5, 20), user_set=True)
-        assert params["fix_index_range"] == ["5,20"]
-        assert "fix_index_range" not in _share(window=(5, 20), user_set=False)
+        assert params["fixation_index_range"] == ["5,20"]
+        assert "fixation_index_range" not in _share(window=(5, 20), user_set=False)
 
 
 class TestTheContract:
     def test_the_param_is_pinned_as_optional(self):
         """It is emitted only sometimes, so it belongs in `URL_OPTIONAL_PARAMS`
         rather than in the set every populated session emits."""
-        from scanpath_studio import session_keys as sk
+        from scanpath_studio.shared import session_keys as sk
 
         assert sk.FIX_RANGE_PARAM in sk.URL_OPTIONAL_PARAMS
         assert sk.FIX_RANGE_PARAM in sk.URL_PRESET_PARAMS
@@ -202,7 +202,7 @@ class TestTheContract:
         import inspect
 
         from scanpath_studio import api
-        from scanpath_studio.session_keys import SHARE_INT_RANGE_PARAMS
+        from scanpath_studio.shared.session_keys import SHARE_INT_RANGE_PARAMS
 
         assert "fix_range" in SHARE_INT_RANGE_PARAMS
-        assert "fix_index_range" in inspect.signature(api.plot_scanpath).parameters
+        assert "fixation_index_range" in inspect.signature(api.plot_scanpath).parameters

@@ -13,12 +13,13 @@ import pandas as pd
 import pytest
 
 import scanpath_studio.api as sps
-import scanpath_studio.code_snippet as cs
-from scanpath_studio import cli, persistence
-from scanpath_studio.compared_readings import ReadingFiles
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.derive_rules import api_rule, parse_derive
-from scanpath_studio.source_tables import REGEX_MODE, SPLIT_MODE
+import scanpath_studio.figures.code_snippet as cs
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.derive_rules import api_rule, parse_derive
+from scanpath_studio.dataio.source_tables import REGEX_MODE, SPLIT_MODE
+from scanpath_studio.figures.compared_readings import ReadingFiles
 from tests.conftest import APP_SCRIPT
 
 #: A pattern for one export per participant, named "<participant>_<table>".
@@ -86,7 +87,7 @@ def test_an_explicit_mapping_gets_its_empty_ids_filled(per_participant):
     schema = {"trial": "trial", "x": "x", "y": "y", "duration": "duration"}
     fixations = sps.load_scanpath_data(
         fixations=per_participant["fixations"],
-        fix_schema=schema,
+        fixation_schema=schema,
         derive=PARTICIPANT,
         names="canonical",
     ).fixations
@@ -107,7 +108,7 @@ def test_a_split_numbers_its_columns_and_rules_read_earlier_ones(per_participant
     assert schema["participant"] is None  # neither name is a participant's
     fixations = sps.load_scanpath_data(
         fixations=per_participant["fixations"],
-        fix_schema={**schema, "participant": "reader"},
+        fixation_schema={**schema, "participant": "reader"},
         derive=rules,
     ).fixations
     assert sorted(fixations["reader"].unique()) == ["1", "2"]
@@ -120,7 +121,7 @@ def test_a_mapped_id_is_never_replaced(per_participant):
     schema["participant"] = "source_file"
     fixations = sps.load_scanpath_data(
         fixations=per_participant["fixations"],
-        fix_schema=schema,
+        fixation_schema=schema,
         derive=PARTICIPANT,
         names="canonical",
     ).fixations
@@ -225,7 +226,7 @@ def test_a_rule_naming_the_words_table_reads_one_words_file_per_reader(tmp_path)
 
 
 def test_recipe_derive_fills_the_recipes_empty_ids(per_participant):
-    from scanpath_studio.analysis_recipe import load_recipe_sources
+    from scanpath_studio.analysis.analysis_recipe import load_recipe_sources
 
     schema = {"trial": "trial", "x": "x", "y": "y", "duration": "duration"}
     recipe = {"inputs": {"schemas": {"fixations": {**schema, "participant": None}}}}
@@ -239,7 +240,7 @@ def test_recipe_derive_fills_the_recipes_empty_ids(per_participant):
 
 
 def test_a_recipe_line_on_a_column_its_table_lacks_says_which(per_participant):
-    from scanpath_studio.analysis_recipe import load_recipe_sources
+    from scanpath_studio.analysis.analysis_recipe import load_recipe_sources
 
     line = {"table": "Fixations", "mode": SPLIT_MODE, "delimiter": "_"}
     frame = pd.read_csv(next(per_participant["fixations"].parent.glob("*.csv")))
@@ -299,7 +300,7 @@ def test_lines_the_import_screen_recorded_replay_as_it_applied_them():
     assert len(rules) == 1 and rules[0].recorded
     assert rules[0].line.delimiter == "_"
     frame = pd.DataFrame({"word": ["a"], "source_file": ["x_y"]})
-    from scanpath_studio.derive_rules import derive_table
+    from scanpath_studio.dataio.derive_rules import derive_table
 
     assert derive_table(frame, TableKind.WORDS, rules).columns == []
 
@@ -345,8 +346,8 @@ def test_derive_beside_a_bundled_dataset_is_refused():
 
 
 def test_the_screen_titles_are_the_ones_recorded_lines_name():
-    from scanpath_studio import wizard
-    from scanpath_studio.source_tables import TABLE_TITLES
+    from scanpath_studio.dataio.source_tables import TABLE_TITLES
+    from scanpath_studio.ui import wizard
 
     for kind, title in TABLE_TITLES.items():
         assert wizard._TABLES[kind].title == title
@@ -372,7 +373,7 @@ def cache_dir(tmp_path, monkeypatch) -> Path:
 def test_an_added_dataset_keeps_its_rules_for_edit_and_share(
     cache_dir, per_participant
 ):
-    from scanpath_studio.source_tables import convert, kept_upload, read_kept
+    from scanpath_studio.dataio.source_tables import convert, kept_upload, read_kept
 
     sps.add_dataset(
         "Per participant",
@@ -411,7 +412,7 @@ def test_an_added_dataset_keeps_its_rules_for_edit_and_share(
     argv = cs._upload_cli(source)
     assert argv.count("--derive") == 2
     # A Corpus Analysis recipe of it replays the same lines.
-    from scanpath_studio.corpus_tab import _recipe_inputs
+    from scanpath_studio.ui.corpus_tab import _recipe_inputs
 
     assert _recipe_inputs(entry, {})["derive"] == recipe["derive"]
 
@@ -448,7 +449,7 @@ def test_a_recorded_line_round_trips_to_the_rule_a_script_writes():
 def test_an_edited_dataset_keeps_the_lines_its_copy_derives_with():
     """✏️ Edit dataset writes the recipe again from the copy of the files
     (`source_tables.source_recipe`), so the lines stay for Share → Code."""
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         DeriveLine,
         KeptTable,
         KeptUpload,
@@ -627,7 +628,7 @@ def test_a_compared_dataset_added_with_rules_loads_with_them(
     rules go into its loads instead of a note to recreate its columns."""
     import streamlit as st
 
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     sps.add_dataset(
         "Per participant",
@@ -678,7 +679,7 @@ def test_the_app_writes_an_uploaded_bs_derive_rules():
     in Python and on the CLI, and says nothing is left to recreate."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
 
     words, fixations = sps.build_authored_scanpath("Read this short line")
     line = {

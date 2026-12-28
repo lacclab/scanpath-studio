@@ -7,6 +7,6 @@ of its own could start. ``streamlit_app.py`` at the repo root is the same shim
 for Streamlit Community Cloud.
 """
 
-from scanpath_studio.crash_report import run_app
+from scanpath_studio.ui.crash_report import run_app
 
 run_app()

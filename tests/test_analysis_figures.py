@@ -18,8 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import corpus_figures, plots
-from scanpath_studio.aggregation import (
+from scanpath_studio.analysis.aggregation import (
     MEASURES,
     available_features,
     cohort_word_profile,
@@ -38,15 +37,16 @@ from scanpath_studio.aggregation import (
     word_measure_vs_feature,
     word_rate_profile,
 )
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     correct_word_id_offset,
     derive_trial_index,
     load_sample_data,
     normalize,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.figure_style import DEFAULT_MARKER_SIZE_RANGE
-from tests.conftest import infer_fix_schema, infer_word_schema
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures import corpus_figures, plots
+from scanpath_studio.figures.figure_style import DEFAULT_MARKER_SIZE_RANGE
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 # Canvas/font args every analysis builder takes.
 _FW = dict(canvas_width=700, base_font_size=12, font_family="Arial")
@@ -67,7 +67,7 @@ def demo():
     words_raw, fixations_raw = load_sample_data()
     words = normalize(TableKind.WORDS, words_raw, infer_word_schema(words_raw)).frame
     fixations = normalize(
-        TableKind.FIXATIONS, fixations_raw, infer_fix_schema(fixations_raw)
+        TableKind.FIXATIONS, fixations_raw, infer_fixation_schema(fixations_raw)
     ).frame
     words = words[words["screen_id"] == "Paragraph"]
     fixations = fixations[fixations["screen_id"] == "Paragraph"]
@@ -147,7 +147,7 @@ class TestTrendFigures:
 
     def test_the_trial_order_axis_names_its_column(self, demo):
         """The demo carries two index columns that disagree, so the axis names one."""
-        from scanpath_studio.data import trial_order_label
+        from scanpath_studio.dataio.data import trial_order_label
 
         assert trial_order_label(demo.fixations) == "Trial order (trial_index)"
         no_index = demo.fixations.drop(
@@ -179,7 +179,7 @@ class TestTrendFigures:
     def test_the_corpus_trend_leaves_its_frame_and_adds_a_line_per_reader(
         self, demo, monkeypatch, ordered
     ):
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         captions = []
         monkeypatch.setattr(corpus_tab.st, "caption", captions.append)
@@ -191,13 +191,14 @@ class TestTrendFigures:
         if ordered:
             fx = fx.assign(trial_index=derive_trial_index(fx))
         columns = list(fx.columns)
-        df, fig = corpus_tab._trial_order_trend(
+        df, chart = corpus_tab._trial_order_trend(
             fx,
             corpus_tab._MeasureChoice(_FIX_DUR, "mean"),
             of="All",
             fonts=_FW,
             readers=True,
         )
+        fig = chart.draw()
         assert list(fx.columns) == columns
         assert len(captions) == (0 if ordered else 1)
         n_readers = fx["participant_id"].nunique()
@@ -287,7 +288,7 @@ class TestPerTextFigures:
         assert not any(trace.fill for trace in fig.data)
 
     def test_profile_names_distinguish_measures_in_saved_work(self, demo, monkeypatch):
-        from scanpath_studio import corpus_tab, publication_ui
+        from scanpath_studio.ui import corpus_tab, publication_ui
 
         names = []
         monkeypatch.setattr(corpus_tab.st, "container", lambda *a, **kw: MagicMock())
@@ -415,24 +416,24 @@ class TestPerTextFigures:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             color_by="value",
             heatmap_metric=None,
             marker_size_range=DEFAULT_MARKER_SIZE_RANGE,
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=True,
             show_heatmap_colorbar=True,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
             heatmap_style="Word boxes",
-            word_heatmap_col="value",
-            word_heatmap_title=_TFD.axis_label,
+            heatmap_column="value",
+            heatmap_title=_TFD.axis_label,
         )
         names = [t.name for t in fig.data]
         assert "words" in names  # the reading text, drawn as labels
@@ -654,6 +655,6 @@ class TestNoDataFallbacks:
 
 def test_the_trend_chart_still_imports_from_plots():
     """Scripts copied from the gallery import it from there."""
-    from scanpath_studio import corpus_figures, plots
+    from scanpath_studio.figures import corpus_figures, plots
 
     assert plots.make_trend_figure is corpus_figures.make_trend_figure

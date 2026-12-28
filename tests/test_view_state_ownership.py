@@ -8,8 +8,24 @@ import pandas as pd
 import pytest
 import streamlit as st
 
-import scanpath_studio.annotations as ann
-from scanpath_studio import (
+import scanpath_studio.dataio.annotations as ann
+from scanpath_studio.dataio import metadata, persistence
+from scanpath_studio.dataio.data import share_dataset_fingerprint
+from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY, match_upload
+from scanpath_studio.figures import presets
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.plot_config import build_plot_config
+from scanpath_studio.figures.saved_view import _saved_options
+from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.shared.constants import (
+    DATASET_ALIASES_KEY,
+    DEMO_CHOICE,
+    PUBLIC_DATASETS_CHOICE,
+    VIEW_CORPUS,
+    VIEW_SCANPATH,
+)
+from scanpath_studio.shared.session_keys import FIX_RANGE_PARAM, SINGLE_FIX_RANGE
+from scanpath_studio.ui import (
     app,
     controls,
     data_source,
@@ -17,28 +33,11 @@ from scanpath_studio import (
     dataset_registry,
     dataset_setup,
     menu,
-    metadata,
-    persistence,
-    presets,
     url_state,
     widget_model,
     wizard,
 )
-from scanpath_studio.constants import (
-    DATASET_ALIASES_KEY,
-    DEMO_CHOICE,
-    PUBLIC_DATASETS_CHOICE,
-    VIEW_CORPUS,
-    VIEW_SCANPATH,
-)
-from scanpath_studio.data import share_dataset_fingerprint
-from scanpath_studio.dataset_identity import DATASET_IDS_KEY, match_upload
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.plot_config import build_plot_config
-from scanpath_studio.saved_view import _saved_options
-from scanpath_studio.session_keys import FIX_RANGE_PARAM, SINGLE_FIX_RANGE
-from scanpath_studio.view_request import ViewRequest
-from scanpath_studio.viz_history import Design, PlotHistory
+from scanpath_studio.ui.viz_history import Design, PlotHistory
 
 
 @pytest.fixture
@@ -175,11 +174,11 @@ def test_setup_correction_can_cover_an_extra_measurement_and_still_reset(state):
 def test_hidden_stimulus_keeps_its_choices_but_renders_neither_layer(state):
     state.update(
         global_show_stimulus=False,
-        global_show_word_labels=True,
+        global_show_text=True,
         global_show_stimulus_image=True,
     )
     config = build_plot_config(
-        ViewRequest(font_family="Arial", settings={"show_word_labels": False}),
+        ViewRequest(font_family="Arial", settings={"show_text": False}),
         state=state,
         viz_settings={"show_stimulus_image": False},
         gaze_points=0,
@@ -189,10 +188,10 @@ def test_hidden_stimulus_keeps_its_choices_but_renders_neither_layer(state):
     )
     settings = config["settings"]
     assert settings["show_stimulus"] is False
-    assert settings["show_word_labels"] and settings["show_stimulus_image"]
+    assert settings["show_text"] and settings["show_stimulus_image"]
     assert settings["font_family"] == "Arial"
     rendered = _saved_options(settings, Mode.STATIC, None)
-    assert not rendered["show_word_labels"] and not rendered["show_stimulus_image"]
+    assert not rendered["show_text"] and not rendered["show_stimulus_image"]
 
 
 def test_design_keeps_the_chosen_layer_only_and_ignores_temporary_editors(state):

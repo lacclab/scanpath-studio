@@ -16,13 +16,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import uploads
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     Assigned,
     adopt_source,
     frame_fingerprint,
-    propose_fix_schema,
+    propose_fixation_schema,
 )
+from scanpath_studio.ui import uploads
 
 ROWS = 200_001
 #: Past the first 64 rows and between two rows a strided ~384-row sample picks.
@@ -72,7 +72,7 @@ def _read_plain(upload: _Upload) -> pd.DataFrame:
 
 
 def _normalized_duration(raw: pd.DataFrame) -> float:
-    schema = propose_fix_schema(raw)
+    schema = propose_fixation_schema(raw)
     fixations = uploads.normalize_pair(pd.DataFrame(), None, raw, schema).fixations
     return float(fixations["duration_ms"].iloc[EDITED_ROW])
 

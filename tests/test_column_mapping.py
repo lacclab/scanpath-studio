@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -21,8 +21,8 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data import propose_fix_schema
-    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.dataio.data import propose_fixation_schema
+    from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -39,7 +39,7 @@ def _mapping_app():
         table_label="Fixations",
         state_key_prefix="col_map_fix",
         field_specs=FIX_FIELD_SPECS,
-        proposed=propose_fix_schema(df),
+        proposed=propose_fixation_schema(df),
     )
     st.session_state["_result_mapping"] = mapping
 
@@ -72,7 +72,7 @@ class TestTrialMappingMultiselect:
         assert mapping["trial"] == ["participant_id", "paragraph", "repeated"]
 
     def test_empty_selection_returns_none_and_fails_validation(self):
-        from scanpath_studio.data import validate_fix_schema
+        from scanpath_studio.dataio.data import validate_fixation_schema
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
@@ -81,14 +81,14 @@ class TestTrialMappingMultiselect:
         )
         mapping = at.session_state["_result_mapping"]
         assert mapping["trial"] is None
-        assert any("Trial" in p for p in validate_fix_schema(mapping))
+        assert any("Trial" in p for p in validate_fixation_schema(mapping))
 
     def test_composite_mapping_normalizes_end_to_end(self):
         """The list mapping returned by the UI feeds `data.normalize` and
         yields the joined on-the-fly unique trial id."""
         import pandas as pd
 
-        from scanpath_studio.data import normalize
+        from scanpath_studio.dataio.data import normalize
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
@@ -113,26 +113,26 @@ class TestTrialMappingMultiselect:
 
 
 class TestFixationFieldSpecs:
-    """The Fixations panel's required markers must match validate_fix_schema:
+    """The Fixations panel's required markers must match validate_fixation_schema:
     Trial is required; Participant ID is optional (one anonymous reader
     without it), Duration is optional (a predicted scanpath has none), and X/Y
     are conditional on a Word ID (AOI-sequence data), so none of those may be
     hard-required."""
 
     def test_required_flags_match_validator(self):
-        from scanpath_studio.data import validate_fix_schema
-        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS
+        from scanpath_studio.dataio.data import validate_fixation_schema
+        from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS
 
         required = {s["key"] for s in FIX_FIELD_SPECS if s.get("required")}
         assert required == {"trial"}
-        assert validate_fix_schema({"trial": "t", "word_id": "w"}) == []
+        assert validate_fixation_schema({"trial": "t", "word_id": "w"}) == []
 
     def test_participant_id_is_optional_on_every_table(self):
         """`*` means "validation blocks without it", and no validator needs a
         Participant ID — so the add screen and ✏️ Edit dataset (which draws
         these specs) both show it without a star."""
-        from scanpath_studio.data import validate_raw_gaze_schema
-        from scanpath_studio.mapping_ui import (
+        from scanpath_studio.dataio.data import validate_raw_gaze_schema
+        from scanpath_studio.ui.mapping_ui import (
             FIX_FIELD_SPECS,
             RAW_GAZE_FIELD_SPECS,
             WORD_FIELD_SPECS,
@@ -145,7 +145,7 @@ class TestFixationFieldSpecs:
 
     def test_aoi_only_fixations_pass_validation(self):
         # A Word ID with no X/Y is valid (AOI-sequence fixations).
-        from scanpath_studio.data import validate_fix_schema
+        from scanpath_studio.dataio.data import validate_fixation_schema
 
         schema = {
             "participant": "p",
@@ -155,21 +155,21 @@ class TestFixationFieldSpecs:
             "y": None,
             "word_id": "w",
         }
-        assert validate_fix_schema(schema) == []
+        assert validate_fixation_schema(schema) == []
 
     def test_no_location_fails_validation(self):
-        from scanpath_studio.data import validate_fix_schema
+        from scanpath_studio.dataio.data import validate_fixation_schema
 
         schema = {"participant": "p", "trial": "t", "duration": "d"}
-        problems = validate_fix_schema(schema)
+        problems = validate_fixation_schema(schema)
         assert any("X, Y" in p or "Word ID" in p for p in problems)
 
     def test_fixation_extras_are_kept_not_mapped(self):
         # pass_index / saccade_type / saccade_amplitude / eye are not explicit
         # mapping fields — they ride the optional-keep registry (auto-detected,
         # kept, colour-by-able). noise_flag is in neither.
-        from scanpath_studio.data import FIX_OPTIONAL_FIELDS
-        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS
+        from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS
+        from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS
 
         spec_keys = {s["key"] for s in FIX_FIELD_SPECS}
         optional_dests = {dest for _src, dest, _kind, _cat in FIX_OPTIONAL_FIELDS}
@@ -198,8 +198,8 @@ class TestSwitchingToAnotherTable:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.data import propose_fix_schema
-        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+        from scanpath_studio.dataio.data import propose_fixation_schema
+        from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
         columns = {
             "participant_id": ["p1"],
@@ -216,7 +216,7 @@ class TestSwitchingToAnotherTable:
             table_label="Fixations",
             state_key_prefix="col_map_fix",
             field_specs=FIX_FIELD_SPECS,
-            proposed=propose_fix_schema(df),
+            proposed=propose_fixation_schema(df),
         )
 
     def test_a_field_detected_only_in_the_new_table_is_used(self):
@@ -286,9 +286,9 @@ class TestSwitchingToAnotherTable:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.data import propose_fix_schema
-            from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
-            from scanpath_studio.wizard import _collect_column_mapping
+            from scanpath_studio.dataio.data import propose_fixation_schema
+            from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+            from scanpath_studio.ui.wizard import _collect_column_mapping
 
             df = pd.DataFrame(
                 {
@@ -304,7 +304,7 @@ class TestSwitchingToAnotherTable:
                 table_label="Fixations",
                 state_key_prefix="col_map_fix",
                 field_specs=FIX_FIELD_SPECS,
-                proposed=propose_fix_schema(df),
+                proposed=propose_fixation_schema(df),
             )
             st.session_state["_swept"] = _collect_column_mapping()
 
@@ -337,8 +337,8 @@ class TestConfirmingAnAutoDetectedField:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.data import propose_word_schema
-        from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
+        from scanpath_studio.dataio.data import propose_word_schema
+        from scanpath_studio.ui.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {
@@ -412,7 +412,7 @@ class TestASavedMapping:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
+        from scanpath_studio.ui.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {
@@ -483,7 +483,7 @@ class TestASavedMapping:
     ],
 )
 def test_a_saved_default_is_never_amber(chosen, touched, expected):
-    from scanpath_studio.mapping_ui import _field_state, _FieldClaim
+    from scanpath_studio.ui.mapping_ui import _field_state, _FieldClaim
 
     claim = _FieldClaim(
         chosen=chosen,
@@ -503,7 +503,7 @@ class TestValuePreview:
     def test_values_are_read_through_the_loaders_own_conversions(self):
         import pandas as pd
 
-        from scanpath_studio.data import mapping_value_preview
+        from scanpath_studio.dataio.data import mapping_value_preview
 
         df = pd.DataFrame(
             {
@@ -537,7 +537,7 @@ class TestValuePreview:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+        from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {

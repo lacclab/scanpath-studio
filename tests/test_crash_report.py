@@ -7,14 +7,15 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import cli, crash_report
-from scanpath_studio.constants import CITATION
+from scanpath_studio import cli
+from scanpath_studio.shared.constants import CITATION
+from scanpath_studio.ui import crash_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _crashing_script() -> None:
-    from scanpath_studio.crash_report import guarded
+    from scanpath_studio.ui.crash_report import guarded
 
     with guarded():
         raise TypeError("dialog_decorator() got an unexpected keyword argument")
@@ -23,7 +24,7 @@ def _crashing_script() -> None:
 def _stopping_script() -> None:
     import streamlit as st
 
-    from scanpath_studio.crash_report import guarded
+    from scanpath_studio.ui.crash_report import guarded
 
     with guarded():
         st.write("before")
@@ -33,7 +34,7 @@ def _stopping_script() -> None:
 def _guarded_fragment_script() -> None:
     import streamlit as st
 
-    from scanpath_studio.crash_report import guarded
+    from scanpath_studio.ui.crash_report import guarded
 
     @st.fragment
     @guarded()
@@ -47,7 +48,7 @@ def _guarded_fragment_script() -> None:
 def _unguarded_fragment_script() -> None:
     import streamlit as st
 
-    from scanpath_studio.crash_report import guarded
+    from scanpath_studio.ui.crash_report import guarded
 
     @st.fragment
     def panel() -> None:
@@ -99,7 +100,7 @@ def test_every_dialog_and_fragment_is_guarded():
     """Streamlit calls a fragment or dialog directly when it reruns on its own,
     outside the script run run_app guards."""
     unguarded = []
-    for path in sorted((ROOT / "scanpath_studio").glob("*.py")):
+    for path in sorted((ROOT / "scanpath_studio").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):

@@ -36,7 +36,7 @@ print(gallery_figure("title-caption-legend"))
       --saccade-color-by-type \
       --title "One participant, one article" --title-size 34 \
       --caption "Marker size: fixation duration. Line color: saccade type." --caption-size 20 \
-      --duration-size-legend --legend saccades=right-outside,,18 --legend size-key=bottom-right-outside,,18 \
+      --show-duration-size-legend --legend saccades=right-outside,,18 --legend size-key=bottom-right-outside,,18 \
       --crop-to-data --crop-margin 60 \
       --highlight-column '' \
       -o title-caption-legend.html

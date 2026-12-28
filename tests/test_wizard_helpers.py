@@ -9,7 +9,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import app, wizard
+from scanpath_studio.ui import app, wizard
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -121,7 +121,7 @@ class TestSafeDatasetName:
 def _seed_overwrite_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import seed_column_mapping
+    from scanpath_studio.ui.url_state import seed_column_mapping
 
     # A widget already created these keys on a prior render of the wizard.
     st.session_state["col_map_trial_unified"] = ["default_col"]
@@ -139,7 +139,7 @@ def _seed_overwrite_app():
 def _seed_setdefault_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import seed_column_mapping
+    from scanpath_studio.ui.url_state import seed_column_mapping
 
     st.session_state["col_map_fix_x"] = "OLD_X"
     # The plot-config path runs before widgets render → must not clobber.
@@ -149,7 +149,7 @@ def _seed_setdefault_app():
 def _remove_dataset_app():
     import streamlit as st
 
-    from scanpath_studio.wizard import remove_session_dataset
+    from scanpath_studio.ui.wizard import remove_session_dataset
 
     st.session_state["_datasets"] = {"DS1": {"x": 1}, "DS2": {"y": 2}}
     st.session_state["data_source_choice"] = "DS1"
@@ -192,7 +192,7 @@ def _setup_restore_app():
     the seeded file (``_setup`` = None is a cleared uploader)."""
     import streamlit as st
 
-    from scanpath_studio.wizard import _wizard_restore_config
+    from scanpath_studio.ui.wizard import _wizard_restore_config
 
     class _Upload:
         name = "setup.json"
@@ -257,7 +257,7 @@ def _copy_setup_app():
     """*Start from → A dataset you added*: copy, then Undo."""
     import streamlit as st
 
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     st.session_state["_datasets"] = {
         "Lab A": {
@@ -293,7 +293,7 @@ def _copy_setup_app():
 
 class TestStartFromADataset:
     def test_copying_fills_the_mapping_and_undo_puts_it_back(self):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         at = AppTest.from_function(_copy_setup_app)
         at.run()
@@ -328,7 +328,7 @@ class TestStartFromADataset:
 
 class TestMappingKeysFromSchemas:
     def test_origin_size_boxes_and_raw_gaze_singles(self):
-        from scanpath_studio.wizard import _mapping_keys_from_schemas
+        from scanpath_studio.ui.wizard import _mapping_keys_from_schemas
 
         keys = _mapping_keys_from_schemas(
             {
@@ -347,7 +347,7 @@ def _empty_wizard_setup_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.wizard import wizard_setup_step
+    from scanpath_studio.ui.wizard import wizard_setup_step
 
     st.session_state.setdefault("global_scale_text_to_boxes", True)
     st.session_state.setdefault("global_canvas_width", 1920)
@@ -378,8 +378,8 @@ def _restore_then_words_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.wizard import _apply_restored_setup, wizard_setup_step
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.ui.wizard import _apply_restored_setup, wizard_setup_step
 
     if not st.session_state.get("_restored"):
         st.session_state["_restored"] = True
@@ -421,7 +421,11 @@ class TestASetupAppliedBeforeTheWords:
         ) == (1920, 1080)
 
     def test_fit_to_the_boxes_comes_back_when_they_arrive(self):
-        from scanpath_studio.wizard import _SETUP_MODE_KEYS, _TEXT_BOXES, _TEXT_DEFAULT
+        from scanpath_studio.ui.wizard import (
+            _SETUP_MODE_KEYS,
+            _TEXT_BOXES,
+            _TEXT_DEFAULT,
+        )
 
         at = AppTest.from_function(_restore_then_words_app)
         at.run()
@@ -435,7 +439,7 @@ class TestASetupAppliedBeforeTheWords:
 
 class TestAMalformedSetupFile:
     def test_bad_sections_are_skipped(self):
-        from scanpath_studio.wizard import _applied_summary, _clean_setup_config
+        from scanpath_studio.ui.wizard import _applied_summary, _clean_setup_config
 
         config = _clean_setup_config(
             {
@@ -452,11 +456,11 @@ class TestAMalformedSetupFile:
 
 
 def test_mapping_blocker_links_follow_the_fields_and_duration_units():
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     schema = {"trial": "trial_id", "x": "gaze_x"}
     errors = data.mapping_blockers("fixations", schema)
-    assert [issue.message for issue in errors] == data.validate_fix_schema(schema)
+    assert [issue.message for issue in errors] == data.validate_fixation_schema(schema)
     links, targets = wizard._mapping_blocker_links(
         [("Fixations", "col_map_fix", errors)]
     )

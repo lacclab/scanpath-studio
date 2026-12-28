@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import figure_fields, plots
+from scanpath_studio.figures import figure_fields, plots
 
 
 @pytest.fixture(scope="module")
@@ -22,10 +22,10 @@ def sample():
         ("heatmap_norm", "LOG", "Log"),
         ("heatmap_style", "word-boxes", "Word boxes"),
         ("heatmap_style", "smoothed", "Smoothed"),
-        ("critical_span_style", "mark-border", "Mark border"),
-        ("critical_span_style", "mark_text", "Mark text"),
-        ("critical_span_style", "none", "None"),
-        ("critical_span_style", None, "None"),
+        ("highlight_style", "mark-border", "Mark border"),
+        ("highlight_style", "mark_text", "Mark text"),
+        ("highlight_style", "none", "None"),
+        ("highlight_style", None, "None"),
         ("saccade_color_mode", "by-type", "By type"),
         ("saccade_color_mode", "by-direction", "Forward / regression"),
         ("raw_gaze_color_mode", "one-color", "One color"),
@@ -48,7 +48,7 @@ def test_option_values_take_any_spelling_of_a_choice(name, spelling, value):
     [
         ("heatmap_norm", "logarithmic"),
         ("heatmap_style", "gaussian"),
-        ("critical_span_style", "bold"),
+        ("highlight_style", "bold"),
         ("saccade_render_mode", "curvy"),
         ("saccade_style", "dashed-ish"),
         ("fixation_colorbar_orientation", "diagonal"),

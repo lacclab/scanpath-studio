@@ -18,15 +18,15 @@ import os
 import pandas as pd
 import pytest
 
-from scanpath_studio import data as data_module
-from scanpath_studio.data import (
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import (
     ONESTOP_DATA_DIR_ENV,
     load_onestop_server_bundle,
     onestop_data_dir,
     onestop_data_provenance,
     onestop_full_bundle_exists,
 )
-from scanpath_studio.onestop_shard import _shard_one
+from scanpath_studio.dataio.onestop_shard import _shard_one
 
 # -----------------------------------------------------------------------------
 # Fixtures: a miniature stand-in for the export layout.

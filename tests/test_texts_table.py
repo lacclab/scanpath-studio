@@ -1,5 +1,5 @@
 """The Texts table's word count and word-feature means, over every screen of
-a text or one of them (Data Management → Tables → Texts, `api.texts_table`,
+a text or one of them (Data Management → Tables → Texts, `api.list_texts`,
 `scanpath-studio texts`)."""
 
 from __future__ import annotations
@@ -11,7 +11,8 @@ import pytest
 
 import scanpath_studio.api as sps
 from scanpath_studio import cli
-from scanpath_studio.dataset_overview import stimuli_table, text_screens
+from scanpath_studio.dataio.dataset_overview import stimuli_table, text_screens
+from tests import made_up_study
 
 
 def _words(readers: dict[str, list[str]]) -> pd.DataFrame:
@@ -86,34 +87,34 @@ def test_a_screen_on_words_without_screens_is_refused():
         stimuli_table(words, screen="passage")
 
 
-def test_the_example_study_s_passages(capsys):
+def test_the_made_up_study_s_passages(capsys):
     """The passages alone, without their questions: 33 to 51 words."""
-    words, fixations = sps.load_example_data()
-    table = sps.texts_table(words, fixations, screen="passage")
+    words, fixations = made_up_study.load()
+    table = sps.list_texts(words, fixations, screen="passage")
     counts = dict(zip(table["Text ID"], table["# Words"], strict=True))
     assert counts == {"fisherman": 33, "maps": 46, "bees": 48, "ferry": 51}
     assert table["# Participants"].eq(6).all()
     assert table["Mean word length (letters)"].between(3, 6).all()
-    cli.main(["texts", "--example", "--screen", "passage"])
+    cli.main(["texts", *made_up_study.flags(), "--screen", "passage"])
     printed = pd.read_csv(io.StringIO(capsys.readouterr().out))
     pd.testing.assert_frame_equal(printed, table, check_dtype=False)
 
 
 def test_the_cli_refuses_fixations_beside_a_bundled_dataset():
     with pytest.raises(SystemExit, match="bundled"):
-        cli.main(["texts", "--example", "--fixations", "f.csv"])
+        cli.main(["texts", "--sample", "--fixations", "f.csv"])
 
 
 @pytest.mark.timeout(400)
-def test_the_texts_table_counts_the_screen_picked():
-    from scanpath_studio.constants import DATA_INSPECTION_KEY
-    from scanpath_studio.data_page import TEXTS_SCREEN_KEY
+def test_the_list_texts_counts_the_screen_picked():
+    from scanpath_studio.shared.constants import DATA_INSPECTION_KEY
+    from scanpath_studio.ui.data_page import TEXTS_SCREEN_KEY
     from tests.conftest import APP_SCRIPT, pin_data_view
 
     at = pytest.importorskip("streamlit.testing.v1").AppTest.from_file(
         APP_SCRIPT, default_timeout=240
     )
-    at.query_params["source"] = "example"
+    made_up_study.open_in(at)
     at.run()
     pin_data_view(at)
     at.session_state[DATA_INSPECTION_KEY] = "Tables"
@@ -147,9 +148,9 @@ def test_a_screen_the_words_lack_is_refused_with_the_screens_named():
     with pytest.raises(ValueError, match="passage, question"):
         stimuli_table(_words({"p1": SEEN}), screen="pasage")
     with pytest.raises(SystemExit, match="passage"):
-        cli.main(["texts", "--example", "--screen", "pasage"])
+        cli.main(["texts", *made_up_study.flags(), "--screen", "pasage"])
 
 
 def test_the_cli_refuses_a_derive_beside_a_bundled_dataset():
     with pytest.raises(SystemExit, match="no files of your own"):
-        cli.main(["texts", "--example", "--derive", "(?P<x>a)"])
+        cli.main(["texts", "--sample", "--derive", "(?P<x>a)"])

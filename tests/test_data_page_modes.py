@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 import pytest
 
-from scanpath_studio.constants import DATA_INSPECTION_KEY, EXPERIMENTAL_ENV_VAR
+from scanpath_studio.shared.constants import DATA_INSPECTION_KEY, EXPERIMENTAL_ENV_VAR
 from tests.conftest import APP_SCRIPT, editor_key, open_dataset_editor, pin_data_view
 from tests.element_tree import snapshot, write_snapshot
 
@@ -83,15 +83,15 @@ def _stored_editor_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import dataset_editor
-    from scanpath_studio.app import _edit_open_dataset
-    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.data import normalize
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.ui import dataset_editor
+    from scanpath_studio.ui.app import _edit_open_dataset
 
     name = "Probe"
     if "_datasets" not in st.session_state:
-        fix_schema = {
+        fixation_schema = {
             "participant": "reader",
             "trial": ["item", "block"],
             "x": "fx",
@@ -111,7 +111,7 @@ def _stored_editor_app() -> None:
                     "alternative": [333, 343, 300],
                 }
             ),
-            fix_schema,
+            fixation_schema,
             keep_columns={"alternative", "block", "item"},
         )
         word_schema = {
@@ -146,7 +146,7 @@ def _stored_editor_app() -> None:
             name: {
                 "fixations": fixations.frame,
                 "words": words.frame,
-                "schemas": {"fixations": fix_schema, "words": word_schema},
+                "schemas": {"fixations": fixation_schema, "words": word_schema},
                 "column_names": {
                     "fixations": fixations.names.to_payload(),
                     "words": words.names.to_payload(),

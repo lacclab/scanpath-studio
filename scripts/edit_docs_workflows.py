@@ -27,11 +27,11 @@ from playwright.sync_api import Browser, Page, sync_playwright
 from record_app_demo import HIDE_CSS, settle
 from record_workflow_demos import LOCAL_PATHS_CSS, OVERLAY_JS, VIEWPORT
 
-from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
+from scanpath_studio.ui.tour import TOUR_OPTOUT_COOKIE
 
 ROOT = Path(__file__).resolve().parents[1]
 VIDEOS = ROOT / "docs/assets/workflows"
-STILLS = ROOT / "assets/workflow-sources"
+STILLS = ROOT / "scripts/workflow-sources"
 #: The montages' frame, and how far the recordings' viewport is scaled to fit
 #: it — the caption is drawn at the same scale, so it matches the source bars.
 WIDTH, HEIGHT = 1280, 800
@@ -46,7 +46,7 @@ FONT_FILE = next(
     )
 )
 # (source, start, duration, caption); time ranges omit the source clips' extra
-# trial steps, replay-speed adjustment, and click-count closing cards.
+# trial steps and click-count closing cards.
 EDITS = {
     "home-filter-annotate": [
         ("trial-filtering", 7.2, 8.6, "Filter by condition and reader"),
@@ -54,7 +54,7 @@ EDITS = {
     ],
     "home-compare": [
         ("compare", 0, 12.5, "Overlay readings or place them side by side"),
-        ("subtabs", 7.9, 2.7, "Comparisons - find matching trials"),
+        ("subtabs", 8.8, 2.7, "Comparisons - find matching trials"),
     ],
     "home-customize": [
         ("design-presets", 0, 10.8, "Start with a design preset"),

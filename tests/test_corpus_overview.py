@@ -11,8 +11,10 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import aggregation as agg
-from scanpath_studio import api, cli, corpus_tab, data
+from scanpath_studio import api, cli
+from scanpath_studio.analysis import aggregation as agg
+from scanpath_studio.dataio import data
+from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -95,7 +97,7 @@ def test_figure_one_bars_span_one_sample_sd_of_six_reader_means():
 def _overview_app():
     import streamlit as st
 
-    from scanpath_studio.corpus_overview import render_corpus_overview
+    from scanpath_studio.ui.corpus_overview import render_corpus_overview
 
     render_corpus_overview(
         st.session_state["words"],
@@ -140,7 +142,7 @@ def test_unmapped_trial_numbers_and_nullable_empty_readings():
 
 
 def test_shared_measure_flags_are_cached_by_frame_and_measure(monkeypatch):
-    from scanpath_studio import corpus_overview as overview
+    from scanpath_studio.ui import corpus_overview as overview
 
     original = overview.shared_word_values
     calls = []
@@ -158,13 +160,16 @@ def test_shared_measure_flags_are_cached_by_frame_and_measure(monkeypatch):
     words = pd.DataFrame(
         {
             data.AOI_TRIAL_ID: ["page", "page"],
-            "skip_flag_source": ["computed", "imported"],
+            "first_pass_skip_flag_source": ["computed", "imported"],
         }
     )
     assert flags(words, "tfd") == (True, True)
     assert flags(words.copy(), "tfd") == (True, True)
     assert flags(words, "skip") == (False, True)
-    assert flags(words.assign(skip_flag_source="computed"), "skip") == (False, False)
+    assert flags(words.assign(first_pass_skip_flag_source="computed"), "skip") == (
+        False,
+        False,
+    )
     assert calls == ["tfd", "skip", "skip"]
 
 
@@ -202,7 +207,7 @@ def test_shared_stimulus_values_do_not_enter_reading_summaries():
 
 
 def test_shared_word_values_tint_boxes_without_becoming_reading_observations():
-    from scanpath_studio import measures
+    from scanpath_studio.analysis import measures
 
     stimulus = pd.DataFrame(
         {
@@ -217,7 +222,7 @@ def test_shared_word_values_tint_boxes_without_becoming_reading_observations():
             "width": 32,
             data.STIMULUS_WORDS_FLAG: True,
             "total_fixation_duration_ms": 100,
-            "skip_flag": False,
+            "first_pass_skip_flag": False,
             "trial_index": 1,
         }
     )
@@ -498,7 +503,7 @@ def test_rate_chart_and_table_display_the_underlying_proportions_as_percentages(
         {
             "participant_id": ["a", "a", "b"],
             "trial_id": ["t"] * 3,
-            "skip_flag": [True, False, False],
+            "first_pass_skip_flag": [True, False, False],
         }
     )
     at.session_state["corpus_summary_table"] = True
@@ -542,7 +547,7 @@ def _participant_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.corpus_tab import CorpusContext, render_per_reader_tab
+    from scanpath_studio.ui.corpus_tab import CorpusContext, render_per_reader_tab
 
     render_per_reader_tab(
         CorpusContext(
@@ -557,8 +562,8 @@ def test_participant_profile_explains_missing_comparisons_and_counts_binary_word
         {
             "participant_id": ["a", "a", "b"],
             "trial_id": ["t"] * 3,
-            "skip_flag": [True, False, pd.NA],
-            "first_fixation_ms": [np.nan, np.nan, 200],
+            "first_pass_skip_flag": [True, False, pd.NA],
+            "first_fixation_duration_ms": [np.nan, np.nan, 200],
         }
     )
     at.run()
@@ -628,11 +633,11 @@ def test_compare_groups_shows_rate_changes_in_percentage_points():
     assert len(means) == 2 and all(v.endswith("%") for v in means)
     a, b = (float(v.removesuffix("%")) for v in means)
     diff = next(m for m in at.metric if "percentage points" in m.label)
-    assert float(diff.value) == pytest.approx(a - b, abs=0.15)
+    assert float(diff.value.replace("−", "-")) == pytest.approx(a - b, abs=0.15)
 
 
 def test_deselection_after_leaving_the_chart_keeps_the_inspected_text(monkeypatch):
-    from scanpath_studio import corpus_overview
+    from scanpath_studio.ui import corpus_overview
 
     state = {"corpus_inspect_text": "passage"}
     monkeypatch.setattr(corpus_overview.st, "session_state", state)

@@ -10,19 +10,21 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, chart_axes, data
-from scanpath_studio.constants import SUBTAB_EXPORT
-from scanpath_studio.controls import numeric_field_options
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.mapping_ui import (
+from scanpath_studio import api
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.synthetic import (
+    example_import_tables,
+    make_multipart_synthetic_data,
+)
+from scanpath_studio.figures import chart_axes
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.figures.plots import make_scanpath_figure, split_scanpath_layers
+from scanpath_studio.shared.constants import SUBTAB_EXPORT
+from scanpath_studio.ui.controls import numeric_field_options
+from scanpath_studio.ui.mapping_ui import (
     BOX_FORMAT_EDGES,
     BOX_FORMAT_ORIGIN,
     _default_box_format,
-)
-from scanpath_studio.plots import make_scanpath_figure, split_scanpath_layers
-from scanpath_studio.synthetic import (
-    example_import_tables,
-    make_multipart_synthetic_data,
 )
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -71,8 +73,8 @@ def test_samples_keep_their_own_axes_during_tracking_loss_and_without_a_clock():
 def test_fixation_and_sample_clocks_can_have_different_source_names():
     words, events = example_import_tables()
     events = events.rename(columns={"timestamp_ms": "Fix onset"})
-    schema = {**data.propose_fix_schema(events), "timestamp": "Fix onset"}
-    words, events = api.load_scanpath_data(words, events, fix_schema=schema)
+    schema = {**data.propose_fixation_schema(events), "timestamp": "Fix onset"}
+    words, events = api.load_scanpath_data(words, events, fixation_schema=schema)
     key = api.list_trials(words, events).iloc[0]
     source = pd.DataFrame(
         {
@@ -131,7 +133,7 @@ def test_captions_and_charts_require_drawable_samples_and_a_measured_elapsed_ori
 def test_pupil_preset_enables_recorded_samples_and_round_trips_through_settings(
     monkeypatch,
 ):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     next(box for box in at.selectbox if box.label == "Axis layout").set_value(
@@ -182,7 +184,7 @@ def test_fixations_say_why_they_grey_on_axes_they_lack():
 def test_fixation_index_by_word_number_preset():
     """The preset puts the word each fixation landed on along X and the
     fixation's place in the reading up Y."""
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
@@ -212,7 +214,7 @@ def test_fixation_index_by_word_number_preset():
 def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():
     """Each reading draws its own marker size in Compare, so the view sets
     both: a large duration-scaled marker would hide a short fixation's bar."""
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 
     def sizes():
         figure = at.session_state[SNIPPET_STATE_KEY]
@@ -253,7 +255,7 @@ def test_legacy_counter_stays_estimated_on_a_replay_window_and_later_screen():
     )
     assert "timestamp_ms" not in data.shareable_frame(fix)
     window = api.animate_scanpath(
-        words, fix, fix_index_range=(2, 3), estimate_onsets=True
+        words, fix, fixation_index_range=(2, 3), estimate_onsets=True
     )
     assert window.layout.meta["scanpath_frame_times_ms"][-1] == 500
     fix = fix.assign(screen_id=["first", "next", "next"], screen_index=[1, 2, 2])
@@ -307,7 +309,7 @@ def test_elapsed_uses_parent_origin_across_screen_and_window_and_for_samples():
         screen="question",
         x_field=chart_axes.ELAPSED,
         y_field="y",
-        fix_index_range=(order, order),
+        fixation_index_range=(order, order),
         raw_gaze=samples,
         show_raw_gaze=True,
     )
@@ -446,8 +448,8 @@ def test_private_link_fingerprint_keeps_value_types():
 
 
 def test_rejected_private_link_keeps_recovered_view_and_settings(tmp_path, monkeypatch):
-    from scanpath_studio import persistence
-    from scanpath_studio.menu import VIEW_DATA
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.ui.menu import VIEW_DATA
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(
@@ -525,7 +527,7 @@ def test_time_view_replay_and_custom_restore():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     assert at.button(key="viz_view_custom").proto.type == "primary"
     initial_palette = at.session_state["global_palette"]
     at.button(key="viz_view_gaze_over_time").click().run()
@@ -543,7 +545,7 @@ def test_time_view_replay_and_custom_restore():
             at.session_state["global_y_field"],
         ) == chart_axes.GAZE_OVER_TIME
     at.button(key="viz_view_custom").click().run()
-    assert at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     assert at.session_state["global_palette"] == initial_palette
     assert at.session_state["global_x_field"] == "x"
     assert at.session_state["global_y_field"] == "y"
@@ -683,7 +685,7 @@ def _save_reading_clock_design(all_trials):
     next(box for box in at.selectbox if box.label == "Axis layout").set_value(
         "Elapsed time by fixation index"
     ).run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     if all_trials:
         at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).check().run()
     window = next(
@@ -704,7 +706,7 @@ def _check_reading_clock(at):
     assert (
         at.selectbox(key=editor_key(at, "global_y_field")).value == chart_axes.ELAPSED
     )
-    assert at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
 
 
 @pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
@@ -747,7 +749,7 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     assert at.selectbox(key=editor_key(at, "single_trial_id")).value == other_trial
     assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
     assert at.selectbox(key=editor_key(at, "global_y_field")).value == "y"
-    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert not at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     assert not at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).value
     assert tuple(at.session_state["single_fix_range"]) == full_window
     at.button(key="design_apply_Reading clock").click().run()
@@ -775,8 +777,8 @@ def test_compare_elapsed_axes_keep_each_readings_parent_clock_and_scale(layout):
         x_field=chart_axes.ELAPSED,
         y_field="y",
         labels=("First", "Second"),
-        fix_index_range=(int(a.order_in_trial), int(a.order_in_trial)),
-        fix_index_range_b=(int(b.order_in_trial), int(b.order_in_trial)),
+        fixation_index_range=(int(a.order_in_trial), int(a.order_in_trial)),
+        fixation_index_range_b=(int(b.order_in_trial), int(b.order_in_trial)),
         color_by="(uniform)",
         show_saccade_arrows=True,
     )
@@ -809,9 +811,9 @@ def test_index_sequence_without_markers_obeys_window_and_hide(comparing):
         x_field="order_in_trial",
         y_field="x",
         show_fixations=False,
-        show_order=True,
+        show_fixation_index=True,
         show_saccades=True,
-        fix_index_range=(2, 5),
+        fixation_index_range=(2, 5),
         fixation_flags={"short": {"mode": "Hide", "threshold_ms": 50}},
     )
     fig = (
@@ -850,7 +852,7 @@ def test_sample_only_comparison_axis_does_not_draw_fixation_keys():
         show_raw_gaze=True,
         x_field="timestamp_ms",
         y_field="pupil_area",
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         marker_size_scale="linear",
         labels=("First", "Second"),
     )

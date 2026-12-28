@@ -18,8 +18,10 @@ from itertools import combinations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, export, plots, tabs
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio import api
+from scanpath_studio.figures import export, plots
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT
 
 _KEYS = ["participant_id", "trial_id", "word_id"]
@@ -85,8 +87,8 @@ def test_plot_scanpath_gives_each_category_one_colour_in_every_reading(demo, col
             pid,
             tid,
             color_by=column,
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_saccades=False,
         )
         trial = fixations[
@@ -231,7 +233,7 @@ def test_the_bulk_export_colours_over_the_whole_datasets_labels(demo, monkeypatc
         include_html=True,
         include_plot_config=True,
     )
-    settings = {"color_by": "universal_pos", "show_words": True}
+    settings = {"color_by": "universal_pos", "show_word_boxes": True}
     common = dict(
         canvas_width=1280,
         canvas_height=720,

@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.measures import assign_fixations_to_words
-from scanpath_studio.plots import _word_label_rtl
+from scanpath_studio.analysis.measures import assign_fixations_to_words
+from scanpath_studio.figures.plots import _word_label_rtl
 
 
 def mixed_script_figure():
@@ -20,7 +20,11 @@ def mixed_script_figure():
         names="canonical",
     )
     figure = api.plot_scanpath(
-        words, fixations, canvas_size=(800, 250), show_word_labels=True, show_words=True
+        words,
+        fixations,
+        canvas_size=(800, 250),
+        show_text=True,
+        show_word_boxes=True,
     )
     return figure, words, fixations
 

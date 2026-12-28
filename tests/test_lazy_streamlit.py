@@ -12,11 +12,11 @@ import sys
 
 import pytest
 
-from scanpath_studio import lazy_streamlit
+from scanpath_studio.shared import lazy_streamlit
 
 
 def test_importing_the_data_layer_imports_no_streamlit():
-    code = "import sys, scanpath_studio.data; print('streamlit' in sys.modules)"
+    code = "import sys, scanpath_studio.dataio.data; print('streamlit' in sys.modules)"
     out = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
@@ -67,7 +67,7 @@ def test_session_state_is_streamlits_once_it_is_imported():
 
 def test_inspecting_a_deferred_cache_imports_no_streamlit():
     code = (
-        "import inspect, sys, scanpath_studio.data as d; "
+        "import inspect, sys, scanpath_studio.dataio.data as d; "
         "inspect.signature(d.raw_gaze_trial_keys); hasattr(d.raw_gaze_trial_keys, '__wrapped__'); "
         "print('streamlit' in sys.modules)"
     )

@@ -1,6 +1,6 @@
 """Where the fixation index number sits: above, inside or below its fixation.
 
-One option, ``order_label_position``, read by every builder — the static
+One option, ``fixation_index_position``, read by every builder — the static
 figure (plain and glyph markers), the replay and its frames, and Compare — and
 carried by the CLI flag, the share link and the settings file.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.figure_style import ORDER_LABEL_POSITIONS
+from scanpath_studio.figures.figure_style import ORDER_LABEL_POSITIONS
 from tests.conftest import APP_SCRIPT, editor_key
 
 
@@ -36,7 +36,12 @@ class TestEveryBuilder:
     def test_static(self, sample, position):
         words, fixations, (p, t), _ = sample
         fig = sps.plot_scanpath(
-            words, fixations, p, t, show_order=True, order_label_position=position
+            words,
+            fixations,
+            p,
+            t,
+            show_fixation_index=True,
+            fixation_index_position=position,
         )
         assert _index_positions(fig) == {ORDER_LABEL_POSITIONS[position]}
 
@@ -48,9 +53,9 @@ class TestEveryBuilder:
             fixations,
             p,
             t,
-            show_order=True,
+            show_fixation_index=True,
             fixation_symbol="heart",
-            order_label_position="below",
+            fixation_index_position="below",
         )
         index = [tr for tr in fig.data if tr.name == "Fixation index"]
         assert index and index[0].textposition == "bottom center"
@@ -58,7 +63,12 @@ class TestEveryBuilder:
     def test_replay_and_its_frames(self, sample):
         words, fixations, (p, t), _ = sample
         fig = sps.animate_scanpath(
-            words, fixations, p, t, show_order=True, order_label_position="inside"
+            words,
+            fixations,
+            p,
+            t,
+            show_fixation_index=True,
+            fixation_index_position="inside",
         )
         assert _index_positions(fig) == {"middle center"}
         # Each frame re-sends the trace; a frame left on the default would snap
@@ -74,13 +84,18 @@ class TestEveryBuilder:
     def test_compare(self, sample):
         words, fixations, a, b = sample
         fig = sps.compare_scanpaths(
-            words, fixations, a, b, show_order=True, order_label_position="below"
+            words,
+            fixations,
+            a,
+            b,
+            show_fixation_index=True,
+            fixation_index_position="below",
         )
         assert _index_positions(fig) == {"bottom center"}
 
     def test_above_is_the_default(self, sample):
         words, fixations, (p, t), _ = sample
-        fig = sps.plot_scanpath(words, fixations, p, t, show_order=True)
+        fig = sps.plot_scanpath(words, fixations, p, t, show_fixation_index=True)
         assert _index_positions(fig) == {"top center"}
 
 
@@ -96,14 +111,19 @@ class TestSpellings:
     def test_any_spelling_or_alias(self, sample, given, expected):
         words, fixations, (p, t), _ = sample
         fig = sps.plot_scanpath(
-            words, fixations, p, t, show_order=True, order_label_position=given
+            words,
+            fixations,
+            p,
+            t,
+            show_fixation_index=True,
+            fixation_index_position=given,
         )
         assert _index_positions(fig) == {expected}
 
     def test_an_unknown_position_is_refused(self, sample):
         words, fixations, (p, t), _ = sample
-        with pytest.raises(ValueError, match="order_label_position"):
-            sps.plot_scanpath(words, fixations, p, t, order_label_position="left")
+        with pytest.raises(ValueError, match="fixation_index_position"):
+            sps.plot_scanpath(words, fixations, p, t, fixation_index_position="left")
 
 
 class _FakeSt:
@@ -117,7 +137,7 @@ class _FakeSt:
 
 @pytest.fixture
 def fake_st(monkeypatch):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     fake = _FakeSt()
     monkeypatch.setattr(url_state, "st", fake)
@@ -126,18 +146,18 @@ def fake_st(monkeypatch):
 
 class TestShareLink:
     def test_a_bad_link_value_is_ignored(self, fake_st):
-        from scanpath_studio.url_state import apply_url_preset
+        from scanpath_studio.ui.url_state import apply_url_preset
 
-        fake_st.query_params = {"order_label_position": "sideways"}
+        fake_st.query_params = {"fixation_index_position": "sideways"}
         apply_url_preset()
-        assert "global_order_label_position" not in fake_st.session_state
+        assert "global_fixation_index_position" not in fake_st.session_state
 
     def test_a_link_value_is_read(self, fake_st):
-        from scanpath_studio.url_state import apply_url_preset
+        from scanpath_studio.ui.url_state import apply_url_preset
 
-        fake_st.query_params = {"order_label_position": "below"}
+        fake_st.query_params = {"fixation_index_position": "below"}
         apply_url_preset()
-        assert fake_st.session_state["global_order_label_position"] == "below"
+        assert fake_st.session_state["global_fixation_index_position"] == "below"
 
 
 class TestTheRail:
@@ -149,15 +169,15 @@ class TestTheRail:
         at.query_params["ui"] = "full"
         at.run()
         control = at.segmented_control(
-            key=editor_key(at, "global_order_label_position")
+            key=editor_key(at, "global_fixation_index_position")
         )
         assert control.value == "above"
         assert control.disabled  # the numbers are off by default
-        at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+        at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
         control = at.segmented_control(
-            key=editor_key(at, "global_order_label_position")
+            key=editor_key(at, "global_fixation_index_position")
         )
         assert not control.disabled
         control.set_value("inside").run()
         assert not at.exception
-        assert at.session_state["global_order_label_position"] == "inside"
+        assert at.session_state["global_fixation_index_position"] == "inside"

@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 
 
 def _heatmap_trace(words: pd.DataFrame, fixations: pd.DataFrame, style: str):
@@ -264,7 +264,7 @@ class TestTheScale:
                 _single_line_words(),
                 _fixations([150] * n, [110] * n),
                 heatmap_metric="duration_ms",
-                heatmap_range=(0.0, 1000.0),
+                heatmap_color_range=(0.0, 1000.0),
             )
             for n in (1, 2)
         )
@@ -279,7 +279,7 @@ class TestTheScale:
         trace, bar = self._drawn(
             _single_line_words(),
             _fixations([150], [110]),
-            heatmap_range=(0.0, 1000.0),
+            heatmap_color_range=(0.0, 1000.0),
             heatmap_norm="Log",
         )
         assert bar.ticktext[0] == "0"
@@ -294,7 +294,7 @@ class TestTheScale:
         trace = self._heatmap(
             _single_line_words(),
             _fixations([150], [110]),
-            heatmap_range=bounds,
+            heatmap_color_range=bounds,
             heatmap_norm=norm,
         )
         assert trace.zmin <= trace.zmax
@@ -317,7 +317,7 @@ class TestTheScale:
 
 
 def test_a_link_names_one_of_the_two_heatmap_styles():
-    from scanpath_studio.settings_kinds import read_text
+    from scanpath_studio.figures.settings_kinds import read_text
 
     assert read_text("global_heatmap_style", "Smoothed") == "Smoothed"
     assert read_text("global_heatmap_style", "Word boxes") == "Word boxes"

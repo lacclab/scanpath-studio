@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import plots, replay_frames
-from scanpath_studio.figure_style import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.figures import plots, replay_frames
+from scanpath_studio.figures.figure_style import (
+    DEFAULT_FADE_OPACITY,
+    DEFAULT_GROW_START,
+)
 from tests.conftest import editor_key
 
 
@@ -133,7 +136,7 @@ def test_fading_dims_the_earlier_numbers_and_every_saccade():
 
 
 def test_a_named_number_colour_keeps_its_numbers_unfaded():
-    fig, run = _replay(fade_fixations=True, order_font_color="black")
+    fig, run = _replay(fade_fixations=True, fixation_index_font_color="black")
     assert "order" not in run
     assert fig.frames
 

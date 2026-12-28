@@ -11,7 +11,8 @@ from contextlib import contextmanager
 import pandas as pd
 import pytest
 
-from scanpath_studio.export import (
+from scanpath_studio.dataio.metadata import Grain
+from scanpath_studio.figures.export import (
     AllTrials,
     ExportOptions,
     ExportRequest,
@@ -21,7 +22,6 @@ from scanpath_studio.export import (
     PreviousBundle,
     bulk_export,
 )
-from scanpath_studio.metadata import Grain
 
 
 @pytest.fixture
@@ -72,21 +72,21 @@ def minimal_fixations():
 @pytest.fixture
 def base_settings():
     return dict(
-        show_words=True,
-        show_word_labels=False,
+        show_word_boxes=True,
+        show_text=False,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#111111",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#111111",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
         fixation_colorscale="Blues",
         heatmap_colorscale="Oranges",
     )
@@ -226,7 +226,7 @@ class TestBulkExport:
             trial = pd.read_csv(zf.open("per_trial/p1__t1/trial_summary.csv"))
         # The bundle's family is `analyze`'s: the same builder, so the same
         # columns, computed skip rate included.
-        from scanpath_studio.aggregation import derived_tables
+        from scanpath_studio.analysis.aggregation import derived_tables
 
         words = minimal_words.assign(total_fixation_duration_ms=[200, 250, 220, 230])
         built = derived_tables(words, minimal_fixations)
@@ -450,8 +450,8 @@ def _bulk(combos, words, fixations, settings, **options):
 def test_the_bundle_cites_the_software_and_its_corpus(
     minimal_combos, minimal_words, minimal_fixations, base_settings, dataset, corpus
 ):
-    from scanpath_studio.citation import cite, software_apa
-    from scanpath_studio.corpora import CITATIONS
+    from scanpath_studio.dataio.corpora import CITATIONS
+    from scanpath_studio.shared.citation import cite, software_apa
 
     zf = _bulk(
         minimal_combos,
@@ -510,8 +510,8 @@ class TestExportComputesNoMeasures:
         # The imported values, not the fixations' 200 / 250 ms…
         assert measures["total_fixation_duration_ms"].tolist() == [1.0, 2.0]
         # …and no measure the dataset did not bring.
-        assert "first_fixation_ms" not in measures.columns
-        assert "skip_flag" not in measures.columns
+        assert "first_fixation_duration_ms" not in measures.columns
+        assert "first_pass_skip_flag" not in measures.columns
         assert "- total_fixation_duration_ms" in archive.read("README.md").decode()
 
 
@@ -602,7 +602,7 @@ class TestBulkDriftCorrection:
         )
 
     def test_off_is_identity(self, two_line_words, drifted_fixations):
-        from scanpath_studio.export import _drift_corrected_for_figure
+        from scanpath_studio.figures.export import _drift_corrected_for_figure
 
         for settings in ({}, {"align_algorithm": "Off"}, {"align_algorithm": None}):
             fix, connector_y = _drift_corrected_for_figure(
@@ -614,7 +614,7 @@ class TestBulkDriftCorrection:
     def test_correction_snaps_y_and_reports_connectors(
         self, two_line_words, drifted_fixations
     ):
-        from scanpath_studio.export import _drift_corrected_for_figure
+        from scanpath_studio.figures.export import _drift_corrected_for_figure
 
         fix, connector_y = _drift_corrected_for_figure(
             drifted_fixations,
@@ -636,7 +636,7 @@ class TestBulkDriftCorrection:
         base_settings,
         monkeypatch,
     ):
-        import scanpath_studio.export as export_mod
+        import scanpath_studio.figures.export as export_mod
 
         # Spy on the figure builder to see exactly what fixations it is handed.
         captured: dict = {}
@@ -732,7 +732,7 @@ class TestSeparableLayers:
         minimal_fixations,
         base_settings,
     ):
-        import scanpath_studio.export as export_mod
+        import scanpath_studio.figures.export as export_mod
 
         monkeypatch.setattr(export_mod, "_figure_renderer", self._fake_renderer())
         opts = ExportOptions(
@@ -779,7 +779,7 @@ class TestSeparableLayers:
         minimal_fixations,
         base_settings,
     ):
-        import scanpath_studio.export as export_mod
+        import scanpath_studio.figures.export as export_mod
 
         monkeypatch.setattr(export_mod, "_figure_renderer", self._fake_renderer())
         opts = ExportOptions(
@@ -820,7 +820,7 @@ class TestSeparableLayers:
     ):
         # A layer-split failure must be reported as a *layer* error and must NOT
         # drop the combined figure (they're in separate try blocks).
-        import scanpath_studio.export as export_mod
+        import scanpath_studio.figures.export as export_mod
 
         monkeypatch.setattr(export_mod, "_figure_renderer", self._fake_renderer())
 
@@ -940,13 +940,13 @@ class TestLocalPathsAreNotExported:
 
 class TestStripLocalPaths:
     def test_a_frame_without_the_column_is_returned_unchanged(self):
-        from scanpath_studio.export import strip_local_paths
+        from scanpath_studio.figures.export import strip_local_paths
 
         df = pd.DataFrame({"x": [1, 2]})
         assert strip_local_paths(df) is df
 
     def test_the_callers_frame_is_not_mutated(self):
-        from scanpath_studio.export import strip_local_paths
+        from scanpath_studio.figures.export import strip_local_paths
 
         df = pd.DataFrame({"image_path": ["/a/b/c.png"]})
         out = strip_local_paths(df)
@@ -954,7 +954,7 @@ class TestStripLocalPaths:
         assert df["image_path"].iloc[0] == "/a/b/c.png"
 
     def test_missing_values_stay_missing(self):
-        from scanpath_studio.export import strip_local_paths
+        from scanpath_studio.figures.export import strip_local_paths
 
         df = pd.DataFrame({"image_path": ["/a/b/c.png", None]})
         out = strip_local_paths(df)
@@ -963,13 +963,13 @@ class TestStripLocalPaths:
 
     def test_a_windows_path_is_reduced_too(self):
         """An export produced on Windows leaks `C:\\Users\\<name>\\…` the same way."""
-        from scanpath_studio.export import strip_local_paths
+        from scanpath_studio.figures.export import strip_local_paths
 
         df = pd.DataFrame({"image_path": [r"C:\Users\someone\corpora\stim.png"]})
         assert strip_local_paths(df)["image_path"].iloc[0] == "stim.png"
 
     def test_a_bare_filename_survives(self):
-        from scanpath_studio.export import strip_local_paths
+        from scanpath_studio.figures.export import strip_local_paths
 
         df = pd.DataFrame({"image_path": ["stim.png"]})
         assert strip_local_paths(df)["image_path"].iloc[0] == "stim.png"
@@ -1024,7 +1024,7 @@ class TestAnnotationsInTheBundle:
     def test_only_the_exported_trials_annotations_go_in(
         self, minimal_combos, minimal_words, minimal_fixations, base_settings
     ):
-        from scanpath_studio.annotations import deserialize, file_dataset
+        from scanpath_studio.dataio.annotations import deserialize, file_dataset
 
         with self._export(
             minimal_combos,
@@ -1102,7 +1102,7 @@ class TestBuildSummary:
         return fake
 
     def _build(self, monkeypatch, combos, words, fixations, settings, **formats):
-        import scanpath_studio.export as export_mod
+        import scanpath_studio.figures.export as export_mod
 
         monkeypatch.setattr(export_mod, "_figure_renderer", self._failing_renderer())
         return bulk_export(
@@ -1129,7 +1129,7 @@ class TestBuildSummary:
         minimal_fixations,
         base_settings,
     ):
-        from scanpath_studio.export import summarize_export
+        from scanpath_studio.figures.export import summarize_export
 
         zip_bytes, progress = self._build(
             monkeypatch,
@@ -1160,7 +1160,7 @@ class TestBuildSummary:
         minimal_fixations,
         base_settings,
     ):
-        from scanpath_studio.export import summarize_export
+        from scanpath_studio.figures.export import summarize_export
 
         zip_bytes, progress = self._build(
             monkeypatch,
@@ -1178,7 +1178,7 @@ class TestBuildSummary:
         assert progress.files_written > 1
 
     def test_a_clean_tables_only_build_is_ready(self):
-        from scanpath_studio.export import ExportProgress, summarize_export
+        from scanpath_studio.figures.export import ExportProgress, summarize_export
 
         progress = ExportProgress(total_trials=2, finished_trials=2, files_written=5)
         summary = summarize_export(progress, 2 * 1_048_576)
@@ -1187,7 +1187,7 @@ class TestBuildSummary:
         )
 
     def test_skipped_trials_are_counted(self):
-        from scanpath_studio.export import ExportProgress, summarize_export
+        from scanpath_studio.figures.export import ExportProgress, summarize_export
 
         progress = ExportProgress(
             total_trials=2,
@@ -1202,8 +1202,8 @@ class TestBuildSummary:
 
 class TestMissingBrowserNote:
     def test_only_when_static_formats_meet_a_missing_browser(self, monkeypatch):
-        import scanpath_studio.animation_export as anim
-        from scanpath_studio.export import missing_browser_note
+        import scanpath_studio.figures.animation_export as anim
+        from scanpath_studio.figures.export import missing_browser_note
 
         monkeypatch.setattr(anim, "chrome_available", lambda: False)
         assert "HTML" in missing_browser_note(static_formats=True)
@@ -1283,7 +1283,7 @@ class TestInventory:
         minimal_fixations,
         base_settings,
     ):
-        import scanpath_studio.export as export_module
+        import scanpath_studio.figures.export as export_module
 
         def broken(*_args, **_kwargs):
             raise RuntimeError("no figure")
@@ -1335,7 +1335,7 @@ class TestTheBundlesOwnFilesKeepTheirNames:
     def _bundle(combos, words, fixations, settings, pattern):
         import warnings
 
-        from scanpath_studio.column_names import ColumnNames, SourceName
+        from scanpath_studio.dataio.column_names import ColumnNames, SourceName
 
         options = ExportOptions(
             include_png=False,
@@ -1404,8 +1404,8 @@ class TestTheBundlesOwnFilesKeepTheirNames:
     def test_every_member_is_unique_and_is_what_the_inventory_says(
         self, minimal_combos, minimal_words, minimal_fixations, base_settings, pattern
     ):
-        from scanpath_studio.annotations import file_dataset
-        from scanpath_studio.export import INVENTORY_COLUMNS
+        from scanpath_studio.dataio.annotations import file_dataset
+        from scanpath_studio.figures.export import INVENTORY_COLUMNS
 
         with self._bundle(
             minimal_combos, minimal_words, minimal_fixations, base_settings, pattern
@@ -1469,8 +1469,8 @@ class TestExportPlan:
     def test_screens_and_formats_multiply(
         self, minimal_combos, minimal_words, minimal_fixations
     ):
-        from scanpath_studio.export import describe_plan
-        from scanpath_studio.plots import SCANPATH_LAYER_ORDER
+        from scanpath_studio.figures.export import describe_plan
+        from scanpath_studio.figures.plots import SCANPATH_LAYER_ORDER
         from tests.conftest import plan_export
 
         words, fixations = self._multipart(minimal_words, minimal_fixations)
@@ -1519,7 +1519,7 @@ class TestExportPlan:
     def test_a_cancelled_build_stops_between_screens(
         self, minimal_combos, minimal_words, minimal_fixations, base_settings
     ):
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         seen: list[int] = []
 
@@ -1636,7 +1636,7 @@ def test_an_unresolved_scope_never_widens_the_bundle(
 def test_screen_discovery_skips_ordinary_trials_but_finds_sample_only_screens(
     minimal_combos, monkeypatch
 ):
-    from scanpath_studio import export
+    from scanpath_studio.figures import export
 
     empty = pd.DataFrame()
     with monkeypatch.context() as m:
@@ -1662,8 +1662,8 @@ def test_screen_discovery_skips_ordinary_trials_but_finds_sample_only_screens(
 def test_scoped_text_metadata_respects_recorded_ids_in_zip_and_preview(
     minimal_combos, minimal_words, minimal_fixations, base_settings, other_recorded
 ):
-    from scanpath_studio.data import TEXT_ID_MAPPED
-    from scanpath_studio.export import bundle_contents
+    from scanpath_studio.dataio.data import TEXT_ID_MAPPED
+    from scanpath_studio.figures.export import bundle_contents
 
     combos = minimal_combos.iloc[:1].assign(text_id="t1")
     words = minimal_words.assign(text_id="textA", **{TEXT_ID_MAPPED: True})
@@ -1703,8 +1703,8 @@ def test_scoped_text_metadata_respects_recorded_ids_in_zip_and_preview(
 
 
 def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
-    from scanpath_studio.column_names import ColumnNames, SourceName
-    from scanpath_studio.export import _write_table
+    from scanpath_studio.dataio.column_names import ColumnNames, SourceName
+    from scanpath_studio.figures.export import _write_table
 
     rows = 5003
     frame = pd.DataFrame(
@@ -1737,7 +1737,7 @@ def test_chunked_csv_preserves_exact_bytes_headers_and_paths():
 
 @pytest.mark.parametrize("screens", [("intro",), ("intro", "question"), None])
 def test_bundle_notes_follow_the_selected_reading_and_screen(screens):
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     words, fixations = (
@@ -1803,7 +1803,7 @@ def test_bundle_notes_follow_the_selected_reading_and_screen(screens):
 def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
     minimal_combos, minimal_words, minimal_fixations, base_settings
 ):
-    from scanpath_studio.export import bundle_contents
+    from scanpath_studio.figures.export import bundle_contents
 
     words = minimal_words.assign(text="Juniper", total_fixation_duration_ms=12.0)
     options = ExportOptions(
@@ -1869,7 +1869,7 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
 def test_a_figure_only_or_empty_bundle_has_no_csv_reader_or_schema(
     minimal_combos, minimal_words, minimal_fixations, base_settings, empty
 ):
-    from scanpath_studio.export import bundle_contents
+    from scanpath_studio.figures.export import bundle_contents
 
     combos = minimal_combos.iloc[:0] if empty else minimal_combos.iloc[:1]
     options = ExportOptions(
@@ -1910,7 +1910,7 @@ def test_bulk_png_bounds_figure_preparation_and_attributes_build_failures(
     from contextlib import contextmanager
     from threading import get_ident
 
-    from scanpath_studio import export
+    from scanpath_studio.figures import export
 
     caller = get_ident()
     builders = []
@@ -1961,7 +1961,7 @@ def test_bulk_png_bounds_figure_preparation_and_attributes_build_failures(
 def test_pngs_above_the_memory_budget_keep_the_browser_encoding(monkeypatch):
     from PIL import Image
 
-    from scanpath_studio import export_png
+    from scanpath_studio.figures import export_png
 
     buffer = io.BytesIO()
     Image.new("RGB", (32, 32)).save(buffer, "PNG", compress_level=0)
@@ -1982,7 +1982,8 @@ def test_an_interrupted_download_discards_its_disk_parts(
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from scanpath_studio import export, export_archive, progress
+    from scanpath_studio.figures import export, export_archive
+    from scanpath_studio.shared import progress
 
     monkeypatch.setattr(
         export_archive, "_download_root", lambda: SimpleNamespace(name=str(tmp_path))
@@ -2030,7 +2031,7 @@ def test_retry_renders_only_failed_formats_and_reuses_successful_contents(
     from dataclasses import replace
     from functools import partial
 
-    from scanpath_studio import export, export_archive
+    from scanpath_studio.figures import export, export_archive
 
     calls = []
     fail = True
@@ -2153,7 +2154,7 @@ def test_a_retried_zip64_bundle_keeps_valid_local_headers(
     import subprocess
     from contextlib import contextmanager
 
-    from scanpath_studio import export, export_archive
+    from scanpath_studio.figures import export, export_archive
 
     fail = True
 
@@ -2235,7 +2236,7 @@ def test_only_failures_another_try_can_fix_are_offered_for_retry(
 ):
     from contextlib import contextmanager
 
-    from scanpath_studio import export
+    from scanpath_studio.figures import export
 
     fail = True
 
@@ -2280,7 +2281,7 @@ def test_only_failures_another_try_can_fix_are_offered_for_retry(
 def test_uploaded_study_references_are_carried_through_a_comparison_bundle(
     minimal_combos, minimal_words, minimal_fixations, base_settings
 ):
-    from scanpath_studio import dataset_credit, persistence
+    from scanpath_studio.dataio import dataset_credit, persistence
 
     state = {
         "data_source_choice": "upload-token-1",
@@ -2453,9 +2454,9 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
     monkeypatch,
     first_set_failure,
 ):
-    from scanpath_studio import export
-    from scanpath_studio import progress as jobs
-    from scanpath_studio.export_status import ExportStage
+    from scanpath_studio.figures import export
+    from scanpath_studio.figures.export_status import ExportStage
+    from scanpath_studio.shared import progress as jobs
 
     # A single reading on two screens exercises the unit key. The naming
     # pattern omits both artifact and extension, so every filename collides.
@@ -2551,8 +2552,8 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
 def test_export_by_text_is_refused_when_text_ids_are_only_trial_ids():
     """Without a mapped Text ID each reading's ``text_id`` is its own trial id,
     so *All trials of one text* would export one reading: it says why instead."""
-    from scanpath_studio import export_ui
-    from scanpath_studio.data import TEXT_ID_MAPPED
+    from scanpath_studio.dataio.data import TEXT_ID_MAPPED
+    from scanpath_studio.ui import export_ui
 
     shown: list[str] = []
 
@@ -2573,8 +2574,8 @@ def test_export_by_text_is_refused_when_text_ids_are_only_trial_ids():
 
 
 def test_a_text_scope_covers_nothing_when_text_ids_are_only_trial_ids():
-    from scanpath_studio.data import TEXT_ID_MAPPED
-    from scanpath_studio.export import scoped_trials
+    from scanpath_studio.dataio.data import TEXT_ID_MAPPED
+    from scanpath_studio.figures.export import scoped_trials
 
     combos = pd.DataFrame(
         {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["t1"]}
@@ -2623,3 +2624,43 @@ def test_a_bundle_marks_only_the_reading_the_items_are_in(
     marked = {where for where, view in saved.items() if view["selected_fixations"]}
     assert len(saved) == len(minimal_combos) > len(marked) == 1
     assert drawn == marked
+
+
+def test_a_bundle_draws_the_answer_screens_on_their_original_image(base_settings):
+    from scanpath_studio.api import load_sample_data
+
+    trial = "l57_288_1_2_6_Adv"
+    words, fixations = (
+        frame[frame["trial_id"].eq(trial)]
+        for frame in load_sample_data(names="canonical")
+    )
+    content, progress = bulk_export(
+        ExportRequest(
+            words[["participant_id", "trial_id"]].drop_duplicates(),
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=base_settings
+            | {
+                "show_stimulus_image": False,
+                "show_text": True,
+                "original_image_screens": ["Answers", "QA"],
+            },
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_html=True),
+    )
+    assert progress.errors == []
+    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
+        on_image = {
+            name: b'"images":[' in page
+            for name in bundle.namelist()
+            if name.endswith(".html") and (page := bundle.read(name))
+        }
+    assert len(on_image) == 6
+    assert sum(on_image.values()) == 2
+    assert all(v == ("Answers" in k or "QA" in k) for k, v in on_image.items())

@@ -22,8 +22,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import alignment, plots, rail_settings, tabs
-from scanpath_studio.figure_style import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
+from scanpath_studio.analysis import alignment
+from scanpath_studio.figures import plots, rail_settings
+from scanpath_studio.figures.figure_style import (
+    DEFAULT_FIXATION_SYMBOL,
+    WORD_LABEL_COLOR,
+)
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT
 
 # The two text lines of the toy stimulus below sit at these y centers
@@ -102,22 +107,22 @@ def _viz(**overrides) -> dict:
     animation / comparison call sites read, so a wiring test exercises the real
     key names rather than a private shorthand."""
     settings = {
-        "show_words": True,
+        "show_word_boxes": True,
         "show_labels": True,
         "show_fix": True,
         "show_saccades": True,
         "show_saccade_arrows": False,
-        "show_order": False,
+        "show_fixation_index": False,
         "show_heatmap": False,
         "heatmap_style": "Word boxes",
         "heatmap_norm": "Linear",
         "heatmap_sigma_px": None,
         "heatmap_metric": "counts",
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "heatmap_colorscale": "Viridis",
         "marker_size_range": (8, 24),
-        "order_font_size": 10,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 10,
+        "fixation_index_font_color": "#000000",
         "color_by": None,
         "color_by_line": False,
         "fixation_colorscale": "Viridis",
@@ -133,7 +138,7 @@ def _viz(**overrides) -> dict:
         "heatmap_colorbar_tickfont_size": 12,
         "fixation_symbol": DEFAULT_FIXATION_SYMBOL,
         "text_color": WORD_LABEL_COLOR,
-        "critical_span_style": "Mark text",
+        "highlight_style": "Mark text",
         "highlight_column": "is_in_aspan",
         "highlight_text_color": "#C8097C",
         "word_hover_measure": None,
@@ -288,7 +293,7 @@ class TestAnimationWiring:
         """Every option the animation shares with the static figure defaults
         to off / the base style."""
         _, kwargs = _animate(
-            _viz(critical_span_style="None", highlight_column=None), monkeypatch
+            _viz(highlight_style="None", highlight_column=None), monkeypatch
         )
         assert kwargs["show_saccade_arrows"] is False
         assert kwargs["fixation_flags"] is None
@@ -329,10 +334,10 @@ class TestAnimationWiring:
     def test_mark_border_outlines_the_span_in_the_replay(self, monkeypatch):
         fig, kwargs = _animate(
             _viz(
-                critical_span_style="Mark border",
-                span_border_color="#22aabb",
+                highlight_style="Mark border",
+                highlight_border_color="#22aabb",
                 show_labels=False,
-                show_words=False,
+                show_word_boxes=False,
             ),
             monkeypatch,
         )
@@ -434,17 +439,17 @@ def _compare(viz: dict, monkeypatch, *, fixations=None, layout="overlay", **extr
 class TestComparisonWiring:
     def test_defaults_reproduce_the_previous_figure(self, monkeypatch):
         _, kwargs = _compare(
-            _viz(critical_span_style="None", highlight_column=None), monkeypatch
+            _viz(highlight_style="None", highlight_column=None), monkeypatch
         )
         assert kwargs["fixation_symbol"] == DEFAULT_FIXATION_SYMBOL
         assert kwargs["highlight_column"] is None
         assert kwargs["fixation_colorbar_orientation"] == "Vertical"
         assert kwargs["fixation_colorbar_tickangle"] == 0
         assert kwargs["fixation_colorbar_tickfont_size"] == 12
-        assert kwargs["background_image"] is None
-        assert kwargs["background_image_size"] is None
-        assert kwargs["background_image_origin"] is None
-        assert kwargs["background_image_opacity"] == 1.0
+        assert kwargs["stimulus_image"] is None
+        assert kwargs["stimulus_image_size"] is None
+        assert kwargs["stimulus_image_origin"] is None
+        assert kwargs["stimulus_image_opacity"] == 1.0
 
     def test_every_new_setting_is_forwarded(self, monkeypatch):
         viz = _viz(
@@ -460,10 +465,10 @@ class TestComparisonWiring:
         fig, kwargs = _compare(
             viz,
             monkeypatch,
-            background_image=STIMULUS_URI,
-            background_image_size=(800.0, 600.0),
-            background_image_origin=(0.0, 0.0),
-            background_image_opacity=0.4,
+            stimulus_image=STIMULUS_URI,
+            stimulus_image_size=(800.0, 600.0),
+            stimulus_image_origin=(0.0, 0.0),
+            stimulus_image_opacity=0.4,
         )
         assert kwargs["fixation_symbol"] == "diamond"
         assert kwargs["highlight_column"] == "is_in_aspan"
@@ -471,10 +476,10 @@ class TestComparisonWiring:
         assert kwargs["fixation_colorbar_orientation"] == "Horizontal"
         assert kwargs["fixation_colorbar_tickangle"] == 30
         assert kwargs["fixation_colorbar_tickfont_size"] == 8
-        assert kwargs["background_image"] == STIMULUS_URI
-        assert kwargs["background_image_size"] == (800.0, 600.0)
-        assert kwargs["background_image_origin"] == (0.0, 0.0)
-        assert kwargs["background_image_opacity"] == 0.4
+        assert kwargs["stimulus_image"] == STIMULUS_URI
+        assert kwargs["stimulus_image_size"] == (800.0, 600.0)
+        assert kwargs["stimulus_image_origin"] == (0.0, 0.0)
+        assert kwargs["stimulus_image_opacity"] == 0.4
         # …and it is drawn, under everything else.
         assert len(fig.layout.images) == 1
         assert fig.layout.images[0].opacity == 0.4
@@ -483,10 +488,10 @@ class TestComparisonWiring:
     def test_mark_border_outlines_the_span_in_the_comparison(self, monkeypatch):
         fig, kwargs = _compare(
             _viz(
-                critical_span_style="Mark border",
-                span_border_color="#22aabb",
+                highlight_style="Mark border",
+                highlight_border_color="#22aabb",
                 show_labels=False,
-                show_words=False,
+                show_word_boxes=False,
             ),
             monkeypatch,
         )
@@ -514,8 +519,8 @@ class TestComparisonWiring:
         """Compare's overrides own colour/size/opacity — the comparison wiring
         must not take them over by passing the global equivalents."""
         viz = _viz(
-            compare_style_a={"fix_color": "#ff0000", "opacity": 0.5},
-            compare_style_b={"fix_color": "#00ff00", "opacity": 0.5},
+            compare_style_a={"fixation_color": "#ff0000", "fixation_opacity": 0.5},
+            compare_style_b={"fixation_color": "#00ff00", "fixation_opacity": 0.5},
             fixation_symbol="diamond",
         )
         fig, _ = _compare(viz, monkeypatch)
@@ -532,9 +537,9 @@ class TestComparisonWiring:
             _viz(fixation_symbol="diamond"),
             monkeypatch,
             layout=layout,
-            background_image=STIMULUS_URI,
-            background_image_size=(800.0, 600.0),
-            background_image_origin=(0.0, 0.0),
+            stimulus_image=STIMULUS_URI,
+            stimulus_image_size=(800.0, 600.0),
+            stimulus_image_origin=(0.0, 0.0),
         )
         assert kwargs["fixation_symbol"] == "diamond"
         # A's panel draws A's page. B has no page of its own here, so its panel
@@ -832,13 +837,13 @@ def test_a_styled_co_animation_is_keyed_without_the_unread_global_look():
         "t1",
     )
     style = {
-        "fix_color": "#00ff00",
+        "fixation_color": "#00ff00",
         "saccade_color": "#00ff00",
         "saccade_style": "solid",
         "saccade_width": 2.0,
         "marker_size_range": (4, 10),
-        "opacity": 0.5,
-        "hollow": False,
+        "fixation_opacity": 0.5,
+        "hollow_fixations": False,
     }
 
     def key(**look):
@@ -881,10 +886,10 @@ def test_border_chooses_the_readings_actual_stimulus(layout, stimulus, panels):
         canvas_height=600,
         base_font_size=16,
         highlight_column="target",
-        critical_span_style="Mark border",
-        span_border_color="#b63891",
-        show_words=False,
-        show_word_labels=False,
+        highlight_style="Mark border",
+        highlight_border_color="#b63891",
+        show_word_boxes=False,
+        show_text=False,
     )
     assert [s.xref for s in fig.layout.shapes if s.line.color == "#b63891"] == panels
     assert sum(
@@ -908,10 +913,10 @@ def test_co_replay_border_follows_the_single_displayed_page(stimulus, expected):
         canvas_height=600,
         base_font_size=16,
         highlight_column="target",
-        critical_span_style="Mark border",
-        span_border_color="#b63891",
-        show_words=False,
-        show_word_labels=False,
+        highlight_style="Mark border",
+        highlight_border_color="#b63891",
+        show_word_boxes=False,
+        show_text=False,
     )
     assert any(s.line.color == "#b63891" for s in fig.layout.shapes) == expected
     assert fig.frames
@@ -922,10 +927,10 @@ def test_underlines_follow_each_displayed_words_flag(view):
     words, fix = _words(), _fixations()
     words["target"] = words.word_id.isin([0, 2]) & (words.participant_id == "A")
     settings = dict(
-        critical_span_style="Underline",
+        highlight_style="Underline",
         highlight_column="target",
         text_color="#234567",
-        show_word_labels=True,
+        show_text=True,
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,

@@ -1,4 +1,4 @@
-"""R data files (.rda, .RData, .rds) read as tables: `scanpath_studio.r_files`.
+"""R data files (.rda, .RData, .rds) read as tables: `scanpath_studio.dataio.r_files`.
 
 The files in ``fixtures/r`` were written by R itself (``make.R`` there); the
 rest are built with `tests.rda_fixtures`.
@@ -16,8 +16,8 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import r_files
-from scanpath_studio.data import (
+from scanpath_studio.dataio import r_files
+from scanpath_studio.dataio.data import (
     TableReadError,
     pop_read_notes,
     read_table,
@@ -25,7 +25,7 @@ from scanpath_studio.data import (
     read_tables,
     zip_member_split,
 )
-from scanpath_studio.rda import RDataError, read_r_data, read_rda
+from scanpath_studio.dataio.rda import RDataError, read_r_data, read_rda
 from tests.rda_fixtures import (
     VECSXP,
     Writer,

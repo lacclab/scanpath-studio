@@ -127,19 +127,19 @@ set:
 
 ```bash
 uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut run \
-  "scanpath_studio.documents.*" \
-  "scanpath_studio.measures.x_word_box_contains*" \
-  "scanpath_studio.measures.x_assign_fixations_to_words*" \
-  "scanpath_studio.measures.x__assign_word_ids_single*" \
-  "scanpath_studio.measures.x_assign_fixation_lines*" \
-  "scanpath_studio.data.x_compose_id*" \
-  "scanpath_studio.url_state.x_compare_value*" \
-  "scanpath_studio.url_state.x_parse_compare_value*" \
-  "scanpath_studio.settings_kinds.x_read_link_value*" \
-  "scanpath_studio.settings_kinds.x_clamp*" \
-  "scanpath_studio.settings_kinds.x__pair*" \
-  "scanpath_studio.settings_kinds.x__check_pair*" \
-  "scanpath_studio.settings_kinds.x__bounded_number*"
+  "scanpath_studio.shared.documents.*" \
+  "scanpath_studio.analysis.measures.x_word_box_contains*" \
+  "scanpath_studio.analysis.measures.x_assign_fixations_to_words*" \
+  "scanpath_studio.analysis.measures.x__assign_word_ids_single*" \
+  "scanpath_studio.analysis.measures.x_assign_fixation_lines*" \
+  "scanpath_studio.dataio.data.x_compose_id*" \
+  "scanpath_studio.ui.url_state.x_compare_value*" \
+  "scanpath_studio.ui.url_state.x_parse_compare_value*" \
+  "scanpath_studio.figures.settings_kinds.x_read_link_value*" \
+  "scanpath_studio.figures.settings_kinds.x_clamp*" \
+  "scanpath_studio.figures.settings_kinds.x__pair*" \
+  "scanpath_studio.figures.settings_kinds.x__check_pair*" \
+  "scanpath_studio.figures.settings_kinds.x__bounded_number*"
 uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut results
 uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut show <mutant>
 ```
@@ -191,7 +191,7 @@ The bundled demo's OneStop subset (`scanpath_studio/sample_data/`: the tables,
 the raw gaze and `images/`) is in the repository, where the tests, the docs
 build and the hosted app read it, but not in the wheel or the desktop bundles.
 An installed copy downloads it on first use from a GitHub release of its own,
-pinned in `scanpath_studio/sample_store.py` (`ARCHIVE_TAG`, `ARCHIVE_SHA256`,
+pinned in `scanpath_studio/dataio/sample_store.py` (`ARCHIVE_TAG`, `ARCHIVE_SHA256`,
 `ARCHIVE_SIZE`). That release is made once per version of the sample data, not
 with each app release, and its asset is never replaced: every installed
 version checks the download against its pin.
@@ -203,13 +203,13 @@ and fails with a 404 until it is there. From the repository root:
 
 ```bash
 uv run python scripts/build_sample_data_archive.py --check
-# → dist/scanpath-studio-sample-data-v1.zip, its sha256 and size; exits 1
+# → dist/scanpath-studio-sample-data-v2.zip, its sha256 and size; exits 1
 #   unless it is the archive sample_store pins
-gh release create sample-data-v1 dist/scanpath-studio-sample-data-v1.zip \
+gh release create sample-data-v2 dist/scanpath-studio-sample-data-v2.zip \
   --repo lacclab/scanpath-studio --target main --prerelease --latest=false \
-  --title "Sample data v1" \
+  --title "Sample data v2" \
   --notes "The bundled demo's sample data, which Scanpath Studio downloads on first use. A subset of OneStop Eye Movements (Berzak et al. 2025, https://doi.org/10.1038/s41597-025-06272-2): the eye-tracking data under CC BY 4.0, the texts and screen images from OneStopQA under CC BY-SA 4.0. See NOTICE."
-curl -fsSL https://github.com/lacclab/scanpath-studio/releases/download/sample-data-v1/scanpath-studio-sample-data-v1.zip | sha256sum
+curl -fsSL https://github.com/lacclab/scanpath-studio/releases/download/sample-data-v2/scanpath-studio-sample-data-v2.zip | sha256sum
 ```
 
 The release is a pre-release so that GitHub's *latest release*, which the
@@ -218,7 +218,7 @@ tag does not start with `v`, so no release workflow runs for it. The archive is
 the same byte for byte wherever it is built, so the last line prints the pinned
 `ARCHIVE_SHA256`. Then re-run the branch's CI.
 
-Regenerating the sample data (`python -m scanpath_studio.update_sample_data`)
+Regenerating the sample data (`python -m scanpath_studio.dataio.update_sample_data`)
 changes the files, and `tests/test_sample_data_download.py` fails until they
 are published: move `ARCHIVE_TAG` to the next `sample-data-v<N>`, run the
 script, pin the SHA-256 and size it prints, and publish that release as above.
@@ -234,9 +234,11 @@ script, pin the SHA-256 and size it prints, and publish that release as above.
 - **Reviewing a change:** [REVIEW.md](REVIEW.md) — what to check, by what the
   diff touches.
 - **Which figure settings reach which view** (static, Animate, Compare):
-  each field's `views` in `scanpath_studio/figure_fields.py`, published as the
+  each field's `views` in `scanpath_studio/figures/figure_fields.py`, published as the
   docs' figure options reference; the builders and how each setting reaches
   them are in [RENDER_PATHS.md](RENDER_PATHS.md).
 
 By contributing, you agree your contributions are licensed under the
-[MIT License](LICENSE).
+[GNU General Public License](LICENSE), version 3 only
+(`GPL-3.0-only`), with the additional permission for exported files in
+[NOTICE](NOTICE).

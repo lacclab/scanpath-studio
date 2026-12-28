@@ -23,20 +23,20 @@ from typing import TYPE_CHECKING, Any
 from packaging.version import Version
 
 from scanpath_studio import __release__
-from scanpath_studio.build_info import Channel
-from scanpath_studio.code_snippet import option_flags
-from scanpath_studio.dataset_table import CatalogueEntry
-from scanpath_studio.figure_fields import (
+from scanpath_studio.figures.code_snippet import option_flags
+from scanpath_studio.figures.figure_fields import (
     INDEX_LABEL_OPTIONS,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
     drawn_in,
 )
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.shared.build_info import Channel
+from scanpath_studio.ui.dataset_table import CatalogueEntry
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
 
-    from scanpath_studio.data_fields import Field
+    from scanpath_studio.dataio.data_fields import Field
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/lacclab/scanpath-studio"
@@ -50,12 +50,12 @@ REPO_URL = "https://github.com/lacclab/scanpath-studio"
 def software_citation() -> str:
     """The software citation, as BibTeX and APA tabs.
 
-    Built by ``scanpath_studio.citation``, the same code ❓ Help → About shows,
+    Built by ``scanpath_studio.shared.citation``, the same code ❓ Help → About shows,
     so the site and the app print one entry; ``tests/test_citation.py`` keeps
     its metadata equal to ``CITATION.cff``, which feeds GitHub's *Cite this
     repository* button and the Zenodo record.
     """
-    from scanpath_studio.citation import software_apa, software_bibtex
+    from scanpath_studio.shared.citation import software_apa, software_bibtex
 
     return "\n".join(
         [
@@ -116,7 +116,7 @@ def public_datasets_table() -> str:
     Read from the app's own catalogue (`dataset_registry.public_catalogue`), the list the
     Dataset library draws its rows from, so a corpus added there is listed here.
     """
-    from scanpath_studio.dataset_registry import public_catalogue
+    from scanpath_studio.ui.dataset_registry import public_catalogue
 
     lines = [
         "| " + " | ".join(_PUBLIC_DATASET_COLUMNS) + " |",
@@ -149,8 +149,9 @@ _EXTRA_FIXATION_FIELDS = {
     "next_saccade_peak_velocity_deg_s": "Outgoing saccade: peak velocity (°/s)",
     "eye": "Tracked eye",
     "is_blink": "Blink (true/false)",
-    "blink_before": "Blink right before the fixation (true/false)",
-    "blink_after": "Blink right after the fixation (true/false)",
+    "blink_before": "Fixation right before a blink (true/false)",
+    "blink_after": "Fixation right after a blink (true/false)",
+    "blink_around": "Blink next to the fixation (`BEFORE`, `AFTER`, `BOTH` or `NONE`)",
 }
 
 
@@ -160,7 +161,7 @@ def _code_list(names: Iterable[str]) -> str:
 
 def _shared_field_keys() -> list[str]:
     """The fields all three tables detect from the same column names."""
-    from scanpath_studio.data_fields import FIELD, FIELDS, TableKind
+    from scanpath_studio.dataio.data_fields import FIELD, FIELDS, TableKind
 
     return [
         field.key
@@ -176,7 +177,7 @@ def _shared_field_keys() -> list[str]:
 
 def _form_position(field: Field) -> int:
     """Where the import screen lists ``field``; last when it is not on it."""
-    from scanpath_studio.data_fields import ALTERNATIVES, BOX_ROW, FORM_ORDER
+    from scanpath_studio.dataio.data_fields import ALTERNATIVES, BOX_ROW, FORM_ORDER
 
     order = FORM_ORDER[field.table]
     if field.key in order:
@@ -189,8 +190,8 @@ def _form_position(field: Field) -> int:
 
 def _detected_names(field: Field) -> str:
     """Every column name auto-detection takes for ``field``, in its order."""
-    from scanpath_studio.constants import WORD_KEY
-    from scanpath_studio.data import _EXACT_ONLY_CANDIDATES
+    from scanpath_studio.dataio.data import _EXACT_ONLY_CANDIDATES
+    from scanpath_studio.shared.constants import WORD_KEY
 
     names = _code_list(((WORD_KEY,) if field.word_key else ()) + field.candidates)
     exact = _EXACT_ONLY_CANDIDATES.get(field.table, {}).get(field.key)
@@ -203,7 +204,7 @@ def _detected_names(field: Field) -> str:
 
 def _where_mapped(field: Field, *, shared: bool) -> str:
     """A note for a field the import screen has no row for, else nothing."""
-    from scanpath_studio.data_fields import FIELD, Place, TableKind
+    from scanpath_studio.dataio.data_fields import FIELD, Place, TableKind
 
     if field.place is Place.RESOLVED:
         return "<br>*Filled in automatically, not on the import screen*"
@@ -218,7 +219,7 @@ def _where_mapped(field: Field, *, shared: bool) -> str:
 
 
 def _field_row(field: Field, *, shared: bool = False) -> str:
-    from scanpath_studio.data_fields import ALTERNATIVES, MEASURES, Place
+    from scanpath_studio.dataio.data_fields import ALTERNATIVES, MEASURES, Place
 
     if field.place is Place.MEASURE:
         label = MEASURES[field.key.removeprefix("measure_")].name
@@ -236,7 +237,7 @@ def _field_row(field: Field, *, shared: bool = False) -> str:
 
 
 def _metadata_rows() -> list[str]:
-    from scanpath_studio.metadata import ID_CANDIDATES
+    from scanpath_studio.dataio.metadata import ID_CANDIDATES
 
     return [
         f"| {grain.plural.capitalize()} table: {grain.capitalize()} ID "
@@ -248,7 +249,7 @@ def _metadata_rows() -> list[str]:
 def _extra_fixation_rows() -> list[str]:
     """The optional fixation columns, the name that wins first: normalization
     lets a later registry entry overwrite an earlier one."""
-    from scanpath_studio.data import FIX_OPTIONAL_FIELDS
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS
 
     sources: dict[str, list[str]] = {}
     for source, name, _kind, category in FIX_OPTIONAL_FIELDS:
@@ -270,7 +271,7 @@ def column_names_table(group: str) -> str:
     listed here; a new extra fixation column without a description fails the
     build.
     """
-    from scanpath_studio.data_fields import FIELD, FIELDS, Place, TableKind
+    from scanpath_studio.dataio.data_fields import FIELD, FIELDS, Place, TableKind
 
     shared = _shared_field_keys()
     if group == "metadata":
@@ -559,7 +560,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fixation_colorbar_thickness",
         "fixation_colorbar_tickangle",
         "fixation_colorbar_tickfont_size",
-        "show_order",
+        "show_fixation_index",
         *INDEX_LABEL_OPTIONS,
         "fixation_snap_to_line",
         "fixation_snap_position",
@@ -575,10 +576,10 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "saccade_render_mode",
         "saccade_source",
         "saccade_color_mode",
-        "saccade_class_colors",
+        "saccade_type_colors",
     ),
     "Stimulus": (
-        "show_word_labels",
+        "show_text",
         "redact_text",
         "line_spacing",
         "scale_text_to_boxes",
@@ -587,19 +588,19 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "highlight_column",
         "highlight_tags",
         "highlight_text_color",
-        "critical_span_style",
-        "span_border_color",
+        "highlight_style",
+        "highlight_border_color",
         "selected_words",
         "selected_word_style",
         "selected_word_color",
         "show_stimulus_image",
-        "background_image",
-        "background_image_size",
-        "background_image_origin",
-        "background_image_opacity",
+        "stimulus_image",
+        "stimulus_image_size",
+        "stimulus_image_origin",
+        "stimulus_image_opacity",
     ),
     "Word boxes": (
-        "show_words",
+        "show_word_boxes",
         "word_box_color",
         "word_box_line_opacity",
         "word_box_fill_color",
@@ -611,11 +612,11 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "heatmap_metric",
         "heatmap_colorscale",
         "heatmap_norm",
-        "heatmap_range",
+        "heatmap_color_range",
         "heatmap_opacity",
         "heatmap_sigma_px",
-        "word_heatmap_col",
-        "word_heatmap_title",
+        "heatmap_column",
+        "heatmap_title",
         "show_heatmap_colorbar",
         "heatmap_colorbar_orientation",
         "heatmap_colorbar_length",
@@ -642,7 +643,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "selected_fixations",
         "selected_fixation_symbol",
         "selected_fixation_color",
-        "saccade_classes",
+        "saccade_types",
     ),
     "Screen & framing": (
         "background_color",
@@ -688,8 +689,8 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "legend_layout",
         "show_color_legend",
         "show_highlight_legend",
-        "saccade_type_legend",
-        "duration_size_legend",
+        "show_saccade_type_legend",
+        "show_duration_size_legend",
     ),
     "Animate": (
         "highlight_current_word",
@@ -718,9 +719,9 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "words_b",
         "fixations_b",
         "fixation_flags_b",
-        "background_image_b",
-        "background_image_size_b",
-        "background_image_origin_b",
+        "stimulus_image_b",
+        "stimulus_image_size_b",
+        "stimulus_image_origin_b",
     ),
     "Drift correction": ("show_connectors", "connector_y"),
 }
@@ -731,7 +732,7 @@ _FLAG_TOPICS = {
     "--word-hover-fields-json": "Hover fields",
     "--fixation-hover-fields-json": "Hover fields",
     "--palette": "Fixations",
-    "--fix-index-range": "Filters & highlights",
+    "--fixation-index-range": "Filters & highlights",
     "--illustration": "Title & labels",
     "--illustration-label": "Title & labels",
     "--canvas": "Screen & framing",
@@ -739,7 +740,6 @@ _FLAG_TOPICS = {
     "--font-size": "Stimulus",
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
-    "--example-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
     "--title": "Title & labels",
     "--caption": "Title & labels",
@@ -893,7 +893,7 @@ def figure_options_reference(*, heading: str = "##") -> str:
     have fails the docs build rather than being printed.
     """
     from scanpath_studio import cli
-    from scanpath_studio.constants import drift_correction_enabled
+    from scanpath_studio.shared.constants import drift_correction_enabled
 
     kinds = _figure_kinds()
     views = _figure_views(kinds)
@@ -945,7 +945,7 @@ def option_views_reference(*, heading: str = "##") -> str:
     """The options that change fewer than all four views, grouped by the views
     they change: each field's views in `figure_fields.FIELDS`, as the option
     tables name them row by row."""
-    from scanpath_studio.constants import drift_correction_enabled
+    from scanpath_studio.shared.constants import drift_correction_enabled
 
     views = _figure_views(_figure_kinds())
     view_order = list(views)
@@ -1004,7 +1004,7 @@ _PLOT_CONFIG = {
 
 def saccade_class_legend() -> list[tuple[str, str]]:
     """The reading classes' labels and colours, as the app draws them."""
-    from scanpath_studio.figure_style import (
+    from scanpath_studio.figures.figure_style import (
         SACCADE_CLASS_COLORS,
         SACCADE_CLASS_LABELS,
         SACCADE_CLASS_ORDER,
@@ -1016,28 +1016,34 @@ def saccade_class_legend() -> list[tuple[str, str]]:
 
 
 def first_sentence_replay() -> str:
-    """Show just the first sentence of the Example study on the home page."""
+    """Show just the first sentence of a Sample data paragraph on the home page."""
     from scanpath_studio import api
 
-    words, fixations = api.load_example_data(names="canonical")
+    reader, trial = "l37_273", "l37_273_2_2_6_Ele"
+    # The sentence's part of the screen, in pixels, moved to the origin.
+    left, top, width, height = 330, 130, 1042, 160
+    words, fixations = (
+        frame[(frame["trial_id"] == trial) & (frame["screen_id"] == "Paragraph")]
+        for frame in api.load_sample_data(names="canonical")
+    )
+    sentence = words[words["word_id"] <= 8]
+    path = fixations.nsmallest(9, "order_in_trial")
     fig = api.animate_scanpath(
-        words,
-        fixations,
-        "p02",
-        "ferry",
-        screen="passage",
-        fix_index_range=(1, 6),
+        sentence.assign(x=sentence["x"] - left, y=sentence["y"] - top),
+        path.assign(x=path["x"] - left, y=path["y"] - top),
+        reader,
+        trial,
+        # A replay sizes its text for a figure 960 px wide, and this one is 660.
+        canvas_size=(round(width * 960 / 660), height),
         highlight_current_word=True,
         show_plot_frame=False,
         autoplay=False,
     )
-    # Keep the sentence in view. Plotly's axis zoom would move the points
-    # apart without enlarging the text or fixation markers.
     fig.update_layout(
         width=660,
         height=240,
-        xaxis_range=(200, 1040),
-        yaxis_range=(340, 220),
+        xaxis_range=(0, width),
+        yaxis_range=(height, 0),
         dragmode=False,
         xaxis_fixedrange=True,
         yaxis_fixedrange=True,
@@ -1066,7 +1072,7 @@ def embed(
     """
     from plotly.io.json import to_json_plotly
 
-    from scanpath_studio.plots import replay_page
+    from scanpath_studio.figures.plots import replay_page
 
     width = int(fig.layout.width or 900)
     height = int(fig.layout.height or 600)

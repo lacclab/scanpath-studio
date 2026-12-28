@@ -11,7 +11,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.comparisons_tab import (
+from scanpath_studio.analysis.similarity import METRICS
+from scanpath_studio.ui.comparisons_tab import (
     _best_model_indices,
     _c_convergence,
     _collect_generations,
@@ -21,8 +22,7 @@ from scanpath_studio.comparisons_tab import (
     _scores,
     _style_similarity_table,
 )
-from scanpath_studio.similarity import METRICS
-from scanpath_studio.tabs import _slice_fix_range
+from scanpath_studio.ui.tabs import _slice_fix_range
 
 _PLACEHOLDER_LABELS = [m.label for m in METRICS if m.fn is None]
 
@@ -239,12 +239,12 @@ def test_comparison_panels_use_the_candidate_words_and_keep_text_visible():
 
     settings = _comparison_panel_settings(
         {
-            "show_word_labels": True,
+            "show_text": True,
             "color_by": None,
             "fixation_color": "#123456",
         }
     )
-    assert settings["show_word_labels"] is True
+    assert settings["show_text"] is True
     assert settings["color_by"] is None
     assert settings["fixation_color"] == "#123456"
 
@@ -256,7 +256,7 @@ def test_the_grid_keeps_by_line_colouring_off_when_the_rail_says_line(
     the builders also read the rail's own `color_by="line"` as colour-by-line —
     so with the rail on "line", every panel would grow per-line legend entries
     unless the grid neutralises the value as well."""
-    from scanpath_studio.plots import FigureSettings, make_scanpath_figure
+    from scanpath_studio.figures.plots import FigureSettings, make_scanpath_figure
 
     settings = _comparison_panel_settings({"color_by": "line", "color_by_line": True})
     fig = make_scanpath_figure(
@@ -272,8 +272,8 @@ def test_the_grid_keeps_by_line_colouring_off_when_the_rail_says_line(
 def test_match_offers_same_text_first_then_conditions_once():
     """The two readings-of-interest lead, ids are not conditions, and
     no field is offered twice."""
-    from scanpath_studio.column_names import ColumnNames
-    from scanpath_studio.comparisons_tab import (
+    from scanpath_studio.dataio.column_names import ColumnNames
+    from scanpath_studio.ui.comparisons_tab import (
         _MATCH_SAME_PARTICIPANT,
         _MATCH_SAME_TEXT,
         _match_options,
@@ -290,7 +290,7 @@ def test_match_offers_same_text_first_then_conditions_once():
 
 
 def test_same_text_shows_other_participants_only():
-    from scanpath_studio.comparisons_tab import _MATCH_SAME_TEXT, _resolve_match
+    from scanpath_studio.ui.comparisons_tab import _MATCH_SAME_TEXT, _resolve_match
 
     fix = _gen_fixations()
     # p1 rereads text A: a second trial of the same participant.
@@ -363,7 +363,7 @@ def test_readings_whose_labels_match_are_two_matches():
 
 
 def test_lookalike_readings_are_labelled_apart():
-    from scanpath_studio.comparisons_tab import (
+    from scanpath_studio.ui.comparisons_tab import (
         _MATCH_SAME_PARTICIPANT,
         _reading_labels,
     )
@@ -387,7 +387,7 @@ def test_lookalike_readings_are_labelled_apart():
 
 
 def _lookalike_comparisons_app() -> None:
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -410,7 +410,7 @@ def test_lookalike_readings_get_a_panel_each_on_a_page_of_two(monkeypatch):
     a page holds two — and the similarity table names all three apart."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
@@ -438,7 +438,7 @@ def _count_line(at) -> str:
 def test_the_grid_shows_one_page_and_says_how_to_see_more(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
@@ -467,7 +467,7 @@ def test_one_page_has_no_pager():
 def test_another_match_set_starts_on_page_one(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app)
@@ -481,7 +481,7 @@ def test_another_match_set_starts_on_page_one(monkeypatch):
 def test_either_pager_moves_both(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
@@ -496,7 +496,7 @@ def test_either_pager_moves_both(monkeypatch):
 
 
 def test_matches_are_in_number_order():
-    from scanpath_studio.comparisons_tab import _reading_order
+    from scanpath_studio.ui.comparisons_tab import _reading_order
 
     readings = [("10", "t"), ("2", "t"), ("1", "t2"), ("1", "t10"), ("007", "t")]
     assert sorted(readings, key=_reading_order) == [
@@ -519,7 +519,7 @@ def test_the_matches_get_the_chip_table_one_row_each(monkeypatch):
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app)
@@ -549,7 +549,7 @@ def test_no_chip_fields_no_table():
 def test_drawing_the_kept_matches_leaves_them_as_they_were():
     """The matches are kept between reruns and handed out as they are, so
     nothing that draws, labels or scores them may write into them."""
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
     from tests.test_rerun_work import VIEWS, _drawn
 
     at = _drawn(*VIEWS["scanpath · Comparisons"])
@@ -575,7 +575,7 @@ def _chart_comparisons_app() -> None:
     the matches' scanpaths of different lengths."""
     import pandas as pd
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -603,7 +603,7 @@ def test_the_grid_follows_the_rail_axes_with_one_x_range_per_page(monkeypatch):
     panels share one X range, so the longer scanpath reads as longer."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab, tabs
+    from scanpath_studio.ui import comparisons_tab, tabs
 
     built = []
     real_make = tabs.make_scanpath_figure
@@ -631,7 +631,7 @@ def test_the_grid_follows_the_rail_axes_with_one_x_range_per_page(monkeypatch):
 
 
 def test_shared_chart_range_pads_and_ignores_frames_without_the_field():
-    from scanpath_studio.comparisons_tab import _shared_chart_range
+    from scanpath_studio.ui.comparisons_tab import _shared_chart_range
 
     frames = [
         pd.DataFrame({"order_in_trial": [1, 2]}),
@@ -680,7 +680,7 @@ def test_condition_matches_on_one_trial_are_captioned_by_participant():
 
 def _captions(choice, panels, selected, text_id="A") -> dict:
     """The page's names for ``panels`` beside the ``selected`` reading."""
-    from scanpath_studio.comparisons_tab import (
+    from scanpath_studio.ui.comparisons_tab import (
         SelectedReading,
         _panel_captions,
         _reading_labels,
@@ -702,7 +702,7 @@ def _captions(choice, panels, selected, text_id="A") -> dict:
 def test_a_match_by_the_selected_participant_is_named_apart_from_it():
     """A participant's two readings of one text are each named with their
     trial, the selected one's still marked; the other readers keep plain names."""
-    from scanpath_studio.comparisons_tab import _MATCH_SAME_TEXT
+    from scanpath_studio.ui.comparisons_tab import _MATCH_SAME_TEXT
 
     panels = {
         (p, t): pd.DataFrame({"participant_id": [p], "trial_id": [t], "text_id": ["A"]})
@@ -717,7 +717,7 @@ def test_a_match_by_the_selected_participant_is_named_apart_from_it():
 
 def _numbered_participants_app(axes=("x", "y"), letters=False) -> None:
     """Readers whose ids are bare numbers, the selected one's *0*."""
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -763,7 +763,7 @@ def test_number_ids_are_headed_participant_once(monkeypatch, letters):
 
 
 def test_one_number_id_on_the_page_is_enough_for_the_heading():
-    from scanpath_studio.comparisons_tab import _participant_title
+    from scanpath_studio.ui.comparisons_tab import _participant_title
 
     assert _participant_title(["Human", "101"]) == "Participant"
     assert _participant_title(["Human", "p1"]) is None
@@ -783,7 +783,7 @@ def test_a_grid_of_number_ids_says_what_they_are_once(chips):
 
 
 def test_a_moved_legend_takes_its_title_with_it():
-    from scanpath_studio.plots import make_readings_overlay_figure
+    from scanpath_studio.figures.plots import make_readings_overlay_figure
 
     words, fixations = _lookalike_frames()
     fig = make_readings_overlay_figure(
@@ -804,7 +804,7 @@ def test_a_moved_legend_takes_its_title_with_it():
 def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -> None:
     """The look-alike grid with no word boxes at all, as a dataset loaded from
     its fixations alone has."""
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -834,7 +834,7 @@ def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -
 def test_a_reading_chart_grid_needs_no_word_boxes(monkeypatch, on_chart):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     shown = []
     real_render = comparisons_tab.render_true_scale_chart
@@ -859,7 +859,7 @@ def test_a_reading_chart_grid_needs_no_word_boxes(monkeypatch, on_chart):
 
 
 def _recorded_panels(monkeypatch):
-    from scanpath_studio import comparisons_tab, tabs
+    from scanpath_studio.ui import comparisons_tab, tabs
 
     built, ranges = [], []
     real_make = tabs.make_scanpath_figure
@@ -883,7 +883,7 @@ def test_a_computed_elapsed_axis_stays_a_chart_in_the_grid(monkeypatch):
     count as the frame's field."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import chart_axes
+    from scanpath_studio.figures import chart_axes
 
     built, _ = _recorded_panels(monkeypatch)
     at = AppTest.from_function(
@@ -927,7 +927,7 @@ def test_an_absolute_clock_keeps_each_panels_own_range(monkeypatch):
 def test_the_figure_draws_positions_on_the_screen_a_screen_axis_or_the_replay(
     state, drawn
 ):
-    from scanpath_studio.data_page import figure_draws_positions
+    from scanpath_studio.ui.data_page import figure_draws_positions
 
     assert figure_draws_positions(state) is drawn
 
@@ -944,7 +944,9 @@ def _wordless_api_frames():
         }
     )
     schema = dict(participant="reader", trial="item", word_id="word", duration="dur")
-    return api.load_scanpath_data(None, fixations, fix_schema=schema, names="canonical")
+    return api.load_scanpath_data(
+        None, fixations, fixation_schema=schema, names="canonical"
+    )
 
 
 def test_the_api_draws_a_fixations_only_dataset_on_a_reading_chart():
@@ -971,7 +973,7 @@ def _points(fig) -> list:
 
 
 def _figures_shown(monkeypatch) -> list:
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     shown = []
     real_render = comparisons_tab.render_true_scale_chart
@@ -987,7 +989,7 @@ def _figures_shown(monkeypatch) -> list:
 def _overlay_app(app, kwargs=None, **session):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.session_keys import MULTI_VIEW
+    from scanpath_studio.shared.session_keys import MULTI_VIEW
 
     at = AppTest.from_function(app, kwargs=kwargs or {})
     at.session_state[MULTI_VIEW] = "Overlay"
@@ -999,7 +1001,7 @@ def _overlay_app(app, kwargs=None, **session):
 def test_the_overlay_draws_the_selected_trial_and_the_pages_matches_on_one_chart(
     monkeypatch,
 ):
-    from scanpath_studio.plots import overlay_reading_color
+    from scanpath_studio.figures.plots import overlay_reading_color
 
     shown = _figures_shown(monkeypatch)
     at = _overlay_app(_chart_comparisons_app, trial_chip_fields=["participant_id"])
@@ -1034,7 +1036,7 @@ def test_the_overlay_on_the_screen_draws_readings_of_one_text_over_its_words(
 
 def _two_texts_app(axes=("x", "y")) -> None:
     """Readers of two texts who share a condition."""
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -1069,7 +1071,7 @@ def test_a_screen_overlay_of_two_texts_shows_the_grid_and_says_why(monkeypatch):
 def test_a_word_axis_overlay_of_two_texts_says_what_it_lines_up(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.session_keys import MULTI_VIEW
+    from scanpath_studio.shared.session_keys import MULTI_VIEW
 
     shown = _figures_shown(monkeypatch)
     at = AppTest.from_function(
@@ -1093,7 +1095,10 @@ def test_the_grid_is_the_default_view(monkeypatch):
 
 
 def test_an_overlay_of_more_readings_than_colours_is_refused():
-    from scanpath_studio.plots import OVERLAY_MAX_READINGS, make_readings_overlay_figure
+    from scanpath_studio.figures.plots import (
+        OVERLAY_MAX_READINGS,
+        make_readings_overlay_figure,
+    )
 
     _words, fix = _lookalike_frames()
     with pytest.raises(ValueError, match="at most"):
@@ -1109,7 +1114,7 @@ def test_an_overlay_of_more_readings_than_colours_is_refused():
 def test_the_overlay_times_each_reading_from_its_own_first_fixation(monkeypatch):
     """Elapsed seconds are computed, never a column: the overlay computes them
     per reading, as the grid and Compare do."""
-    from scanpath_studio import chart_axes
+    from scanpath_studio.figures import chart_axes
 
     shown = _figures_shown(monkeypatch)
     at = _overlay_app(
@@ -1144,7 +1149,10 @@ _REVERSALS = [(False, False), (True, False), (False, True)]
 def test_the_overlay_runs_its_axes_as_one_trials_chart_does(
     reverse_x, reverse_y, typed, y_field
 ):
-    from scanpath_studio.plots import make_readings_overlay_figure, make_scanpath_figure
+    from scanpath_studio.figures.plots import (
+        make_readings_overlay_figure,
+        make_scanpath_figure,
+    )
 
     options = dict(
         canvas_width=400,
@@ -1167,7 +1175,7 @@ def test_the_overlay_runs_its_axes_as_one_trials_chart_does(
 
 
 def _reversed_grid_app(**settings) -> None:
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -1195,7 +1203,7 @@ def _reversed_grid_app(**settings) -> None:
 def test_comparisons_follow_the_reverse_axis_switches(
     monkeypatch, view, reverse_x, reverse_y
 ):
-    from scanpath_studio.session_keys import MULTI_VIEW
+    from scanpath_studio.shared.session_keys import MULTI_VIEW
 
     shown = _figures_shown(monkeypatch)
     at = _overlay_app(
@@ -1211,7 +1219,7 @@ def test_comparisons_follow_the_reverse_axis_switches(
 
 
 def test_typed_limits_stand_in_every_grid_panel(monkeypatch):
-    from scanpath_studio.session_keys import MULTI_VIEW
+    from scanpath_studio.shared.session_keys import MULTI_VIEW
 
     shown = _figures_shown(monkeypatch)
     at = _overlay_app(
@@ -1231,7 +1239,7 @@ def _two_readings():
 
 
 def test_a_numeric_colour_is_one_scale_across_the_overlay():
-    from scanpath_studio.plots import make_readings_overlay_figure
+    from scanpath_studio.figures.plots import make_readings_overlay_figure
 
     fig = make_readings_overlay_figure(
         pd.DataFrame(),
@@ -1252,7 +1260,7 @@ def test_a_numeric_colour_is_one_scale_across_the_overlay():
 
 
 def test_each_reading_keeps_its_legend_entry_with_fixations_hidden():
-    from scanpath_studio.plots import make_readings_overlay_figure
+    from scanpath_studio.figures.plots import make_readings_overlay_figure
 
     fig = make_readings_overlay_figure(
         pd.DataFrame(),
@@ -1270,7 +1278,7 @@ def test_each_reading_keeps_its_legend_entry_with_fixations_hidden():
 def test_convergence_follows_the_fixations_not_their_sums():
     """Two fixations trade x positions: every sum stays the same, the words
     read change, and so do the curves."""
-    from scanpath_studio.similarity import nld_by_fixation_index, nld_by_time
+    from scanpath_studio.analysis.similarity import nld_by_fixation_index, nld_by_time
     from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
     words = make_synthetic_words()
@@ -1290,7 +1298,7 @@ def _pool_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -1323,7 +1331,7 @@ def test_a_filter_that_keeps_the_page_keeps_its_scores(monkeypatch):
     similarity table and the curves are not worked out again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     worked: list[str] = []
     table, by_time = (
@@ -1356,13 +1364,13 @@ def test_a_filter_that_keeps_the_page_keeps_its_scores(monkeypatch):
 def test_same_text_is_not_offered_when_text_ids_are_only_trial_ids():
     """With no Text ID mapped, ``text_id`` holds each trial's own id: readings
     that share it may have read different texts, so nothing matches by it."""
-    from scanpath_studio.column_names import ColumnNames
-    from scanpath_studio.comparisons_tab import (
+    from scanpath_studio.dataio.column_names import ColumnNames
+    from scanpath_studio.dataio.data import TEXT_ID_MAPPED
+    from scanpath_studio.ui.comparisons_tab import (
         _MATCH_SAME_PARTICIPANT,
         _MATCH_SAME_TEXT,
         _match_options,
     )
-    from scanpath_studio.data import TEXT_ID_MAPPED
 
     fix = _gen_fixations().assign(**{TEXT_ID_MAPPED: False})
     opts = _match_options(fix, ColumnNames({}))

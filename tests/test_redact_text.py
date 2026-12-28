@@ -7,14 +7,14 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.constants import WORD_KEY
-from scanpath_studio.measures import assign_fixations_to_words, word_glyph_span
-from scanpath_studio.plots import (
+from scanpath_studio.analysis.measures import assign_fixations_to_words, word_glyph_span
+from scanpath_studio.figures.plots import (
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
     redact_word_text,
 )
+from scanpath_studio.shared.constants import WORD_KEY
 
 #: The figure's canvas: the builders take it with every call.
 CANVAS = dict(canvas_width=500, canvas_height=300, base_font_size=12)
@@ -71,13 +71,13 @@ def test_redact_word_text_keeps_length_direction_and_gaps():
 
 
 def test_static_figure_draws_blocks_and_no_words(words, fixations):
-    plain = make_scanpath_figure(words, fixations, show_word_labels=True, **CANVAS)
+    plain = make_scanpath_figure(words, fixations, show_text=True, **CANVAS)
     assert set(_leaks(plain)) == set(SECRET)
 
     fig = make_scanpath_figure(
         words,
         fixations,
-        show_word_labels=True,
+        show_text=True,
         redact_text=True,
         highlight_column=None,
         word_hover_fields=["text", "word_id"],
@@ -102,10 +102,10 @@ def test_highlighted_words_get_their_own_block_colour(words, fixations):
     fig = make_scanpath_figure(
         words,
         fixations,
-        show_word_labels=True,
+        show_text=True,
         redact_text=True,
         highlight_column="is_in_aspan",
-        critical_span_style="Mark text",
+        highlight_style="Mark text",
         text_color="#000000",
         highlight_text_color="#D55E00",
         **CANVAS,
@@ -114,13 +114,13 @@ def test_highlighted_words_get_their_own_block_colour(words, fixations):
 
 
 def test_off_by_default_draws_the_words(words, fixations):
-    fig = make_scanpath_figure(words, fixations, show_word_labels=True, **CANVAS)
+    fig = make_scanpath_figure(words, fixations, show_text=True, **CANVAS)
     assert _blocks(fig) == []
 
 
 def test_animation_and_comparison_redact_too(words, fixations):
     anim = make_scanpath_animation(
-        words, fixations, show_word_labels=True, redact_text=True, **CANVAS
+        words, fixations, show_text=True, redact_text=True, **CANVAS
     )
     assert _leaks(anim) == [] and _blocks(anim)
 
@@ -131,7 +131,7 @@ def test_animation_and_comparison_redact_too(words, fixations):
             fixations,
             reading,
             reading,
-            show_word_labels=True,
+            show_text=True,
             redact_text=True,
             layout=layout,
             **CANVAS,
@@ -205,10 +205,10 @@ def test_underline_marks_only_selected_redaction_blocks(words, fixations):
     fig = make_scanpath_figure(
         words,
         fixations,
-        show_word_labels=True,
+        show_text=True,
         redact_text=True,
         highlight_column="is_in_aspan",
-        critical_span_style="Underline",
+        highlight_style="Underline",
         **CANVAS,
     )
     assert not _leaks(fig)

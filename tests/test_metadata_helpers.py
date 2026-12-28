@@ -17,8 +17,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_fields
-from scanpath_studio import metadata as md
+from scanpath_studio.dataio import data_fields
+from scanpath_studio.dataio import metadata as md
 
 
 def _combos():
@@ -98,7 +98,7 @@ class TestIdInference:
         without `unique_paragraph_id`)."""
         assert list(metadata_list[: len(data_list)]) == list(data_list)
 
-    def test_the_demo_text_id_keys_a_texts_table(self):
+    def test_the_demo_text_id_keys_a_list_texts(self):
         """A Texts table keyed by the demo's own text id."""
         frame = pd.DataFrame({"unique_paragraph_id": ["t1"], "topic": ["x"]})
         assert md.Grain.TEXT.infer_id_column(frame) == "unique_paragraph_id"

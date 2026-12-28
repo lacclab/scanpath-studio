@@ -16,8 +16,10 @@ import pandas as pd
 import pytest
 from plotly.io.json import to_json_plotly
 
-from scanpath_studio import api, data, plots, tabs
-from scanpath_studio.plots import (
+from scanpath_studio import api
+from scanpath_studio.dataio import data
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.plots import (
     _CONTROLS_SAFETY_PX,
     CONTROLS_MARGIN_PX,
     REPLAY_TOOLBAR_PX,
@@ -27,6 +29,7 @@ from scanpath_studio.plots import (
     replay_page,
     replay_page_box,
 )
+from scanpath_studio.ui import tabs
 
 NODE = shutil.which("node")
 HARNESS = Path(__file__).parent / "fixtures" / "replay_frames_harness.js"
@@ -42,7 +45,7 @@ LONGEST = ("l7_183", "l7_183_2_1_5_Adv")
 def _demo():
     """The demo's paragraph screens as single-screen tables, on the demo's
     recorded screen: each replay plays a whole paragraph, its fixations
-    numbered from the paragraph's first, as `fix_index_range` below counts."""
+    numbered from the paragraph's first, as `fixation_index_range` below counts."""
     recorded = api.load_sample_data(names="canonical")[0].attrs
     words, fixations = api.load_scanpath_data(
         *(
@@ -73,8 +76,8 @@ def _replay(kind: str):
             fixations,
             pid,
             tid,
-            fix_index_range=(1, 40),
-            show_order=True,
+            fixation_index_range=(1, 40),
+            show_fixation_index=True,
             show_saccade_arrows=True,
             color_by="duration_ms",
             fixation_flags={"short": {"mode": "Highlight", "threshold_ms": 150}},
@@ -89,9 +92,9 @@ def _replay(kind: str):
         fixations,
         pid,
         tid,
-        fix_index_range=(1, 30),
+        fixation_index_range=(1, 30),
         trial_b=(pid_b, tid_b),
-        fix_index_range_b=(1, 30),
+        fixation_index_range_b=(1, 30),
         show_saccade_arrows=True,
     )
 
@@ -131,7 +134,7 @@ def _as_written(frames) -> list:
 
 
 def test_replay_with_fixations_hidden():
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     pid, tid = fixations.iloc[0][["participant_id", "trial_id"]]
@@ -142,11 +145,11 @@ def test_replay_with_fixations_hidden():
         tid,
         show_fixations=False,
         show_saccade_arrows=True,
-        show_order=True,
-        show_word_labels=False,
+        show_fixation_index=True,
+        show_text=False,
         color_by="line",
         fixation_symbol="heart",
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         fixation_flags={"short": {"mode": "Highlight", "threshold_ms": 110}},
         anim_grid_step_ms=100,
     )
@@ -173,8 +176,8 @@ class TestTheBrowserGetsTheSameFrames:
     def test_compact_streamlit_frames_match_every_full_trace(
         self, dual, show_fixations, grow_and_fade, history, tmp_path
     ):
-        from scanpath_studio import plots, replay_frames
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
+        from scanpath_studio.figures import plots, replay_frames
 
         words, fixations = load_synthetic_data()
         other = fixations.iloc[:4].assign(
@@ -195,7 +198,7 @@ class TestTheBrowserGetsTheSameFrames:
             gaze_hold=grow_and_fade,
             gaze_trail_ms=100,
             show_fixations=show_fixations,
-            show_order=True,
+            show_fixation_index=True,
             show_saccade_arrows=True,
             # A glyph neither grows nor fades, so those draw plain markers.
             fixation_symbol="circle" if grow_and_fade else "heart",
@@ -226,8 +229,8 @@ class TestTheBrowserGetsTheSameFrames:
 
     @needs_node
     def test_native_frame_template_keeps_full_fixation_opacity_on_a_sample_step(self):
-        from scanpath_studio import replay_frames
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
+        from scanpath_studio.figures import replay_frames
 
         words, fixes = load_synthetic_data()
         fig = api.animate_scanpath(
@@ -532,7 +535,7 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         # band, so the page, which takes the band back, still has room for it.
         words, fixations = _demo()
         pid_b, tid_b = "l7_183", "l7_183_2_2_2_Adv"
-        kwargs = dict(trial_b=(pid_b, tid_b), fix_index_range=(1, 20))
+        kwargs = dict(trial_b=(pid_b, tid_b), fixation_index_range=(1, 20))
         plain = api.animate_scanpath(words, fixations, *LONGEST, **kwargs)
         above = api.animate_scanpath(
             words,
@@ -600,7 +603,7 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         assert static_height == height + 12 + 32
 
     def test_a_first_replay_reserves_the_toolbar_not_the_band(self):
-        from scanpath_studio import loading
+        from scanpath_studio.ui import loading
 
         width, height = loading.estimate_plot_size(2560, 1440)
         assert loading.estimate_plot_size(2560, 1440, animation=True) == (

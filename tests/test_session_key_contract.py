@@ -6,7 +6,7 @@ and files that already exist in the world. Renaming one is silent: the link
 still opens and the config still restores, they just quietly lose the setting.
 
 So the contract is frozen twice — as named constants + frozen groupings in
-:mod:`scanpath_studio.session_keys`, and here, where the frozen literals are
+:mod:`scanpath_studio.shared.session_keys`, and here, where the frozen literals are
 compared against what ``url_state`` **actually** does today. Both directions
 fail loudly:
 
@@ -27,8 +27,10 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from scanpath_studio import controls, persistence
-from scanpath_studio import session_keys as sk
+from scanpath_studio.dataio import persistence
+from scanpath_studio.shared import session_keys as sk
+from scanpath_studio.shared.link_names import RENAMED_PARAMS
+from scanpath_studio.ui import controls
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -54,13 +56,13 @@ _BROKE_LINKS = (
     "This is a wire-format break: every share link and saved config already out "
     "there carries the old name, and neither fails loudly — the setting is just "
     "silently dropped. If the removal is deliberate, remove it from "
-    "scanpath_studio/session_keys.py in the same commit (and consider keeping a "
+    "scanpath_studio/shared/session_keys.py in the same commit (and consider keeping a "
     "legacy alias in `view_request.LINK_ALIASES`)."
 )
 _UNPINNED = (
     "It becomes part of the wire format the moment it ships, so pin it "
     "consciously: add the constant + put it in the matching frozen grouping in "
-    "scanpath_studio/session_keys.py."
+    "scanpath_studio/shared/session_keys.py."
 )
 
 
@@ -85,7 +87,7 @@ def _assert_frozen(actual: set, frozen: frozenset, *, what: str, where: str) -> 
 # ---------------------------------------------------------------------------
 def test_url_preset_params_match_frozen_list():
     """Every ``?param=`` a deep link can carry is pinned (and only those)."""
-    from scanpath_studio.settings_kinds import LINK_PARAMS
+    from scanpath_studio.figures.settings_kinds import LINK_PARAMS
 
     _assert_frozen(
         set(LINK_PARAMS),
@@ -106,7 +108,7 @@ def test_url_preset_state_keys_match_frozen_list():
 
 
 def _url_preset_targets():
-    from scanpath_studio.settings_kinds import LINK_PARAMS
+    from scanpath_studio.figures.settings_kinds import LINK_PARAMS
 
     return list(LINK_PARAMS.values())
 
@@ -140,13 +142,15 @@ def _released_fields() -> dict[str, dict[str, str]]:
     The fixture records the control each parameter restored when it was
     released. A control renamed since is expected under its new name, and only
     when ``session_keys.LEGACY_SESSION_KEYS`` maps the old name to it, which is
-    what lets a saved design or recovery cache holding the old name restore.
+    what lets a saved design or recovery cache holding the old name restore. A
+    parameter renamed since is expected under the name ``link_names.RENAMED_PARAMS``
+    gives, which is what opens a link holding the old one.
     """
     released = Path(__file__).with_name("fixtures") / "released_link_fields.json"
     groups = json.loads(released.read_text())
     return {
         kind: {
-            param: sk.LEGACY_SESSION_KEYS.get(key, (key,))[0]
+            RENAMED_PARAMS.get(param, param): sk.LEGACY_SESSION_KEYS.get(key, (key,))[0]
             for param, key in fields.items()
         }
         for kind, fields in groups.items()
@@ -168,7 +172,7 @@ def test_url_bounded_state_keys_frozen():
     A key that drops out of ``BOUNDS`` stops being clamped, and a
     hand-crafted out-of-range link then crashes the widget on render.
     """
-    from scanpath_studio.settings_kinds import BOUNDS
+    from scanpath_studio.figures.settings_kinds import BOUNDS
 
     groups = _released_fields()
     numeric = {
@@ -180,7 +184,7 @@ def test_url_bounded_state_keys_frozen():
     # an axis range may reach past the screen.
     data_or_choice = {
         "global_fixation_color_range",
-        "global_heatmap_range",
+        "global_heatmap_color_range",
         "global_x_range",
         "global_y_range",
         "global_chart_x_range",
@@ -201,14 +205,14 @@ def test_url_bounded_state_keys_frozen():
 
 def test_plot_config_layer_keys_frozen():
     """The saved config's ``layers`` block uses its own names — pin both sides."""
-    from scanpath_studio.settings_document import LAYER_STATE_KEYS
+    from scanpath_studio.figures.settings_document import LAYER_STATE_KEYS
 
     assert LAYER_STATE_KEYS == {
-        "words": "global_show_words",
-        "word_labels": "global_show_word_labels",
+        "words": "global_show_word_boxes",
+        "word_labels": "global_show_text",
         "stimulus": "global_show_stimulus",
         "fixations": "global_show_fixations",
-        "order_labels": "global_show_order",
+        "order_labels": "global_show_fixation_index",
         "saccades": "global_show_saccades",
         "saccade_arrows": "global_show_saccade_arrows",
         "heatmap": "global_show_heatmap",
@@ -223,8 +227,8 @@ def test_plot_config_layer_keys_frozen():
 
 def test_plot_config_schema_version_pinned():
     """The config schema version is pinned, and the migration chain is complete."""
-    from scanpath_studio.settings_document import MIGRATIONS
-    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+    from scanpath_studio.figures.settings_document import MIGRATIONS
+    from scanpath_studio.ui.url_state import PLOT_CONFIG_SCHEMA
 
     assert PLOT_CONFIG_SCHEMA == sk.PLOT_CONFIG_SCHEMA_VERSION, (
         f"PLOT_CONFIG_SCHEMA moved to {PLOT_CONFIG_SCHEMA} but session_keys still "
@@ -244,15 +248,15 @@ def test_plot_config_schema_version_pinned():
 
 def test_annotation_store_key_matches_annotations_module():
     """The annotations store key is the one annotations.py owns."""
-    from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+    from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
 
     assert sk.TRIAL_ANNOTATIONS == ANNOTATIONS_STATE_KEY
 
 
 def test_design_presets_key_matches_controls_module():
     """The design library travels in the recovery cache."""
-    from scanpath_studio.controls import DESIGN_PRESETS_KEY
-    from scanpath_studio.persistence import _SESSION_KEYS
+    from scanpath_studio.dataio.persistence import _SESSION_KEYS
+    from scanpath_studio.ui.controls import DESIGN_PRESETS_KEY
 
     assert sk.DESIGN_PRESETS == DESIGN_PRESETS_KEY
     assert sk.DESIGN_PRESETS in _SESSION_KEYS, (
@@ -277,7 +281,7 @@ def test_ui_param_is_never_shared():
 
 def test_selection_prefix_pinned():
     """The trial-picker key prefix a link seeds is itself wire format."""
-    from scanpath_studio.url_state import _SELECTION_PREFIXES
+    from scanpath_studio.ui.url_state import _SELECTION_PREFIXES
 
     assert _SELECTION_PREFIXES == ("single",), (
         "the trial-picker key prefix changed — every `?participant=` "
@@ -301,7 +305,7 @@ def _deep_link_app():
     """Apply a deep link carrying *every* pinned param; record what it seeded."""
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     before = set(st.session_state.keys())
     st.session_state["_source"] = apply_url_preset()
@@ -344,7 +348,7 @@ def test_deep_link_seeds_frozen_state_keys():
         "align_algorithm": "Warp",
         # The reading-class filter parses against a closed set of class
         # names, so a placeholder would be rejected with a warning.
-        "saccade_classes": "forward,regression",
+        "saccade_types": "forward,regression",
         # Both are `st.segmented_control` options, so both readers
         # validate against the control's exact spellings. The layout is given in
         # its hyphenated CLI form on purpose — the parser accepts both, and a
@@ -356,7 +360,7 @@ def test_deep_link_seeds_frozen_state_keys():
         "eye": "R",
     }
     # Colours are read as `#rrggbb` only, so a placeholder is rejected.
-    from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
+    from scanpath_studio.figures.settings_kinds import LINK_PARAMS, SETTINGS, Color
 
     validated.update(
         {
@@ -372,7 +376,7 @@ def test_deep_link_seeds_frozen_state_keys():
     validated["raw_gaze_colorbar_orientation"] = "Horizontal"
     validated["gaze_history"] = "trail"
     validated["marker_size_scale"] = "linear"
-    validated["order_label_position"] = "inside"
+    validated["fixation_index_position"] = "inside"
     for category in ("short", "long", "oob", "blink", "flagged", "tagged"):
         validated[f"fixclass_{category}_mode"] = "Hide"
         validated[f"fixclass_{category}_symbol"] = "x"
@@ -380,14 +384,14 @@ def test_deep_link_seeds_frozen_state_keys():
         for side in "bcd":
             validated[f"cmp_{side}_fixclass_{category}_mode"] = "Hide"
     for side in "bcd":
-        validated[f"cmp_{side}_saccade_classes"] = "forward,regression"
+        validated[f"cmp_{side}_saccade_types"] = "forward,regression"
     # The print width's unit.
     validated["export_width_unit"] = "in"
     # The rest of the closed vocabularies: each control's own option.
     validated.update(
         {
             "bg_choice": "White",
-            "critical_span_style": "Underline",
+            "highlight_style": "Underline",
             "fixation_symbol": "square",
             "heatmap_metric": "duration_ms",
             "heatmap_norm": "Log",
@@ -416,7 +420,7 @@ def test_deep_link_seeds_frozen_state_keys():
         )
     # Each number inside its control's range: one outside it is clamped with
     # a notice, which would fail the empty-warnings check below.
-    from scanpath_studio.settings_kinds import clamp
+    from scanpath_studio.figures.settings_kinds import clamp
 
     for param in sk.SHARE_INT_PARAMS:
         query[param] = str(clamp(LINK_PARAMS[param], 50))
@@ -448,8 +452,8 @@ def _share_query_app():
     """Populate every shared setting, then build the Share link."""
     import streamlit as st
 
-    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
-    from scanpath_studio.session_keys import (
+    from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
+    from scanpath_studio.shared.session_keys import (
         SELECTION_STATE_KEYS,
         SHARE_FLOAT_PARAMS,
         SHARE_FLOAT_RANGE_PARAMS,
@@ -459,7 +463,7 @@ def _share_query_app():
         SHARE_VALUE_PARAMS,
         SINGLE_ANIMATE,
     )
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     for key in SHARE_TOGGLE_PARAMS.values():
         st.session_state[key] = True
@@ -491,7 +495,7 @@ def _share_query_app():
 
 
 def test_v2_writes_the_published_figure_names():
-    from scanpath_studio.view_request import encode_link
+    from scanpath_studio.figures.view_request import encode_link
 
     names = {
         "snap_fixations": "fixation_snap_to_line",
@@ -499,16 +503,14 @@ def test_v2_writes_the_published_figure_names():
         "coordinate_grid": "show_coordinate_grid",
         "reverse_x": "reverse_x_axis",
         "reverse_y": "reverse_y_axis",
-        "show_labels": "show_word_labels",
+        "show_labels": "show_text",
         "anim_autoplay": "autoplay",
         "anim_grow_fixations": "grow_fixations",
         "anim_fade_fixations": "fade_fixations",
         "anim_grow_start": "grow_start",
         "anim_fade_opacity": "fade_opacity",
-        "stimulus_image_opacity": "background_image_opacity",
-        "heatmap_color_range": "heatmap_range",
-        "fix_range": "fix_index_range",
-        "cmp_b_fix_range": "fix_index_range_b",
+        "fix_range": "fixation_index_range",
+        "cmp_b_fix_range": "fixation_index_range_b",
     }
     written = parse_qs(encode_link({name: str(i) for i, name in enumerate(names)}))
     assert written == {
@@ -529,7 +531,7 @@ def test_share_link_emits_frozen_params():
     assert not at.exception, at.exception
     assert at.session_state["_caveats"] == []
 
-    from scanpath_studio.view_request import link_params
+    from scanpath_studio.figures.view_request import link_params
 
     query = {k: v[0] for k, v in parse_qs(at.session_state["_query"]).items()}
     assert query["v"] == "2"
@@ -556,11 +558,11 @@ def _restore_config_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import color_field_options, numeric_field_options
-    from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
-    from scanpath_studio.settings_document import LAYER_STATE_KEYS
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import (
+    from scanpath_studio.figures.figure_style import SACCADE_CLASS_EDITABLE
+    from scanpath_studio.figures.settings_document import LAYER_STATE_KEYS
+    from scanpath_studio.ui.controls import color_field_options, numeric_field_options
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import (
         _restore_plot_config,
         apply_pending_preprocessing,
     )
@@ -571,18 +573,18 @@ def _restore_config_app():
     numeric = numeric_field_options(fixations)
     flag = {"mode": "Highlight", "threshold_ms": 80, "symbol": "x", "color": "#ff0000"}
     compare_entry = {
-        "fix_color": "#111111",
+        "fixation_color": "#111111",
         "saccade_color": "#222222",
         "saccade_style": "Solid",
         "saccade_width": 2.0,
         "marker_size_range": [4, 10],
-        "hollow": True,
-        "opacity": 0.5,
+        "hollow_fixations": True,
+        "fixation_opacity": 0.5,
         "label_pattern": "{participant_id} · {trial_id}",
-        "box_color": "#333333",
-        "box_fill_color": "#444444",
-        "box_line_opacity": 0.6,
-        "box_fill_opacity": 0.3,
+        "word_box_color": "#333333",
+        "word_box_fill_color": "#444444",
+        "word_box_line_opacity": 0.6,
+        "word_box_fill_opacity": 0.3,
         "raw_gaze_color": "#555555",
         "heatmap_colorscale": "Blues",
     }
@@ -602,7 +604,7 @@ def _restore_config_app():
             "fixation_colorscale": "Blues",
             "heatmap_colorscale": "Greens",
             "fixation_range": [0, 1],
-            "heatmap_range": [0, 1],
+            "heatmap_color_range": [0, 1],
             "saccade_color": "#112233",
             "saccade_style": "Solid",
             "saccade_width": 2.0,
@@ -610,13 +612,13 @@ def _restore_config_app():
             "saccade_render_mode": "Arc",
             "saccade_source": "Recorded",
             "saccade_color_mode": "One color",
-            "saccade_type_legend": True,
+            "show_saccade_type_legend": True,
             "show_color_legend": True,
             "show_highlight_legend": True,
-            "saccade_class_colors": {c: "#445566" for c in SACCADE_CLASS_EDITABLE},
+            "saccade_type_colors": {c: "#445566" for c in SACCADE_CLASS_EDITABLE},
             # The reading-class filter — a real subset, since the reader
             # validates the names against the classes this build knows.
-            "saccade_classes": ["forward", "regression"],
+            "saccade_types": ["forward", "regression"],
             "fixation_snap_to_line": True,
             "fixation_snap_position": 0.25,
             "drift_correction": "Warp",
@@ -643,10 +645,10 @@ def _restore_config_app():
             "marker_size_range": [4, 10],
             "marker_size_scale": "log",
             "marker_duration_range": [80, 900],
-            "duration_size_legend": False,
-            "order_font_size": 12,
-            "order_font_color": "#000000",
-            "order_label_position": "below",
+            "show_duration_size_legend": False,
+            "fixation_index_font_size": 12,
+            "fixation_index_font_color": "#000000",
+            "fixation_index_position": "below",
             "base_font_size": 14,
         },
         "animation": {
@@ -718,7 +720,7 @@ def _restore_config_app():
             "redact_text": True,
         },
         "highlighting": {
-            "critical_span_style": "Mark text",
+            "highlight_style": "Mark text",
             "highlight_column": "is_in_aspan",
             "fixation_flags": {
                 "short": flag,
@@ -733,7 +735,7 @@ def _restore_config_app():
             # Deliberately NOT a BACKGROUND_PRESETS value, so the custom-colour
             # branch runs and both background keys are exercised.
             "background_color": "#abcdef",
-            "span_border_color": "#000000",
+            "highlight_border_color": "#000000",
             "selected_fixation_symbol": "square-open",
             "selected_fixation_color": "#009e73",
             "selected_word_style": "Underline",
@@ -772,7 +774,7 @@ def _restore_config_app():
                     "flagged": {"mode": "Hide"},
                     "tagged": {"mode": "Highlight"},
                 },
-                "saccade_classes": ["forward", "regression"],
+                "saccade_types": ["forward", "regression"],
             },
             # C's and D's styles, and their own filters.
             *(
@@ -786,7 +788,7 @@ def _restore_config_app():
                         "flagged": {"mode": "Hide"},
                         "tagged": {"mode": "Highlight"},
                     },
-                    "saccade_classes": ["forward"],
+                    "saccade_types": ["forward"],
                 }
                 for _ in range(2)
             ),
@@ -871,7 +873,7 @@ def _restore_config_app():
     config["text"].update(word_hover_fields=[], fixation_hover_fields=[])
     config["coloring"].update(heatmap_sigma_auto=True, heatmap_sigma_px=20)
     if config["schema"] == 11:
-        from scanpath_studio.settings_document import pack_settings
+        from scanpath_studio.figures.settings_document import pack_settings
 
         config = pack_settings(config)
     before = set(st.session_state.keys())
@@ -931,8 +933,8 @@ def _setup_prov_round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     query, _ = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
@@ -971,8 +973,8 @@ def _compare_share_round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {
         "participant_id": "p1",
@@ -1021,8 +1023,8 @@ def _compare_share_unshareable_app():
     """A stale selection naming a removed source cannot be shared."""
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {
         "participant_id": "p1",
@@ -1110,7 +1112,7 @@ def test_corpus_bookmark_keys_and_sections_frozen():
 
 
 def test_every_corpus_section_has_a_view():
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     assert set(corpus_tab._SECTION_VIEWS) == set(sk.CorpusSection)
 
@@ -1121,7 +1123,7 @@ def _groups_definition_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     if not st.session_state.get("_groups_open", True):
         st.write("Per text")

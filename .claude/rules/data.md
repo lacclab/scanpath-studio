@@ -1,49 +1,49 @@
 ---
 paths:
-  - "scanpath_studio/data.py"
-  - "scanpath_studio/data_fields.py"
-  - "scanpath_studio/column_names.py"
-  - "scanpath_studio/multipart.py"
-  - "scanpath_studio/metadata.py"
-  - "scanpath_studio/dataset_store.py"
-  - "scanpath_studio/measures.py"
-  - "scanpath_studio/datasets.py"
-  - "scanpath_studio/corpora.py"
-  - "scanpath_studio/corpus_spec.py"
-  - "scanpath_studio/potec.py"
-  - "scanpath_studio/onestop.py"
-  - "scanpath_studio/sample_store.py"
-  - "scanpath_studio/eyelink.py"
-  - "scanpath_studio/annotations.py"
-  - "scanpath_studio/dataset_identity.py"
-  - "scanpath_studio/persistence.py"
-  - "scanpath_studio/experimental_setup.py"
-  - "scanpath_studio/update_sample_data.py"
-  - "scanpath_studio/synthetic.py"
+  - "scanpath_studio/dataio/data.py"
+  - "scanpath_studio/dataio/data_fields.py"
+  - "scanpath_studio/dataio/column_names.py"
+  - "scanpath_studio/dataio/multipart.py"
+  - "scanpath_studio/dataio/metadata.py"
+  - "scanpath_studio/dataio/dataset_store.py"
+  - "scanpath_studio/analysis/measures.py"
+  - "scanpath_studio/dataio/datasets.py"
+  - "scanpath_studio/dataio/corpora.py"
+  - "scanpath_studio/dataio/corpus_spec.py"
+  - "scanpath_studio/dataio/potec.py"
+  - "scanpath_studio/dataio/onestop.py"
+  - "scanpath_studio/dataio/sample_store.py"
+  - "scanpath_studio/dataio/eyelink.py"
+  - "scanpath_studio/dataio/annotations.py"
+  - "scanpath_studio/dataio/dataset_identity.py"
+  - "scanpath_studio/dataio/persistence.py"
+  - "scanpath_studio/dataio/experimental_setup.py"
+  - "scanpath_studio/dataio/update_sample_data.py"
+  - "scanpath_studio/dataio/synthetic.py"
   - "scanpath_studio/api.py"
-  - "scanpath_studio/caller_frames.py"
-  - "scanpath_studio/trial_picker.py"
-  - "scanpath_studio/readings.py"
-  - "scanpath_studio/data_health.py"
-  - "scanpath_studio/study_checks.py"
+  - "scanpath_studio/dataio/caller_frames.py"
+  - "scanpath_studio/ui/trial_picker.py"
+  - "scanpath_studio/dataio/readings.py"
+  - "scanpath_studio/dataio/data_health.py"
+  - "scanpath_studio/dataio/study_checks.py"
   - "tests/synthetic_data.py"
-  - "scanpath_studio/constants.py"
-  - "scanpath_studio/app.py"
-  - "scanpath_studio/dataset_setup.py"
-  - "scanpath_studio/comparisons_tab.py"
-  - "scanpath_studio/corpus_tab.py"
-  - "scanpath_studio/analysis_pool.py"
-  - "scanpath_studio/tabs.py"
-  - "scanpath_studio/data_page.py"
-  - "scanpath_studio/dataset_editor.py"
-  - "scanpath_studio/dataset_overview.py"
-  - "scanpath_studio/url_state.py"
-  - "scanpath_studio/controls.py"
-  - "scanpath_studio/trial_filters_ui.py"
-  - "scanpath_studio/wizard.py"
-  - "scanpath_studio/uploads.py"
-  - "scanpath_studio/mapping_ui.py"
-  - "scanpath_studio/data_source.py"
+  - "scanpath_studio/shared/constants.py"
+  - "scanpath_studio/ui/app.py"
+  - "scanpath_studio/ui/dataset_setup.py"
+  - "scanpath_studio/ui/comparisons_tab.py"
+  - "scanpath_studio/ui/corpus_tab.py"
+  - "scanpath_studio/ui/analysis_pool.py"
+  - "scanpath_studio/ui/tabs.py"
+  - "scanpath_studio/ui/data_page.py"
+  - "scanpath_studio/ui/dataset_editor.py"
+  - "scanpath_studio/dataio/dataset_overview.py"
+  - "scanpath_studio/ui/url_state.py"
+  - "scanpath_studio/ui/controls.py"
+  - "scanpath_studio/ui/trial_filters_ui.py"
+  - "scanpath_studio/ui/wizard.py"
+  - "scanpath_studio/ui/uploads.py"
+  - "scanpath_studio/ui/mapping_ui.py"
+  - "scanpath_studio/ui/data_source.py"
 ---
 
 # Data
@@ -90,13 +90,22 @@ paths:
   until `scripts/build_sample_data_archive.py`'s archive is published under a
   new `sample_store.ARCHIVE_TAG` and its SHA-256 and size are pinned.
 - The demo's `raw_gaze.parquet` (Parquet only: no CSV copy anywhere)
-  carries the two L1 readers' recorded EyeLink gaze positions for every screen
-  of all 24 readings. Extract samples within each screen's interest period in
+  carries the four L1 readers' recorded EyeLink gaze positions for every screen
+  of all 36 readings. Extract samples within each screen's interest period in
   its fixation report and subtract the trial start time to share the fixation
-  clock; the samples carry the screen's `part` and `screen_index`. Keep
+  clock; the samples carry the screen's `part`, `screen_index` and
+  `combined_screen`. Keep
   every recorded tick, including missing x/y values, pupil area in tracker
   units and the tracked eye. A sample without a position has a missing pupil
   value, not EyeLink's 0 (`update_sample_data.without_lost_pupil`).
+
+- **A combined screen repeats other screens' rows.** The demo's `QA` screen is
+  its Questions and Answers screens as one period, so its rows are marked
+  `combined_screen` (`multipart.COMBINED_SCREEN`). Whatever adds up or pools a
+  trial's screens passes its tables through `multipart.counted_once`
+  (`data.separate_screens` in the app, which names the result for the caches).
+  `data._trial_order` numbers a combined screen's fixations from its first
+  one's place in the trial, without moving the separate screens' numbers.
 
 The checklist form of these rules — the diff that triggers each, the check, and
 the bug behind it — is in [`REVIEW.md`](../../REVIEW.md).

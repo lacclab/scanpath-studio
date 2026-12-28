@@ -35,8 +35,9 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 def test_a_pick_made_while_adding_a_dataset_does_not_carry_into_the_demo(
     monkeypatch,
 ):
-    from scanpath_studio import data, uploads
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.dataio import data
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import uploads
 
     # The upload is the demo's own two tables, so every header matches — the
     # shape of one AOI file shared by two datasets.
@@ -100,9 +101,9 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data import propose_fix_schema
-    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
-    from scanpath_studio.url_state import seed_column_mapping
+    from scanpath_studio.dataio.data import propose_fixation_schema
+    from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.ui.url_state import seed_column_mapping
 
     columns = {
         "participant_id": ["p1"],
@@ -125,7 +126,7 @@ def _mapping_app():
         table_label="Fixations",
         state_key_prefix="col_map_fix",
         field_specs=FIX_FIELD_SPECS,
-        proposed=propose_fix_schema(df),
+        proposed=propose_fixation_schema(df),
         dataset=st.session_state["_dataset"],
     )
 
@@ -197,13 +198,13 @@ def test_entering_the_wizard_claims_the_mapping_for_the_new_dataset():
     def _enter():
         import streamlit as st
 
-        from scanpath_studio.wizard import _reset_wizard_widgets
+        from scanpath_studio.ui.wizard import _reset_wizard_widgets
 
         st.session_state["_mapped_columns_col_map_fix"] = ("demo", ("a",))
         _reset_wizard_widgets()
         st.session_state["_marker"] = st.session_state["_mapped_columns_col_map_fix"]
 
-    from scanpath_studio.wizard import WIZARD_MAPPING_DATASET
+    from scanpath_studio.ui.wizard import WIZARD_MAPPING_DATASET
 
     at = AppTest.from_function(_enter)
     at.run(timeout=30)

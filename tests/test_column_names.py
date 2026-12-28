@@ -5,10 +5,11 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import column_names as cn
-from scanpath_studio import data, data_page, dataset_editor, uploads
-from scanpath_studio.column_names import ColumnNames, SourceName
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio import column_names as cn
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.column_names import ColumnNames, SourceName
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui import data_page, dataset_editor, uploads
 from tests.conftest import editor_key
 
 
@@ -106,7 +107,7 @@ class TestNormalizedNames:
 
     def test_the_demo_fixations_keep_their_eyelink_names(self, demo_raw):
         _, fixations = demo_raw
-        schema = data.propose_fix_schema(fixations)
+        schema = data.propose_fixation_schema(fixations)
         names = data.normalize(TableKind.FIXATIONS, fixations, schema).names
         assert names.display("duration_ms") == schema["duration"]
         assert names.display("x") == schema["x"]
@@ -121,7 +122,7 @@ class TestNormalizedNames:
             schema = (
                 data.propose_word_schema(raw)
                 if table == "words"
-                else data.propose_fix_schema(raw)
+                else data.propose_fixation_schema(raw)
             )
             names = data.normalize(TableKind(table), raw, schema).names
             for column in canonical:
@@ -209,7 +210,7 @@ def test_every_column_the_measures_add_is_known_as_computed(
 ):
     """A column `measures.py` starts adding must be classed as computed, or it
     would be shown as if it were the user's."""
-    from scanpath_studio import measures
+    from scanpath_studio.analysis import measures
 
     fixations = measures.enrich_fixations(
         measures.assign_fixations_to_words(normalized_fixations_df, normalized_words_df)
@@ -228,8 +229,8 @@ def test_the_measures_compute_every_measure_a_dataset_can_bring(
     """`COMPUTED_COLUMNS` counts a brought measure's column as one the app
     makes, which holds only while `measures.compute_per_word_measures` makes
     each of them on a table that brought none."""
-    from scanpath_studio import measures
-    from scanpath_studio.data_fields import READING_MEASURE_COLUMNS
+    from scanpath_studio.analysis import measures
+    from scanpath_studio.dataio.data_fields import READING_MEASURE_COLUMNS
 
     words = normalized_words_df.drop(
         columns=list(READING_MEASURE_COLUMNS), errors="ignore"
@@ -243,7 +244,7 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 @pytest.mark.timeout(180)
 def test_the_demo_is_opened_with_its_own_column_names():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -282,7 +283,7 @@ _UPLOAD_FIXATIONS = pd.DataFrame(
 
 @pytest.mark.timeout(240)
 def test_an_upload_stores_its_column_names(monkeypatch):
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setattr(
@@ -323,7 +324,7 @@ def test_an_uploads_raw_gaze_columns_are_the_files_own(monkeypatch):
     """Share → Code names a mapped column as made from the file names only
     when the files did not hold it. The raw-gaze table uploads after the
     others, so its columns have to be read once it is in."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setattr(
@@ -349,12 +350,12 @@ def _stored_upload() -> dict:
     from scanpath_studio import api
 
     word_schema = data.propose_word_schema(_UPLOAD_WORDS)
-    fix_schema = data.propose_fix_schema(_UPLOAD_FIXATIONS)
+    fixation_schema = data.propose_fixation_schema(_UPLOAD_FIXATIONS)
     loaded = api.load_scanpath_data(
         _UPLOAD_WORDS,
         _UPLOAD_FIXATIONS,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
     return {
@@ -363,7 +364,7 @@ def _stored_upload() -> dict:
         "raw_gaze": pd.DataFrame(),
         "filter_fields": [],
         "composite_trial_columns": [],
-        "schemas": {"words": word_schema, "fixations": fix_schema},
+        "schemas": {"words": word_schema, "fixations": fixation_schema},
         "column_names": {
             table: names.to_payload() for table, names in loaded.column_names.items()
         },
@@ -431,7 +432,7 @@ def test_a_changed_field_is_named_by_its_new_source():
 def test_compare_b_carries_a_stored_uploads_names():
     import streamlit as st
 
-    from scanpath_studio import data_source
+    from scanpath_studio.ui import data_source
 
     st.session_state.clear()
     st.session_state["_datasets"] = {"study": _stored_upload()}
@@ -603,7 +604,7 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
     from tests.conftest import APP_SCRIPT
 
     _, fixations = demo_raw
-    duration = data.propose_fix_schema(fixations)["duration"]
+    duration = data.propose_fixation_schema(fixations)["duration"]
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["plot_menu_fix"] = True
     at.session_state["plot_menu_heatmap"] = True
@@ -643,7 +644,7 @@ def test_a_table_header_shows_the_users_name():
 def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
     """The add screen lists a column by the file's own name, `Reduced_POS`, not
     the canonical `reduced_pos` — nothing has been normalized yet."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     words = _UPLOAD_WORDS.assign(Reduced_POS=["NOUN", "VERB", "NOUN"])
@@ -667,7 +668,7 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
 def test_the_mapping_picker_takes_option_labels():
     """✏️ Edit dataset offers the stored *canonical* columns; it must show them
     by the user's names."""
-    from scanpath_studio import mapping_ui
+    from scanpath_studio.ui import mapping_ui
 
     assert "option_labels" in mapping_ui.MappingForm.__annotations__
 
@@ -676,7 +677,7 @@ def test_the_mapping_picker_takes_option_labels():
 def test_the_edit_screen_offers_columns_by_their_users_names():
     """✏️ Edit dataset offers the stored frame's canonical columns; a person sees
     the names they uploaded (`CURRENT_FIX_DURATION`, not `duration_ms`)."""
-    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
     from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=180)
@@ -709,7 +710,7 @@ def test_an_alias_of_the_same_source_column_is_hidden():
 
 
 def test_the_axis_and_highlight_pickers_skip_internal_columns():
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     frame = pd.DataFrame({"x": [1.0], data.TEXT_ID_MAPPED: [True], "flag": [True]})
     assert data.TEXT_ID_MAPPED not in controls.numeric_field_options(frame)
@@ -748,7 +749,7 @@ def test_active_all_reads_every_table_of_the_session():
 
 
 def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
-    from scanpath_studio import trial_filters_ui
+    from scanpath_studio.ui import trial_filters_ui
 
     names = ColumnNames(
         {
@@ -772,7 +773,7 @@ def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
 
 
 def test_the_trial_sort_lists_the_datasets_columns_before_the_computed_stats():
-    from scanpath_studio.trial_picker import trial_sort_keys
+    from scanpath_studio.ui.trial_picker import trial_sort_keys
 
     fixations = pd.DataFrame(
         {
@@ -815,7 +816,7 @@ class TestFigureText:
         return synthetic_words_df, synthetic_fixations_df
 
     def _figure(self, demo, **settings):
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words, fixations = demo
         return plots.make_scanpath_figure(
@@ -830,7 +831,7 @@ class TestFigureText:
     @staticmethod
     def _assigned(demo):
         """The synthetic trial with its fixations' words assigned from the boxes."""
-        from scanpath_studio.measures import assign_fixations_to_words
+        from scanpath_studio.analysis.measures import assign_fixations_to_words
 
         words, fixations = demo
         return words, assign_fixations_to_words(fixations, words, overwrite=True)
@@ -924,7 +925,7 @@ class TestFigureText:
         )
 
     def test_a_hover_row_never_writes_its_unit_twice(self):
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         assert plots._hover_label("total_fixation_duration_ms") == "TFD"
         assert plots._hover_label("my_measure_ms") == "My measure"
@@ -933,7 +934,7 @@ class TestFigureText:
 
 def test_the_trial_sort_offers_an_alias_of_the_same_column_once():
     """`text_id` and `unique_text_id` read from one column sort alike."""
-    from scanpath_studio.trial_picker import trial_sort_keys
+    from scanpath_studio.ui.trial_picker import trial_sort_keys
 
     combos = pd.DataFrame(
         {
@@ -973,7 +974,7 @@ def test_a_converted_duration_is_named_by_its_source_in_a_figure():
 
 
 def test_a_column_called_like_a_fixed_sort_option_names_its_column():
-    from scanpath_studio.trial_picker import TRIAL_SORT_DEFAULT, trial_sort_keys
+    from scanpath_studio.ui.trial_picker import TRIAL_SORT_DEFAULT, trial_sort_keys
 
     combos = pd.DataFrame(
         {
@@ -989,7 +990,7 @@ def test_a_column_called_like_a_fixed_sort_option_names_its_column():
 
 
 def test_the_word_matrix_names_its_rows_as_the_dataset_does():
-    from scanpath_studio import corpus_figures
+    from scanpath_studio.figures import corpus_figures
 
     df = pd.DataFrame(
         {"participant_id": ["p1", "p2"], "word_id": [0, 0], "value": [1.0, 2.0]}

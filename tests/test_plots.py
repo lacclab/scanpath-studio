@@ -7,12 +7,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures.figure_style import (
     DRAWABLE_PX_LIMIT,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_LABELS,
 )
-from scanpath_studio.plots import (
+from scanpath_studio.figures.plots import (
     _ANIM_MAX_FRAMES,
     _arch_points,
     _image_to_data_uri,
@@ -22,6 +22,8 @@ from scanpath_studio.plots import (
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
+    _word_label_x,
+    _word_label_y,
     animation_player_post_script,
     animation_timeline_summary,
     build_critical_span_overlay,
@@ -52,21 +54,21 @@ def _scanpath_kwargs(**overrides):
         font_family="Arial",
         x_field="x",
         y_field="y",
-        show_words=True,
-        show_word_labels=True,
+        show_word_boxes=True,
+        show_text=True,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#000000",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#000000",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
     )
     base.update(overrides)
     return base
@@ -239,7 +241,7 @@ class TestSaccadeColorByType:
             normalized_fixations_df,
             **_scanpath_kwargs(
                 saccade_color_mode="By type",
-                saccade_class_colors={**SACCADE_CLASS_COLORS, "forward": "#abcdef"},
+                saccade_type_colors={**SACCADE_CLASS_COLORS, "forward": "#abcdef"},
             ),
         )
         fwd = [
@@ -254,7 +256,7 @@ class TestSaccadeColorByType:
         # The UI supplies a 5-key palette (no "other"). An off-text fixation
         # produces an "other" saccade; it must still render its fixed grey, not
         # fall back to the uniform line colour (parity with CLI/API).
-        from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
+        from scanpath_studio.figures.figure_style import SACCADE_CLASS_EDITABLE
 
         words = pd.DataFrame(
             {
@@ -286,7 +288,7 @@ class TestSaccadeColorByType:
             **_scanpath_kwargs(
                 saccade_color="#ff0000",  # uniform colour, must NOT leak to "other"
                 saccade_color_mode="By type",
-                saccade_class_colors=ui_palette,
+                saccade_type_colors=ui_palette,
             ),
         )
         other = [
@@ -302,7 +304,7 @@ class TestHeatmapNormalization:
     """Linear vs Log heatmap colour scaling."""
 
     def test_apply_heatmap_norm_helper(self):
-        from scanpath_studio.plots import _apply_heatmap_norm
+        from scanpath_studio.figures.plots import _apply_heatmap_norm
 
         assert list(_apply_heatmap_norm([0, 1, 9, 99], "Linear")) == [0, 1, 9, 99]
         log = _apply_heatmap_norm([0, 1, 9, 99], "Log")
@@ -314,8 +316,8 @@ class TestHeatmapNormalization:
 
     def _heat_kwargs(self, style, norm):
         return _scanpath_kwargs(
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_fixations=False,
             show_saccades=False,
             show_heatmap=True,
@@ -364,8 +366,8 @@ class TestHeatmapNormalization:
             normalized_words_df.iloc[0:0],
             normalized_fixations_df,
             **_scanpath_kwargs(
-                show_words=False,
-                show_word_labels=False,
+                show_word_boxes=False,
+                show_text=False,
                 show_fixations=False,
                 show_saccades=False,
                 show_heatmap=True,
@@ -467,7 +469,7 @@ class TestHeatmapNormalization:
         assert heat.zmax == bar.marker.cmax == np.nanmax(heat.z)
 
     def test_word_box_range_endpoints_transform_with_values(self):
-        # The core contract: under Log the raw-unit heatmap_range keeps its
+        # The core contract: under Log the raw-unit heatmap_color_range keeps its
         # meaning because the endpoints are transformed alongside the values. So a
         # word AT an endpoint maps to the same colour under Linear and Log (both
         # land at colour position 0 or 1), while a mid-range word is compressed.
@@ -501,15 +503,18 @@ class TestHeatmapNormalization:
                 words,
                 fix,
                 **_scanpath_kwargs(
-                    show_words=False,
-                    show_word_labels=False,
+                    show_word_boxes=False,
+                    show_text=False,
                     show_fixations=False,
                     show_saccades=False,
                     show_heatmap=True,
                     heatmap_style="Word boxes",
                     heatmap_norm=norm,
                     heatmap_metric="duration_ms",
-                    heatmap_range=(100.0, 1000.0),  # value 100 → pos 0, 1000 → pos 1
+                    heatmap_color_range=(
+                        100.0,
+                        1000.0,
+                    ),  # value 100 → pos 0, 1000 → pos 1
                 ),
             )
             return [s.fillcolor for s in fig.layout.shapes if s.layer == "below"]
@@ -541,8 +546,8 @@ class TestHeatmapNormalization:
             empty_words,
             fix,
             **_scanpath_kwargs(
-                show_words=False,
-                show_word_labels=False,
+                show_word_boxes=False,
+                show_text=False,
                 show_fixations=False,
                 show_saccades=False,
                 show_heatmap=True,
@@ -615,10 +620,10 @@ class TestLinearReadingView:
 
     def _kwargs(self, **over):
         return _scanpath_kwargs(
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_heatmap=False,
             **over,
@@ -919,7 +924,7 @@ class TestBuildWordBoxes:
             canvas_width=800,
             canvas_height=600,
             base_font_size=12,
-            show_words=True,
+            show_word_boxes=True,
             word_box_color="#123456",
             word_box_fill_color="#abcdef",
             word_box_fill_opacity=0.0,
@@ -944,21 +949,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         cropped = make_scanpath_figure(
             normalized_words_df, normalized_fixations_df, **common
@@ -989,21 +994,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         assert isinstance(fig, go.Figure)
         # The figure shrinks to the data's aspect ratio (see fit_display_size);
@@ -1023,21 +1028,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             color_by="duration_ms",
             heatmap_metric="duration_ms",
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=True,
             show_heatmap_colorbar=True,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         # The word-box heatmap tints each fixated word's box, beneath the data.
         heat = [s for s in fig.layout.shapes if s.name == "__sps_layer:heatmap"]
@@ -1070,22 +1075,22 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             heatmap_style="Smoothed",
             color_by="duration_ms",
             heatmap_metric="duration_ms",
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         assert any(isinstance(t, go.Heatmap) for t in fig.data)
 
@@ -1102,22 +1107,22 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_saccade_arrows=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         arrow_traces = [
             t
@@ -1141,21 +1146,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
         assert sorted((s.x0, s.x1) for s in boxes) == [
@@ -1187,21 +1192,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
             raw_gaze=raw_gaze,
             show_raw_gaze=True,
         )
@@ -1223,21 +1228,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="timestamp_ms",
             y_field="duration_ms",
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         (fixations,) = fig.data
         assert list(fixations.x) == [0, 200, 450]
@@ -1264,13 +1269,13 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
             playback_speed=1.0,
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_saccades=True,
-            show_order=True,
+            show_fixation_index=True,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
         )
         assert isinstance(fig, go.Figure)
         assert hasattr(fig, "frames")
@@ -1298,7 +1303,7 @@ class TestMakeScanpathAnimation:
         frame's traces read back the same."""
         from plotly.io.json import to_json_plotly
 
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         def frame_traces(figure):
             return to_json_plotly(
@@ -1404,7 +1409,7 @@ class TestMakeScanpathAnimation:
     ):
         """A glyph or hollow trail samples its colorscale once per scanpath, not
         once per frame — every frame restates the same full-length colours."""
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         calls = []
         real = plots._sample_colorscale_colors
@@ -1456,7 +1461,7 @@ class TestMakeScanpathAnimation:
             assert trail["text"] == base["text"]
             assert trail["opacity"] == base["opacity"]
 
-    def test_make_scanpath_animation_background_image_layer(
+    def test_make_scanpath_animation_stimulus_image_layer(
         self, tmp_path, normalized_words_df, normalized_fixations_df
     ):
         # The stimulus-image background must show in the animated
@@ -1471,9 +1476,9 @@ class TestMakeScanpathAnimation:
             canvas_height=1080,
             base_font_size=12,
             font_family="Arial",
-            background_image=str(p),
-            background_image_size=(1310, 991),
-            background_image_origin=(305.0, 44.5),
+            stimulus_image=str(p),
+            stimulus_image_size=(1310, 991),
+            stimulus_image_origin=(305.0, 44.5),
         )
         assert len(fig.layout.images) == 1
         im = fig.layout.images[0]
@@ -1482,7 +1487,7 @@ class TestMakeScanpathAnimation:
         assert str(im.source).startswith("data:image/png;base64,")
         assert 1 <= len(fig.frames) <= _ANIM_MAX_FRAMES
 
-    def test_make_scanpath_animation_background_image_dual_overlay(
+    def test_make_scanpath_animation_stimulus_image_dual_overlay(
         self, tmp_path, normalized_words_df, normalized_fixations_df
     ):
         # Compare + Animate is an overlay on the same axes, so the stimulus image
@@ -1498,9 +1503,9 @@ class TestMakeScanpathAnimation:
             canvas_height=1080,
             base_font_size=12,
             font_family="Arial",
-            background_image=str(p),
-            background_image_size=(1310, 991),
-            background_image_origin=(305.0, 44.5),
+            stimulus_image=str(p),
+            stimulus_image_size=(1310, 991),
+            stimulus_image_origin=(305.0, 44.5),
         )
         assert len(fig.layout.images) == 1
         im = fig.layout.images[0]
@@ -1621,7 +1626,7 @@ class TestMakeScanpathAnimation:
     def test_animation_default_keeps_flat_color(
         self, normalized_words_df, normalized_fixations_df
     ):
-        from scanpath_studio.figure_style import DEFAULT_FIXATION_COLOR
+        from scanpath_studio.figures.figure_style import DEFAULT_FIXATION_COLOR
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1653,7 +1658,7 @@ class TestMakeScanpathAnimation:
             canvas_height=600,
             base_font_size=12,
             font_family="Arial",
-            show_order=True,
+            show_fixation_index=True,
         )
         # 0 = word labels, 1 = trail (markers, hover only), 2 = order numbers.
         order = fig.data[2]
@@ -1852,9 +1857,9 @@ class TestStimulusImageOpacity:
             normalized_words_df,
             normalized_fixations_df,
             **_scanpath_kwargs(
-                background_image=str(p),
-                background_image_size=(1310, 991),
-                background_image_opacity=0.35,
+                stimulus_image=str(p),
+                stimulus_image_size=(1310, 991),
+                stimulus_image_opacity=0.35,
             ),
         )
         assert len(fig.layout.images) == 1
@@ -1868,9 +1873,7 @@ class TestStimulusImageOpacity:
         fig = make_scanpath_figure(
             normalized_words_df,
             normalized_fixations_df,
-            **_scanpath_kwargs(
-                background_image=str(p), background_image_size=(1310, 991)
-            ),
+            **_scanpath_kwargs(stimulus_image=str(p), stimulus_image_size=(1310, 991)),
         )
         assert fig.layout.images[0].opacity == 1.0
 
@@ -1886,9 +1889,9 @@ class TestStimulusImageOpacity:
             canvas_height=1080,
             base_font_size=12,
             font_family="Arial",
-            background_image=str(p),
-            background_image_size=(1310, 991),
-            background_image_opacity=0.5,
+            stimulus_image=str(p),
+            stimulus_image_size=(1310, 991),
+            stimulus_image_opacity=0.5,
         )
         assert fig.layout.images[0].opacity == 0.5
 
@@ -1904,9 +1907,9 @@ class TestStimulusImageOpacity:
             normalized_words_df,
             normalized_fixations_df,
             **_scanpath_kwargs(
-                background_image=data_uri,
-                background_image_size=(1920, 1080),
-                background_image_opacity=0.8,
+                stimulus_image=data_uri,
+                stimulus_image_size=(1920, 1080),
+                stimulus_image_opacity=0.8,
             ),
         )
         assert str(fig.layout.images[0].source).startswith("data:image/png")
@@ -1923,15 +1926,15 @@ class TestSplitScanpathLayers:
             words,
             fixations,
             **_scanpath_kwargs(
-                show_word_labels=True,
-                show_order=True,
+                show_text=True,
+                show_fixation_index=True,
                 show_saccade_arrows=True,
                 show_heatmap=True,
                 heatmap_style="Word boxes",
                 heatmap_metric="duration_ms",
-                background_image=str(p),
-                background_image_size=(1310, 991),
-                duration_size_legend=True,
+                stimulus_image=str(p),
+                stimulus_image_size=(1310, 991),
+                show_duration_size_legend=True,
             ),
         )
 
@@ -2089,7 +2092,7 @@ class TestDualScanpathAnimation:
         # The metric fills both trails on one shared scale, as in the comparison
         # figure; the flat A/B colours — the scanpath identity — move to the
         # marker outline, so the two readings stay distinguishable.
-        from scanpath_studio.figure_style import COMPARISON_PALETTE
+        from scanpath_studio.figures.figure_style import COMPARISON_PALETTE
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2207,7 +2210,7 @@ class TestAnimationFrameGrid:
         )
 
     def test_a_finer_step_emits_more_frames(self):
-        from scanpath_studio.plots import animation_timeline_summary
+        from scanpath_studio.figures.plots import animation_timeline_summary
 
         # A cap high enough not to bind, so this isolates the step alone.
         fine = animation_timeline_summary(
@@ -2222,7 +2225,7 @@ class TestAnimationFrameGrid:
         assert not fine["coarsened"] and not coarse["coarsened"]
 
     def test_the_cap_coarsens_the_step_and_says_so(self):
-        from scanpath_studio.plots import animation_timeline_summary
+        from scanpath_studio.figures.plots import animation_timeline_summary
 
         summary = animation_timeline_summary(
             [self._fix()], 1.0, grid_step_ms=10, max_frames=25
@@ -2235,7 +2238,7 @@ class TestAnimationFrameGrid:
         assert summary["step_ms"] > 10
 
     def test_the_defaults_reproduce_the_previous_behaviour(self):
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _ANIM_GRID_STEP_MS,
             _ANIM_MAX_FRAMES,
             animation_timeline_summary,
@@ -2254,9 +2257,9 @@ class TestAnimationFrameGrid:
     def test_the_standard_preset_is_the_default_grid(self):
         # A fresh session's grid is named *Standard*, not *Custom* — so it
         # has to be the grid the rail, the API and `render` all start on.
-        from scanpath_studio.controls import _VIZ_WIDGET_DEFAULTS
-        from scanpath_studio.plots import _ANIM_GRID_STEP_MS, _ANIM_MAX_FRAMES
-        from scanpath_studio.tabs import _ANIM_QUALITY_PRESETS
+        from scanpath_studio.figures.plots import _ANIM_GRID_STEP_MS, _ANIM_MAX_FRAMES
+        from scanpath_studio.ui.controls import _VIZ_WIDGET_DEFAULTS
+        from scanpath_studio.ui.tabs import _ANIM_QUALITY_PRESETS
 
         assert _ANIM_QUALITY_PRESETS["Standard"] == (
             _ANIM_GRID_STEP_MS,
@@ -2268,7 +2271,7 @@ class TestAnimationFrameGrid:
         )
 
     def test_the_figure_honours_the_grid(self, normalized_words_df):
-        from scanpath_studio.plots import make_scanpath_animation
+        from scanpath_studio.figures.plots import make_scanpath_animation
 
         fixations = self._fix()
         kwargs = dict(
@@ -2317,7 +2320,7 @@ class TestAnimationPlaybackTiming:
         # _ANIM_MIN_FRAME_MS. Under the uniform time grid that duration
         # is step / playback_speed, so a very high speed would drive it below
         # the floor — the clamp keeps it at the floor.
-        from scanpath_studio.plots import _ANIM_MIN_FRAME_MS
+        from scanpath_studio.figures.plots import _ANIM_MIN_FRAME_MS
 
         fix = pd.DataFrame(
             {
@@ -2367,7 +2370,7 @@ class TestAnimationPlaybackTiming:
         # Degenerate direct call: only the second slot is populated. The lone
         # trail must still be the single-replay fixation colour, never the red
         # "B" colour.
-        from scanpath_studio.figure_style import (
+        from scanpath_studio.figures.figure_style import (
             COMPARISON_PALETTE,
             DEFAULT_FIXATION_COLOR,
         )
@@ -2401,7 +2404,7 @@ class TestAnimationPlaybackTiming:
             canvas_height=600,
             base_font_size=12,
             font_family="Arial",
-            show_order=True,
+            show_fixation_index=True,
         )
         play_btn = fig.layout.updatemenus[0].buttons[0]
         assert play_btn.args[1]["transition"]["duration"] == 0
@@ -2441,7 +2444,7 @@ class TestMakeComparisonFigure:
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
         assert len(marker_traces) == 2
         # Default per-scanpath colours come from the comparison palette.
-        from scanpath_studio.figure_style import COMPARISON_PALETTE
+        from scanpath_studio.figures.figure_style import COMPARISON_PALETTE
 
         assert marker_traces[0].marker.color == COMPARISON_PALETTE[0]
         assert marker_traces[1].marker.color == COMPARISON_PALETTE[1]
@@ -2471,7 +2474,7 @@ class TestMakeComparisonFigure:
             canvas_height=600,
             font_family="Arial",
             base_font_size=12,
-            style_a={"fix_color": "#123456", "hollow": True},
+            style_a={"fixation_color": "#123456", "hollow_fixations": True},
             style_b={"saccade_color": "#abcdef", "saccade_style": "dash"},
         )
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
@@ -2508,8 +2511,8 @@ class TestMakeComparisonFigure:
             canvas_height=600,
             font_family="Arial",
             base_font_size=12,
-            style_a={"opacity": 0.3},
-            style_b={"opacity": 1.0},
+            style_a={"fixation_opacity": 0.3},
+            style_b={"fixation_opacity": 1.0},
         )
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
         assert marker_traces[0].marker.opacity == 0.3
@@ -2543,12 +2546,12 @@ class TestMakeComparisonFigure:
                 canvas_height=600,
                 base_font_size=12,
                 layout=layout,
-                style_a={"opacity": "abc"},
+                style_a={"fixation_opacity": "abc"},
                 show_fixations=show_fixations,
             )
 
         for show_fixations in (False, True):
-            with pytest.raises(ValueError, match="style_a opacity.*abc"):
+            with pytest.raises(ValueError, match="style_a fixation_opacity.*abc"):
                 build(show_fixations=show_fixations)
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
@@ -2675,21 +2678,21 @@ class TestPlotEnhancements:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         kwargs.update(overrides)
         return make_scanpath_figure(words, fixations, **kwargs)
@@ -2769,7 +2772,7 @@ class TestPlotEnhancements:
         # Plotly's own default for variable-size markers: "opacity at 1" really
         # renders fully opaque, and the builder's default is the rail's and the
         # API's.
-        from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
+        from scanpath_studio.figures.figure_style import DEFAULT_FIXATION_OPACITY
 
         fig = self._figure(
             synthetic_words_df, synthetic_fixations_df, fixation_opacity=0.4
@@ -2795,7 +2798,7 @@ class TestPlotEnhancements:
         fig = self._figure(
             synthetic_words_df,
             synthetic_fixations_df,
-            show_word_labels=True,
+            show_text=True,
             text_color="#0a0b0c",
         )
         words = next(t for t in fig.data if t.name == "words")
@@ -2812,7 +2815,7 @@ class TestPlotEnhancements:
         centred label needs no direction-dependent anchor at all; the Unicode
         isolates stay, because they are about shaping mixed runs, not placement.
         """
-        from scanpath_studio.measures import word_box_bounds
+        from scanpath_studio.analysis.measures import word_box_bounds
 
         rtl_words = synthetic_words_df.iloc[[0]].copy()
         rtl_words["text"] = "שלום"
@@ -2820,7 +2823,7 @@ class TestPlotEnhancements:
         fig = self._figure(
             rtl_words,
             synthetic_fixations_df.iloc[[0]],
-            show_word_labels=True,
+            show_text=True,
         )
         trace = next(t for t in fig.data if t.name == "words")
         x0, _, x1, _ = word_box_bounds(rtl_words)
@@ -2837,31 +2840,33 @@ class TestPlotEnhancements:
     ):
         """The synthetic boxes leave real gaps, so each box is its glyph run and
         the label sits in the middle of the box as drawn."""
-        from scanpath_studio.measures import word_box_bounds
+        from scanpath_studio.analysis.measures import word_box_bounds
 
         fig = self._figure(
             synthetic_words_df,
             synthetic_fixations_df,
-            show_word_labels=True,
+            show_text=True,
         )
         trace = next(t for t in fig.data if t.name == "words")
         x0, _, x1, _ = word_box_bounds(synthetic_words_df)
         assert list(trace.x) == pytest.approx(list((x0 + x1) / 2.0))
 
     def test_labels_on_a_tiling_corpus_are_centred_in_the_box(self):
-        """On the demo each box runs on across the space after its word, and the
-        label is centred in that box — 'Robert', 358 → 491, at 424.5 — not on its
-        glyph run (415), which would draw it flush left."""
-        from scanpath_studio import api, plots
-        from scanpath_studio.measures import word_box_bounds
+        """On the demo the boxes meet in the middle of the space between two words,
+        and a label is centred in its box — 'Robert', 358 → 491, at 424.5 — not on
+        its glyph run from the box's edge (415), which would draw it flush left."""
+        from scanpath_studio import api
+        from scanpath_studio.analysis.measures import word_box_bounds
+        from scanpath_studio.figures import plots
 
         words, _ = api.load_sample_data(names="canonical")
-        first_trial = words.iloc[0][["participant_id", "trial_id"]]
         trial = words[
-            (words["participant_id"] == first_trial["participant_id"])
-            & (words["trial_id"] == first_trial["trial_id"])
+            (words["participant_id"] == "l37_273")
+            & (words["trial_id"] == "l37_273_2_2_1_Adv")
             & (words["screen_id"] == "Paragraph")
         ]
+        # The box alone, without the middle that OneStop declares for each word.
+        trial = trial.drop(columns="stimulus_center_px")
         fig = go.Figure()
         settings = plots.FigureSettings(
             canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
@@ -2896,21 +2901,21 @@ class TestTrueToScaleText:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         kwargs.update(overrides)
         return make_scanpath_figure(words, fixations, **kwargs)
@@ -3076,7 +3081,7 @@ class TestPaddedMonospaceFont:
         assert _padded_monospace_font(normalized_words_df) is None
 
     def test_a_line_start_word_sits_flush_left_as_it_was_shown(self):
-        from scanpath_studio.plots import _word_label_x
+        from scanpath_studio.figures.plots import _word_label_x
 
         words = self._layout(self.LINES)
         label_x = _word_label_x(words)
@@ -3091,7 +3096,7 @@ class TestPaddedMonospaceFont:
         assert label_x[~starts] == pytest.approx(x[~starts] + width[~starts] / 2)
 
     def test_other_layouts_keep_the_box_middle(self, normalized_words_df):
-        from scanpath_studio.plots import _word_label_x
+        from scanpath_studio.figures.plots import _word_label_x
 
         words = normalized_words_df
         assert _word_label_x(words) == pytest.approx(
@@ -3209,9 +3214,7 @@ class TestBackgroundImageLayer:
         fig = make_scanpath_figure(
             normalized_words_df,
             normalized_fixations_df,
-            **_scanpath_kwargs(
-                background_image=str(p), background_image_size=(1310, 991)
-            ),
+            **_scanpath_kwargs(stimulus_image=str(p), stimulus_image_size=(1310, 991)),
         )
         assert len(fig.layout.images) == 1
         im = fig.layout.images[0]
@@ -3230,9 +3233,9 @@ class TestBackgroundImageLayer:
             normalized_words_df,
             normalized_fixations_df,
             **_scanpath_kwargs(
-                background_image=str(p),
-                background_image_size=(1310, 991),
-                background_image_origin=(305.0, 44.5),
+                stimulus_image=str(p),
+                stimulus_image_size=(1310, 991),
+                stimulus_image_origin=(305.0, 44.5),
             ),
         )
         im = fig.layout.images[0]
@@ -3249,7 +3252,7 @@ class TestBackgroundImageLayer:
                 make_scanpath_figure(
                     normalized_words_df,
                     normalized_fixations_df,
-                    **_scanpath_kwargs(background_image=str(p)),
+                    **_scanpath_kwargs(stimulus_image=str(p)),
                 ).layout.images
             )
             == 0
@@ -3261,8 +3264,8 @@ class TestBackgroundImageLayer:
                     normalized_words_df,
                     normalized_fixations_df,
                     **_scanpath_kwargs(
-                        background_image=str(tmp_path / "nope.png"),
-                        background_image_size=(10, 10),
+                        stimulus_image=str(tmp_path / "nope.png"),
+                        stimulus_image_size=(10, 10),
                     ),
                 ).layout.images
             )
@@ -3389,14 +3392,16 @@ class TestNonFiniteValues:
     def test_a_word_box_at_infinity_is_not_drawn(self):
         words, fixations = self._frames()
         words.loc[1, "width"] = float("inf")
-        fig = make_scanpath_figure(words, fixations, show_words=True, **self._SETTINGS)
+        fig = make_scanpath_figure(
+            words, fixations, show_word_boxes=True, **self._SETTINGS
+        )
         boxes = [s for s in fig.layout.shapes if (s.name or "").endswith("word_boxes")]
         assert len(boxes) == 2
         assert all(pd.notna(s.x1) for s in boxes)
 
 
 def test_humanized_column_writes_id_in_capitals():
-    from scanpath_studio.column_names import humanize_column
+    from scanpath_studio.dataio.column_names import humanize_column
 
     assert humanize_column("participant_id") == "Participant"
     assert humanize_column("unique_text_id") == "Unique text ID"
@@ -3422,14 +3427,14 @@ class TestCategoryColors:
         import math
         from itertools import combinations
 
-        from scanpath_studio.plots import _color_lab
+        from scanpath_studio.figures.plots import _color_lab
 
         labs = [_color_lab(c) for c in colors]
         # CIE76 ΔE*ab: the Euclidean distance between two CIELAB colours.
         return min(math.dist(a, b) for a, b in combinations(labs, 2))
 
     def test_the_palette_is_well_separated_and_apart_from_the_missing_grey(self):
-        from scanpath_studio.plots import _CATEGORY_MISSING, _CATEGORY_PALETTE
+        from scanpath_studio.figures.plots import _CATEGORY_MISSING, _CATEGORY_PALETTE
 
         assert len(set(_CATEGORY_PALETTE)) == len(_CATEGORY_PALETTE) == 20
         assert self._closest(_CATEGORY_PALETTE) >= 23
@@ -3438,7 +3443,7 @@ class TestCategoryColors:
 
     @pytest.mark.parametrize("labels", _LABEL_SETS)
     def test_up_to_the_palettes_size_every_pair_is_at_least_23_delta_e(self, labels):
-        from scanpath_studio.plots import _category_color_map
+        from scanpath_studio.figures.plots import _category_color_map
 
         assert len(labels) <= 20
         mapping = _category_color_map([*labels, None])
@@ -3446,7 +3451,7 @@ class TestCategoryColors:
         assert mapping[None] == "#777777"
 
     def test_past_the_palette_labels_stay_apart(self):
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _CATEGORY_FALLBACK_DELTA_E,
             _category_color_map,
         )
@@ -3458,7 +3463,7 @@ class TestCategoryColors:
         assert self._closest(colors) >= _CATEGORY_FALLBACK_DELTA_E
 
     def test_a_label_keeps_its_colour_unless_another_prefers_its_slot(self):
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _CATEGORY_PALETTE,
             _category_color_map,
             _label_digest,
@@ -3478,7 +3483,7 @@ class TestCategoryColors:
     def test_a_scanpaths_own_colour_is_never_a_fill(self):
         import math
 
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _CATEGORY_AVOID_DELTA_E,
             _CATEGORY_PALETTE,
             _category_color_map,
@@ -3495,7 +3500,7 @@ class TestCategoryColors:
         assert _category_color_map([None], ["#777777"])[None] == "#aaaaaa"
 
     def test_scanpaths_a_and_b_share_one_mapping(self):
-        from scanpath_studio.plots import _shared_category_colors
+        from scanpath_studio.figures.plots import _shared_category_colors
 
         a = pd.Series(["RIGHT", "LEFT", "RIGHT", None])
         b = pd.Series(["DOWN", "RIGHT", "UP"])
@@ -3581,6 +3586,52 @@ class TestDeclaredFontWeight:
         )
 
 
+class TestDeclaredBaseline:
+    """A word that declares the baseline it was drawn on stands there."""
+
+    @staticmethod
+    def _word(**extra):
+        box = {"x": [0.0], "y": [100.0], "width": [50.0], "height": [114.0]}
+        return pd.DataFrame({**box, **extra})
+
+    def test_the_letters_stand_on_the_declared_line(self):
+        # Plotly puts the baseline a quarter em below a "middle center" anchor.
+        label_y = _word_label_y(self._word(stimulus_baseline_px=[167.0]), 32.0)
+        assert label_y.tolist() == [159.0]
+
+    def test_letters_may_end_where_their_box_does(self):
+        assert _word_label_y(
+            self._word(stimulus_baseline_px=[214.0]), 32.0
+        ).tolist() == [206.0]
+
+    @pytest.mark.parametrize("declared", [None, "", 99.0, 215.0])
+    def test_without_a_line_inside_its_box_a_word_stays_in_the_middle(self, declared):
+        words = self._word(stimulus_baseline_px=[declared])
+        assert _word_label_y(words, 32.0).tolist() == [157.0]
+        assert _word_label_y(self._word(), 32.0, drop_em=0.15).tolist() == [161.8]
+
+
+class TestDeclaredCenter:
+    """A word that declares the middle its letters had is centred there."""
+
+    @staticmethod
+    def _word(**extra):
+        box = {"x": [100.0], "y": [0.0], "width": [57.0], "height": [114.0]}
+        return pd.DataFrame({**box, "text": ["to"], **extra})
+
+    @pytest.mark.parametrize("center", [100.0, 129.0, 157.0])
+    def test_the_label_is_centred_on_the_declared_middle(self, center):
+        words = self._word(stimulus_center_px=[center])
+        assert _word_label_x(words).tolist() == [center]
+
+    @pytest.mark.parametrize("declared", [None, "", 99.0, 158.0])
+    def test_without_a_middle_inside_its_box_a_word_stays_in_the_box_middle(
+        self, declared
+    ):
+        words = self._word(stimulus_center_px=[declared])
+        assert _word_label_x(words).tolist() == [128.5]
+
+
 class TestDeclaredStimulusFont:
     """A size the words declare (`stimulus_font_px`) is the label size on every
     screen, including one whose few boxes cannot give it."""
@@ -3637,7 +3688,8 @@ class TestDeclaredStimulusFont:
     "flags", [["False", "True", "False"], ["no", "yes", None], [False, True, False]]
 )
 def test_custom_span_flags(flags):
-    from scanpath_studio import api, plots
+    from scanpath_studio import api
+    from scanpath_studio.figures import plots
 
     raw = pd.DataFrame(
         dict(
@@ -3663,8 +3715,8 @@ def test_custom_span_flags(flags):
         fixations,
         "p",
         "t",
-        show_words=False,
-        critical_span_style="Mark border",
+        show_word_boxes=False,
+        highlight_style="Mark border",
         highlight_column="answer_span",
     )
     assert [
@@ -3676,7 +3728,7 @@ def test_custom_span_flags(flags):
         canvas_width=500,
         canvas_height=400,
         base_font_size=16,
-        critical_span_style="Mark text",
+        highlight_style="Mark text",
         highlight_column="answer_span",
     )
     assert list(plots._marked_words(words, settings)) == [False, True, False]

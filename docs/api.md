@@ -69,21 +69,17 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_text_metadata
 
-## Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }
+## Load the sample data and public datasets { #load-the-sample-data-and-public-datasets }
 
 ::: scanpath_studio.api.load_sample_data
 
 ::: scanpath_studio.api.load_sample_raw_gaze
 
-::: scanpath_studio.api.load_example_data
+::: scanpath_studio.dataio.datasets.download_sample_data
 
-::: scanpath_studio.api.load_example_raw_gaze
+::: scanpath_studio.dataio.potec.load_potec
 
-::: scanpath_studio.datasets.download_sample_data
-
-::: scanpath_studio.potec.load_potec
-
-::: scanpath_studio.onestop.load_onestop
+::: scanpath_studio.dataio.onestop.load_onestop
 
 ## Draw a scanpath
 
@@ -91,15 +87,15 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_authored_scanpath
 
-::: scanpath_studio.api.example_reading_draft
+::: scanpath_studio.api.sample_reading_draft
 
 ## Inspect
 
 ::: scanpath_studio.api.list_trials
 
-::: scanpath_studio.api.list_parts
+::: scanpath_studio.api.list_screens
 
-::: scanpath_studio.api.texts_table
+::: scanpath_studio.api.list_texts
 
 ::: scanpath_studio.api.run_analysis_recipe
 
@@ -117,7 +113,7 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.CompareScanpath
 
-::: scanpath_studio.api.render_parent_trial
+::: scanpath_studio.api.render_trial_screens
 
 ::: scanpath_studio.api.plot_corpus_figure
 
@@ -248,19 +244,19 @@ print(
 
 ::: scanpath_studio.api.bundle_code
 
-::: scanpath_studio.export.ExportOptions
+::: scanpath_studio.figures.export.ExportOptions
     options:
       members: false
 
-::: scanpath_studio.export.AllTrials
+::: scanpath_studio.figures.export.AllTrials
 
-::: scanpath_studio.export.OneTrial
+::: scanpath_studio.figures.export.OneTrial
 
-::: scanpath_studio.export.SomeTrials
+::: scanpath_studio.figures.export.SomeTrials
 
-::: scanpath_studio.export.OneParticipant
+::: scanpath_studio.figures.export.OneParticipant
 
-::: scanpath_studio.export.OneText
+::: scanpath_studio.figures.export.OneText
 
 ## Recovery cache
 

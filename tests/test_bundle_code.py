@@ -18,10 +18,12 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
-from scanpath_studio import api, bundle_snippet, cli, export, export_ui, url_state
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.export_formats import TABLE_FIELDS
-from scanpath_studio.metadata import Grain
+from scanpath_studio import api, cli
+from scanpath_studio.dataio.metadata import Grain
+from scanpath_studio.figures import bundle_snippet, export
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures.export_formats import TABLE_FIELDS
+from scanpath_studio.ui import export_ui, url_state
 from tests.conftest import APP_SCRIPT, SUBTAB_EXPORT, SUBTAB_KEY, editor_key
 from tests.test_render_every_option import NON_DEFAULT
 
@@ -476,7 +478,7 @@ def test_trials_of_raw_gaze_alone_need_the_samples():
 
 def test_a_very_long_code_is_a_file():
     def script() -> None:
-        from scanpath_studio.export_ui import _show_code
+        from scanpath_studio.ui.export_ui import _show_code
 
         _show_code("x\n" * 3000, language="python", file_name="export_bundle.py")
 

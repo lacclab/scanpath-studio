@@ -10,16 +10,16 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.analysis_pool import pool_count_text
-from scanpath_studio.icons import md_literal
-from scanpath_studio.trial_filters import (
+from scanpath_studio.dataio.trial_filters import (
     Annotation,
     Membership,
     Participants,
     Range,
     TrialFilters,
 )
-from scanpath_studio.trial_filters_ui import describe_filter_keys, format_filter_item
+from scanpath_studio.shared.icons import md_literal
+from scanpath_studio.ui.analysis_pool import pool_count_text
+from scanpath_studio.ui.trial_filters_ui import describe_filter_keys, format_filter_item
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -155,7 +155,7 @@ def test_corpus_analysis_names_the_filtered_pool_and_clears_it():
     at.run(timeout=90)
     assert not at.exception, at.exception
     line = _pool_line(at)
-    assert line.startswith("**12 of 24 trials · 1 of 2 participants**")
+    assert line.startswith("**12 of 36 trials · 1 of 4 participants**")
     # The filter value is drawn as written, never as markdown.
     assert md_literal("Participant: l7_183") in line
     assert "Participant" not in {m.label for m in at.multiselect}
@@ -170,7 +170,7 @@ def test_corpus_analysis_names_the_filtered_pool_and_clears_it():
     pin_view(at, "Corpus Analysis")
     at.run(timeout=90)
     assert not at.exception, at.exception
-    assert _pool_line(at) == "**24 trials · 2 participants**"
+    assert _pool_line(at) == "**36 trials · 4 participants**"
     assert "corpus_pool_clear" not in {b.key for b in at.button}
     assert "Participant" not in {m.label for m in at.multiselect}
     at.session_state["corpus_pool_popover"] = True
@@ -195,14 +195,14 @@ def test_a_cleared_filter_stays_cleared_across_views():
         pin_view(at, view)
         at.run(timeout=90)
         assert not at.exception, at.exception
-    assert _pool_line(at) == "**24 trials · 2 participants**"
+    assert _pool_line(at) == "**36 trials · 4 participants**"
 
 
 def _eye_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_filters_ui import (
+    from scanpath_studio.ui.trial_filters_ui import (
         apply_eye_choice,
         clear_trial_filters,
         render_eye_choice,

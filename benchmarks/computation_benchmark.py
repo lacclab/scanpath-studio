@@ -37,19 +37,16 @@ from typing import Any, TypeVar
 import pandas as pd
 import psutil
 
-from scanpath_studio import (
+from scanpath_studio.analysis import (
     aggregation,
     alignment,
-    data_fields,
-    experimental_setup,
     illustration,
     measures,
     preprocessing,
     similarity,
 )
-from scanpath_studio import (
-    data as data_module,
-)
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio import data_fields, experimental_setup
 
 PROCESS = psutil.Process()
 DELIMITED_SUFFIXES = {".csv", ".tsv", ".tab", ".txt"}
@@ -183,7 +180,7 @@ def read_table(
         )
     else:
         schema, optional = (
-            data_module.propose_fix_schema,
+            data_module.propose_fixation_schema,
             data_module.FIX_OPTIONAL_FIELDS,
         )
     plan = data_module.plan_table_read(
@@ -206,7 +203,7 @@ def read_table(
 
 
 def _sample_paths() -> tuple[Path, Path]:
-    sample_dir = Path(data_module.__file__).parent / "sample_data"
+    sample_dir = Path(data_module.__file__).parents[1] / "sample_data"
     return sample_dir / "ia.parquet", sample_dir / "fixations.parquet"
 
 
@@ -253,17 +250,17 @@ def _normalized_tables(
         lambda: data_module.propose_word_schema(words_raw),
         rows_in=len(words_raw),
     )
-    fix_schema = profiler.run(
-        "propose_fix_schema",
+    fixation_schema = profiler.run(
+        "propose_fixation_schema",
         [],
-        lambda: data_module.propose_fix_schema(fixations_raw),
+        lambda: data_module.propose_fixation_schema(fixations_raw),
         rows_in=len(fixations_raw),
     )
     if (
         not word_schema
-        or not fix_schema
+        or not fixation_schema
         or data_module.validate_word_schema(word_schema)
-        or data_module.validate_fix_schema(fix_schema)
+        or data_module.validate_fixation_schema(fixation_schema)
     ):
         raise SystemExit("schema inference failed on these tables")
 
@@ -282,7 +279,7 @@ def _normalized_tables(
         ["norm.fixations", "norm.trial_id_composite"],
         lambda: (
             data_module.normalize(
-                data_fields.TableKind.FIXATIONS, fixations_raw, fix_schema
+                data_fields.TableKind.FIXATIONS, fixations_raw, fixation_schema
             ).frame
         ),
         rows_in=len(fixations_raw),

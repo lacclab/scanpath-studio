@@ -23,7 +23,11 @@ at the Technion and the University of Zurich.
 
 ## Cite Scanpath Studio
 
-Cite the software using its [Zenodo DOI](https://doi.org/10.5281/zenodo.22933884).
+If you use Scanpath Studio in your research, we ask that you acknowledge it in
+any resulting publication by citing its
+[Zenodo DOI](https://doi.org/10.5281/zenodo.22933884). This is a request, not a
+condition of the [license](#license).
+
 In the app, :material/help: **Help** → :material/info: **About & citation** → **Citation**
 gives the APA reference and a copyable BibTeX entry.
 Use `scanpath-studio cite` in a terminal or [`cite`][scanpath_studio.api.cite]
@@ -36,6 +40,14 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.
 
     print(software_citation())
     ```
+
+## License
+
+Scanpath Studio is free software under the
+[GNU General Public License v3](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE).
+Files you export can be
+[shared under any terms](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE);
+data, texts and images from others keep their own licenses.
 
 ## Sample data
 

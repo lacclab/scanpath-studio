@@ -94,8 +94,12 @@ def _windows(words: pd.DataFrame) -> tuple[Window, Window]:
 def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any]:
     """Each panel's plot settings, as the app spells them."""
     hidden = {
-        f"show_{layer}": False
-        for layer in ("fixations", "saccades", "raw_gaze", "heatmap", "order", "words")
+        "show_fixations": False,
+        "show_saccades": False,
+        "show_raw_gaze": False,
+        "show_heatmap": False,
+        "show_fixation_index": False,
+        "show_word_boxes": False,
     }
     view = {
         **hidden,

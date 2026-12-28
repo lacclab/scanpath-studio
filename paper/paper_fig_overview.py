@@ -3,7 +3,8 @@
 Produces ``fig_overview.pdf`` and ``fig_overview_preprocessing.pdf``, which also shows
 Preprocessing, crossed out (into paper/figures, or $PAPER_FIGURES_DIR). Scanpath Studio
 draws the trial panels from the made-up readings and the settings files in ``overview/``,
-so each can be opened in the app. The Analysis panels plot the OneStop questions in
+so each can be opened in the app; for Drift
+correction the script first moves the fixations down. The Analysis panels plot the OneStop questions in
 ``corpus_texts/``. Pass ``--inputs`` to write ``overview/`` again after changing the
 readings or a panel. The icons are Phosphor's (MIT), from the font file qtawesome ships.
 
@@ -35,6 +36,7 @@ from matplotlib.patches import FancyArrowPatch, Polygon
 import scanpath_studio as sps
 from scanpath_studio.figures import animation_export
 from scanpath_studio.figures.export import ExportOptions
+from scanpath_studio.figures.file_citation import stamp_file
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paper_fig_workflow as workflow
@@ -45,27 +47,27 @@ CORPUS = HERE / "corpus_texts"  # OneStop questions
 
 INK = "#111111"
 MUTED = "#555555"
-BLUE = "#0072B2"  # the app's own colors: fixations, saccades, a second reader
+BLUE = "#0072B2"  # the app's default colors for fixations and saccades
 PINK = "#CC79A7"
-ORANGE = "#D55E00"
+ORANGE = "#D55E00"  # a second reader, a change or a highlight
 RED = "#C8102E"  # the cross on Preprocessing
 BLOCKS = "#d9d9d9"  # redacted words
 
 # ---------------------------------------------------------------- inputs
 
-# Made-up texts short enough to read in a panel, and made-up readings of them:
-# (word number, where in the word from its left edge, duration in ms).
-TEXTS = {
-    "fox": ("The red fox", "ran home."),
+# A made-up text short enough to read in a panel, and each reader's made-up reading
+# of it: (word number, where in the word from its left edge, duration in ms).
+TEXT = ("The red fox", "ran home.")
+READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
+    "P1": (
+        (1, 0.45, 180),
+        (2, 0.45, 260),
+        (3, 0.5, 340),
+        (4, 0.4, 210),
+        (5, 0.35, 380),
+    ),
+    "P2": ((1, 0.7, 240), (3, 0.3, 200), (2, 0.6, 150), (5, 0.55, 300)),
 }
-READINGS: dict[tuple[str, str], tuple[str, tuple[tuple[int, float, int], ...]]] = {
-    ("P1", "Trial 1"): ("fox", (
-        (1, 0.45, 180), (2, 0.45, 260), (3, 0.5, 340), (4, 0.4, 210), (5, 0.35, 380),
-    )),
-    ("P2", "Trial 1"): ("fox", (
-        (1, 0.7, 240), (3, 0.3, 200), (2, 0.6, 150), (5, 0.55, 300),
-    )),
-}  # fmt: skip
 Y_OFFSET = (-7, 6, -4, 8, -5)  # px, so a line isn't ruler-straight
 SACCADE_MS = 30
 SAMPLE_MS = 4  # between two gaze samples
@@ -128,16 +130,16 @@ PANELS: dict[str, dict[str, Any]] = {
     "areas": {**TEXT_VIEW, **_window(zoom=0.94), "show_word_boxes": True},
     "drift": {**SCANPATH, "saccade_width": 7.0},
 }  # fmt: skip
-DRIFT_PX = 26  # how far below its line the Correct drift panel's gaze has slid
+DRIFT_PX = 26  # how far below its line the Drift correction panel's gaze has slid
 REPLAY_AT = 0.55  # s, the replay's moment in the figure
 
 
 def reading_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """The made-up texts and their readings, as Words and Fixations tables."""
     word_rows, fixation_rows = [], []
-    for (participant, trial), (text_id, reading) in READINGS.items():
-        ids = {"participant_id": participant, "trial_id": trial, "text_id": text_id}
-        boxes = _word_boxes(TEXTS[text_id])
+    for participant, reading in READINGS.items():
+        ids = {"participant_id": participant, "trial_id": "Trial 1", "text_id": "fox"}
+        boxes = _word_boxes(TEXT)
         for word_id, (word, line, x, y, width) in enumerate(boxes, start=1):
             word_rows.append(ids | {
                 "word_id": word_id, "text": word, "line_idx": line, "x": x, "y": y,
@@ -171,7 +173,7 @@ def _word_boxes(
 
 
 def _first_reading(table: pd.DataFrame) -> pd.DataFrame:
-    return table[table["participant_id"].eq("P1") & table["trial_id"].eq("Trial 1")]
+    return table[table["participant_id"].eq("P1")]
 
 
 def gaze_samples(fixations: pd.DataFrame) -> pd.DataFrame:
@@ -210,7 +212,7 @@ def _settings_file(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     options: dict[str, Any],
-    raw: pd.DataFrame | None = None,
+    raw: pd.DataFrame,
 ) -> dict[str, Any]:
     """The settings file the app writes for one trial drawn with ``options``:
     the export bundle's ``plot_config.json``."""
@@ -360,6 +362,7 @@ SUB_H = 0.19  # in, a group's name inside Visualization
 NAME_H = 0.17  # in, a panel's name under it
 ROW_GAP = 0.27  # in, between rows, where the arrows are
 PRE_W = 0.92  # in, the Preprocessing block
+GROUP_GAP = 0.24  # in, between two groups of panels
 PANEL_GAP = 0.11  # in, between two panels of a group
 Place = tuple[float, float]
 
@@ -384,17 +387,11 @@ class _Page(workflow._Canvas):
 
     def group(self, x: float, top: float, name: str) -> None:
         """A group's name inside Visualization, in italics as in Table 1."""
-        italic = font_manager.findfont(
-            font_manager.FontProperties(family="Carlito", style="italic")
-        )
-        self.line(
-            x,
-            top + 0.06,
-            name,
-            SUB,
-            color=INK,
-            fontproperties=font_manager.FontProperties(fname=italic),
-        )
+        italic = workflow._carlito()[0].with_name("Carlito-Italic.ttf")
+        if not italic.is_file():
+            raise SystemExit(f"The overview figure also needs {italic}.")
+        font = font_manager.FontProperties(fname=italic)
+        self.line(x, top + 0.06, name, SUB, color=INK, fontproperties=font)
 
     def icons(self, x: float, y: float, names: tuple[str, ...], size: float) -> None:
         """Icons side by side, centered on (x, y)."""
@@ -497,19 +494,18 @@ class _Page(workflow._Canvas):
                     )
             doc.save(out.with_suffix(".tmp.pdf"), garbage=4, deflate=True)
         out.with_suffix(".tmp.pdf").replace(out)
+        stamp_file(out)
 
 
-def _columns(
-    x: float, w: float, groups: list[int], group_gap: float = 0.24
-) -> tuple[float, list[list[float]]]:
+def _columns(x: float, w: float, groups: list[int]) -> tuple[float, list[list[float]]]:
     """Equal panels across ``w``, more space between groups than inside one."""
     n = sum(groups)
-    panel = (w - group_gap * (len(groups) - 1) - PANEL_GAP * (n - len(groups))) / n
+    panel = (w - GROUP_GAP * (len(groups) - 1) - PANEL_GAP * (n - len(groups))) / n
     out: list[list[float]] = []
     at = x
     for count in groups:
         out.append([at + k * (panel + PANEL_GAP) for k in range(count)])
-        at = out[-1][-1] + panel + group_gap
+        at = out[-1][-1] + panel + GROUP_GAP
     return panel, out
 
 

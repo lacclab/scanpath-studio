@@ -1,17 +1,17 @@
 # Usage stats
 
-## 2026-12-21
+## 2026-12-28
 
-- PyPI: yesterday 17 / last 7 days 481 / last 30 days 1301. Without mirrors (UTC days to 2026-12-20): last 7 days 481 vs previous 7 days 149 (+332).
-- PyPI split, last 30 days: 881 downloads on 11 release-window days, 420 on 19 other days. Median on non-release days: 17/day.
-- PyPI top OS (30d): Linux 58, Darwin 34. Top Python (30d): 3.11 46, 3.12 34, 3.14 8. Latest version 0.53.0, uploaded 2026-12-16 (5 days ago).
-- Desktop bundles (v0.53.0): ScanpathStudio-linux-x86_64.tar.gz 0 (+0), ScanpathStudio-macos-arm64.dmg 0 (+0), ScanpathStudio-windows-x86_64-setup.exe 0 (+0), ScanpathStudio-windows-x86_64.zip 1 (+1). All-time across releases: 297 (+9).
-- Repo: 9 (+0) stars / 0 (+0) forks / 1 (+0) watchers / 7 (-4) open issues+PRs.
-- Traffic, 14 days (2026-12-06 to 2026-12-19): 182 views (44 uniques); of 65 views on the top 10 pages, 33 maintainer pages, 17 home/docs, 15 other. 22265 clones (1870 uniques).
-- Clones split: CI 11258 (est.) + other 11007; 315 PRs opened over the same days.
-- Top referrers: github.com (4), Google (2), scanpath-studio-dev.streamlit.app (1). Top paths: / (home page) (17), /issues (10), /pulls (7).
-- Sample-data zip (sample-data-v1): 363 downloads (+291).
-- Flags: new releases since 2026-12-14: v0.51.0 (2026-12-14), v0.52.0 (2026-12-15), v0.53.0 (2026-12-16); pypistats /recent failed; recent figures computed from /overall. Changes are vs the 2026-12-14 snapshot.
+- PyPI: yesterday 90 / last 7 days 235 / last 30 days 1050. Without mirrors (UTC days to 2026-12-27): last 7 days 235 vs previous 7 days 481 (-246).
+- PyPI split, last 30 days: 486 downloads on 6 release-window days, 564 on 24 other days. Median on non-release days: 17/day.
+- PyPI top OS (30d): Linux 34, Darwin 18, Windows 3. Top Python (30d): 3.11 24, 3.12 18, 3.13 8. Latest version 0.54.0, uploaded 2026-12-27 (1 day ago).
+- Desktop bundles (v0.54.0): ScanpathStudio-linux-x86_64.tar.gz 1 (+1), ScanpathStudio-macos-arm64.dmg 2 (+2), ScanpathStudio-windows-x86_64-setup.exe 1 (+1), ScanpathStudio-windows-x86_64.zip 1 (+1). All-time across releases: 319 (+22).
+- Repo: 10 (+1) stars / 0 (+0) forks / 1 (+0) watchers / 3 (-4) open issues+PRs.
+- Traffic, 14 days (2026-12-14 to 2026-12-27): 173 views (32 uniques); of 76 views on the top 10 pages, 31 maintainer pages, 25 home/docs, 20 other. 16396 clones (1480 uniques).
+- Clones split: CI 8669 (est.) + other 7727; 199 PRs opened over the same days.
+- Top referrers: github.com (3), Google (2), DuckDuckGo (1). Top paths: / (home page) (25), /issues (11), /pulls (8).
+- Sample-data zips: sample-data-v1 566 downloads (+203), sample-data-v2 44 downloads (+44).
+- Flags: new releases since 2026-12-21: v0.54.0 (2026-12-27), pre-release sample-data-v2 (2026-12-27). No failed sources. Changes are vs the 2026-12-21 snapshot.
 
 Release window: a PyPI file was uploaded that UTC day or the day before. CI clones are estimated from Actions runs (a lower bound: run history has gaps); other clones still mix Claude cloud sessions, maintainers' local git and outside users.
 
@@ -19,13 +19,6 @@ Release window: a PyPI file was uploaded that UTC day or the day before. CI clon
 
 | date | PyPI downloads | release window | views | uniques | clones | CI clones (est.) | other clones | PRs opened |
 |---|---|---|---|---|---|---|---|---|
-| 2026-11-21 | 1 |  | 1 | 1 | 36 |  |  |  |
-| 2026-11-22 | 83 | yes | 47 | 3 | 379 |  |  |  |
-| 2026-11-23 | 105 | yes | 7 | 1 | 804 |  |  |  |
-| 2026-11-24 | 18 | yes | 39 | 2 | 2038 |  |  |  |
-| 2026-11-25 | 131 | yes | 9 | 3 | 1476 | 572 | 904 | 16 |
-| 2026-11-26 | 21 | yes | 4 | 2 | 516 | 255 | 261 | 7 |
-| 2026-11-27 | 127 | yes | 0 | 0 | 504 | 51 | 453 | 1 |
 | 2026-11-28 | 18 | yes | 7 | 2 | 71 | 16 | 55 | 0 |
 | 2026-11-29 | 4 |  | 0 | 0 | 56 | 0 | 56 | 0 |
 | 2026-11-30 | 18 |  | 1 | 1 | 57 | 22 | 35 | 1 |
@@ -42,10 +35,17 @@ Release window: a PyPI file was uploaded that UTC day or the day before. CI clon
 | 2026-12-11 | 7 |  | 2 | 2 | 464 | 2 | 462 | 0 |
 | 2026-12-12 | 17 |  | 15 | 2 | 2437 | 413 | 2024 | 13 |
 | 2026-12-13 | 17 |  | 31 | 1 | 1679 | 1138 | 541 | 29 |
-| 2026-12-14 | 90 | yes | 19 | 2 | 4725 | 3043 | 1682 | 83 |
-| 2026-12-15 | 194 | yes | 8 | 2 | 1692 | 332 | 1360 | 9 |
-| 2026-12-16 | 81 | yes | 20 | 4 | 1037 | 88 | 949 | 2 |
+| 2026-12-14 | 90 | yes | 19 | 2 | 4725 | 3284 | 1441 | 83 |
+| 2026-12-15 | 194 | yes | 8 | 2 | 1692 | 357 | 1335 | 9 |
+| 2026-12-16 | 81 | yes | 20 | 4 | 1037 | 94 | 943 | 2 |
 | 2026-12-17 | 13 | yes | 2 | 2 | 94 | 2 | 92 | 0 |
-| 2026-12-18 | 72 |  | 4 | 4 | 290 | 190 | 100 | 6 |
-| 2026-12-19 | 14 |  | 22 | 3 | 1259 | 889 | 370 | 26 |
-| 2026-12-20 | 17 |  |  |  |  |  |  |  |
+| 2026-12-18 | 72 |  | 4 | 4 | 290 | 205 | 85 | 6 |
+| 2026-12-19 | 14 |  | 22 | 3 | 1259 | 957 | 302 | 26 |
+| 2026-12-20 | 17 |  | 7 | 3 | 1070 | 366 | 704 | 6 |
+| 2026-12-21 | 9 |  | 14 | 3 | 859 | 588 | 271 | 11 |
+| 2026-12-22 | 10 |  | 7 | 6 | 1777 | 423 | 1354 | 10 |
+| 2026-12-23 | 41 |  | 0 | 0 | 91 | 20 | 71 | 0 |
+| 2026-12-24 | 4 |  | 12 | 4 | 572 | 422 | 150 | 9 |
+| 2026-12-25 | 57 |  | 11 | 4 | 1049 | 680 | 369 | 13 |
+| 2026-12-26 | 24 |  | 6 | 4 | 438 | 137 | 301 | 2 |
+| 2026-12-27 | 90 | yes | 41 | 4 | 1443 | 1134 | 309 | 22 |

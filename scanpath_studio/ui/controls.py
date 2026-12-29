@@ -2355,7 +2355,9 @@ def on_animation_change() -> None:
     ss = st.session_state
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
-    elif not (replay_draws_events() or ss.get("global_show_raw_gaze")):
+    elif not (
+        replay_draws_events() or spotlight_on() or ss.get("global_show_raw_gaze")
+    ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
 
@@ -6353,18 +6355,19 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
 
 
 def replay_draws_events() -> bool:
-    """Whether a replay would draw anything timed by the fixations."""
+    """Whether a replay would draw anything timed by the fixations, apart from
+    a gaze spotlight (`spotlight_on`)."""
     ss = st.session_state
     return bool(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or _word_replay_on()
-        or _spotlight_on()
     )
 
 
-def _spotlight_on() -> bool:
-    """A gaze spotlight can carry playback on its own: it follows the fixations."""
+def spotlight_on() -> bool:
+    """A gaze spotlight can carry playback on its own: it follows the fixations
+    of a reading whose raw gaze samples don't play."""
     return bool(st.session_state.get("global_gaze_spotlight"))
 
 
@@ -6388,7 +6391,7 @@ def _draw_layer_rows(
     """The Layers tab's rows: each layer's menu beside its switch."""
     ss = st.session_state
     carried = facts.has_fixations and (
-        (facts.has_words and _word_replay_on()) or _spotlight_on()
+        (facts.has_words and _word_replay_on()) or spotlight_on()
     )
     needs_path = facts.mode.animates and not facts.gaze_on and not carried
     last_replay_fix = needs_path and not ss.get("global_show_saccades", True)
@@ -8837,8 +8840,7 @@ def _rail_facts(
         or (
             has_fixations
             and (
-                ((primary_words or b_has_words) and _word_replay_on())
-                or _spotlight_on()
+                ((primary_words or b_has_words) and _word_replay_on()) or spotlight_on()
             )
         )
     ):

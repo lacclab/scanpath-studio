@@ -229,6 +229,48 @@ class TestTheBrowserGetsTheSameFrames:
         )
 
     @needs_node
+    @pytest.mark.parametrize("sampled", ["neither", "first", "both"])
+    @pytest.mark.parametrize("hold", [False, True])
+    def test_a_spotlight_follows_whatever_each_reading_plays(
+        self, sampled, hold, tmp_path
+    ):
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
+        from scanpath_studio.figures import plots, replay_frames
+
+        words, fixations = load_synthetic_data()
+        fixations = fixations.astype({"x": float, "y": float})
+        # Close enough for the two circles to overlap, and one without a place.
+        other = fixations.assign(x=fixations["x"] + 30, y=fixations["y"] + 11)
+        fixations.loc[fixations.index[2], "x"] = float("nan")
+        samples = fixations.assign(timestamp_ms=range(0, 60 * len(fixations), 60))
+        kwargs = dict(
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            autoplay=False,
+            fixations_b=other,
+            words_b=words,
+            show_raw_gaze=sampled != "neither",
+            raw_gaze=None if sampled == "neither" else samples,
+            raw_gaze_b=samples if sampled == "both" else None,
+            gaze_hold=hold,
+            anim_grid_step_ms=70,
+            gaze_spotlight=True,
+        )
+        full, _ = plots.build_scanpath_replay(words, fixations, **kwargs)
+        compact, _ = plots.build_scanpath_replay(
+            words, fixations, compact=True, **kwargs
+        )
+        page, script = plots.replay_page(compact)
+        expected = _as_written(full.to_dict()["frames"])
+        decoded = _decode(script, tmp_path, len(expected), page["layout"])["frames"]
+        assert _same(decoded, expected)
+        assert _same(
+            _as_written(replay_frames.expand_figure(compact.to_dict())["frames"]),
+            expected,
+        )
+
+    @needs_node
     def test_native_frame_template_keeps_full_fixation_opacity_on_a_sample_step(self):
         from scanpath_studio.dataio.synthetic import load_synthetic_data
         from scanpath_studio.figures import replay_frames

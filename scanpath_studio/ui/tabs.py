@@ -184,6 +184,7 @@ from scanpath_studio.figures.file_citation import (
 from scanpath_studio.figures.plots import (
     ARC_HEADROOM_META,
     COMPARE_FILTER_STYLE_KEYS,
+    SPOTLIGHT_NAME,
     TEXT_STYLE_FIELDS,
     FigureSettings,
     add_illustration_label,
@@ -205,6 +206,7 @@ from scanpath_studio.figures.plots import (
     replay_saccade_opacity,
     replay_size_key_range,
     set_replay_clock,
+    spotlight_fill,
     stimulus_image_settings,
     tagged_trace_layer,
 )
@@ -300,6 +302,7 @@ from scanpath_studio.ui.controls import (
     shadow_key_missing,
     shadow_widget_key,
     shown_compare_scanpaths,
+    spotlight_on,
     static_plot_view,
     viz_settings_from_state,
 )
@@ -7312,15 +7315,15 @@ def _plan_replay(
             if animation_settings.trail_fixations
             else {"trail_length": DEFAULT_TRAIL_LENGTH}
         ),
-        # So are the spotlight's size and shade.
+        # So is the spotlight's size.
         **(
             {}
             if animation_settings.gaze_spotlight
-            else {
-                "spotlight_size": DEFAULT_SPOTLIGHT_SIZE,
-                "spotlight_shade": DEFAULT_SPOTLIGHT_SHADE,
-            }
+            else {"spotlight_size": DEFAULT_SPOTLIGHT_SIZE}
         ),
+        # The shade's strength is a trace attribute, stamped in
+        # `finished_figure` like the saccades' opacity.
+        spotlight_shade=DEFAULT_SPOTLIGHT_SHADE,
         **({} if uses_gap else {"fixation_gap_ms": DEFAULT_FIXATION_GAP_MS}),
         **(
             {}
@@ -7462,6 +7465,10 @@ def _build_and_render_animation(
             opacity=replay_saccade_opacity(animation_settings),
             selector=dict(meta="saccades"),
         )
+        fig.update_traces(
+            fillcolor=spotlight_fill(animation_settings),
+            selector=dict(name=SPOTLIGHT_NAME),
+        )
         # A co-animation whose two size ranges differ has no one key.
         key_range = replay_size_key_range(
             animation_settings, trial_fixations, anim_inputs["fixations_b"]
@@ -7495,6 +7502,7 @@ def _build_and_render_animation(
         # Not in `anim_key` (the frames never read it), so the view keys on it.
         repr(normalize_legend_layout(animation_settings.legend_layout)),
         float(animation_settings.saccade_opacity),
+        float(animation_settings.spotlight_shade),
         # The title/caption styling is pinned out of `anim_key` and
         # stamped in `finished_figure`, so the view keys on it.
         tuple(figure_text_style(viz_settings).items()),
@@ -10799,21 +10807,30 @@ def _resolve_compare(
     samples_play = trial.samples_play or (
         trial.raw_shown and replays_b and window.timed_b is not None
     )
+    # With nothing else to play, the rail turns the fixations on. A spotlight
+    # alone reads those of the readings whose samples don't play.
+    events_play = replay_draws_events() or not samples_play
+    timed_by_fixations = [
+        frame
+        for frame, sampled in [
+            (_own_window(reading.fixations), trial.samples_play),
+            *(
+                [
+                    (
+                        window.fig_compare_fix,
+                        trial.raw_shown and window.timed_b is not None,
+                    ),
+                    *((m["fixations"], False) for m in b.extra_metas),
+                ]
+                if replays_b
+                else []
+            ),
+        ]
+        if events_play or (spotlight_on() and not sampled)
+    ]
     estimate_prompt = (
-        _estimate_prompt(
-            [
-                _own_window(reading.fixations),
-                *(
-                    [window.fig_compare_fix, *(m["fixations"] for m in b.extra_metas)]
-                    if replays_b
-                    else []
-                ),
-            ]
-        )
-        if animate
-        # With nothing else to play, the rail turns the fixations on.
-        and (replay_draws_events() or not samples_play)
-        and not st.session_state.get("global_estimate_onsets")
+        _estimate_prompt(timed_by_fixations)
+        if animate and not st.session_state.get("global_estimate_onsets")
         else ""
     )
     if estimate_prompt:
@@ -11835,8 +11852,18 @@ def _render_view_anim_info(
                 and figure.settings.show_text
                 and not figure.settings.redact_text
             )
-            or bool(viz_settings.get("gaze_spotlight"))
         )
+        if not show_events and viz_settings.get("gaze_spotlight"):
+            # A spotlight alone plays the fixations only where no samples do.
+            show_events = True
+            if trial.raw_shown and figure.window.timed_a is not None:
+                info_fixations = info_fixations.iloc[:0]
+            if (
+                trial.raw_shown
+                and info_compare_fix is not None
+                and cmp.window.timed_b is not None
+            ):
+                info_compare_fix = info_compare_fix.iloc[:0]
         timing_note = _replay_timing_note(
             _replayed_fixations(cmp, info_fixations, info_compare_fix),
             gap_ms,

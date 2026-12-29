@@ -4673,6 +4673,7 @@ def _check_render_drawing(
         mode.animates
         and args.show_fixations is False
         and args.show_saccades is False
+        and not (args.gaze_spotlight or args.highlight_current_word)
         and not (
             args.show_raw_gaze is not False
             and (_any_raw_gaze(args) or args.compare_raw_gaze)

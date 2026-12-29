@@ -4076,8 +4076,9 @@ def animate_scanpath(
             and animation_overrides.get("show_text", True)
             and not animation_overrides.get("redact_text", False)
         )
-        or animation_overrides.get("gaze_spotlight", False)
     )
+    # A spotlight follows the fixations unless samples are asked for.
+    spotlight = bool(animation_overrides.get("gaze_spotlight", False))
     reading_a = _select_replay_a(
         _ReplayRequestA(
             participant=participant,
@@ -4089,7 +4090,8 @@ def animate_scanpath(
         ),
         (words, fixations, raw_gaze),
         named=named,
-        positions_needed=show_events,
+        positions_needed=show_events
+        or (spotlight and not animation_overrides["show_raw_gaze"]),
     )
     request_b = _ReplayRequestB(
         trial=trial_b,
@@ -4110,7 +4112,7 @@ def animate_scanpath(
         reading_b,
         timed=(timed_a, timed_b),
         wants_b=request_b.wanted,
-        show_events=show_events,
+        show_events=show_events or spotlight,
     )
     if trial_b is not None:
         _render_replay_labels(

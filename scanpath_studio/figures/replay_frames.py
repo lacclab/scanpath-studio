@@ -447,18 +447,21 @@ def _gaze_position(run: dict[str, Any], time_ms: float) -> tuple[float, float] |
         until = run.get("valid_until")
         if i < 0 or (until is not None and time_ms >= until[i]):
             return None
-        return float(run["x"][i]), float(run["y"][i])
-    i = bisect_right(run["times"], time_ms) - 1
-    return None if i < 0 else (float(run["gaze"][0][i]), float(run["gaze"][1][i]))
+        x, y = run["x"][i], run["y"][i]
+    else:
+        i = bisect_right(run["times"], time_ms) - 1
+        if i < 0:
+            return None
+        x, y = run["gaze"][0][i], run["gaze"][1][i]
+    if x is None or y is None or not (math.isfinite(x) and math.isfinite(y)):
+        return None
+    return _tenth(x), _tenth(y)
 
 
 def _shade_around(
     light: dict[str, Any], gazes: list[tuple[float, float]]
 ) -> dict[str, list[float | None]]:
-    """The outline of the shaded box with a circle left out round each gaze.
-
-    Circles that overlap are cut where they meet, halfway between their
-    centers, so that together they leave out their union."""
+    """The outline of the shaded box with a circle left out round each gaze."""
     left, top, right, bottom = light["box"]
     xs: list[float | None] = [left, right, right, left, left]
     ys: list[float | None] = [top, top, bottom, bottom, top]
@@ -467,16 +470,47 @@ def _shade_around(
             continue
         xs.append(None)
         ys.append(None)
+        edges = (left - cx, top - cy, right - cx, bottom - cy)
+        others = [(ox - cx, oy - cy) for ox, oy in gazes if (ox, oy) != (cx, cy)]
         for ux, uy in light["ring"]:
-            reach = light["radius"]
-            for ox, oy in gazes:
-                dx, dy = ox - cx, oy - cy
-                toward = ux * dx + uy * dy
-                if toward > 0:
-                    reach = min(reach, (dx * dx + dy * dy) / (2 * toward))
-            xs.append(_tenth(min(right, max(left, cx + reach * ux))))
-            ys.append(_tenth(min(bottom, max(top, cy + reach * uy))))
+            px, py = _circle_point(
+                light["radius"] * ux, light["radius"] * uy, edges, others
+            )
+            xs.append(_tenth(min(right, max(left, cx + px))))
+            ys.append(_tenth(min(bottom, max(top, cy + py))))
     return {"x": xs, "y": ys}
+
+
+def _circle_point(
+    px: float,
+    py: float,
+    edges: tuple[float, float, float, float],
+    others: list[tuple[float, float]],
+) -> tuple[float, float]:
+    """Where a point of a circle goes, all measured from the circle's center.
+
+    Circles that overlap are cut where they meet, on the line halfway between
+    their centers, so that together they leave out their union: a point past
+    that line moves straight back onto it. Where several lines or the edge of the
+    screen cross, that can leave it past another one, and it is then drawn in
+    towards its center."""
+    left, top, right, bottom = edges
+    px, py = min(right, max(left, px)), min(bottom, max(top, py))
+    for dx, dy in others:
+        past = (px * dx + py * dy) / (dx * dx + dy * dy) - 0.5
+        if past > 0:
+            px, py = px - past * dx, py - past * dy
+    scale = 1.0
+    for dx, dy in others:
+        along = (px * dx + py * dy) / (dx * dx + dy * dy)
+        if along > 0.5:
+            scale = min(scale, 0.5 / along)
+    for p, low, high in ((px, left, right), (py, top, bottom)):
+        if p > high >= 0:
+            scale = min(scale, high / p)
+        elif p < low <= 0:
+            scale = min(scale, low / p)
+    return scale * px, scale * py
 
 
 def _move_spotlight(

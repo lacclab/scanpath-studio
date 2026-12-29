@@ -38,7 +38,7 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
   }
   // Where a reading that carries a spotlight looks now, or null: `_gaze_position`.
   function gazeOf(run) {
-    var i;
+    var i, x, y;
     if (run.sample_times) {
       if (selectedSample && selectedSample.run === run) {
         i = selectedSample.index;
@@ -47,11 +47,13 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
         i = upper(run.sample_times, ms) - 1;
         if (run.valid_until && ms >= run.valid_until[i]) { return null; }
       }
-      return i < 0 ? null : [run.x[i], run.y[i]];
+      x = run.x; y = run.y;
+    } else {
+      i = selectedFixation && selectedFixation.run === run ?
+        selectedFixation.index : upper(run.times, ms) - 1;
+      x = run.gaze[0]; y = run.gaze[1];
     }
-    i = selectedFixation && selectedFixation.run === run ?
-      selectedFixation.index : upper(run.times, ms) - 1;
-    return i < 0 ? null : [run.gaze[0][i], run.gaze[1][i]];
+    return i < 0 || x[i] == null || y[i] == null ? null : [tenth(x[i]), tenth(y[i])];
   }
   function tenth(v) { return Math.floor(v * 10 + 0.5) / 10; }
   // The shaded box with a circle left out round each gaze: `_shade_around`.
@@ -65,14 +67,26 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
       var seen = gazes.slice(0, i).some(function (o) { return o[0] === g[0] && o[1] === g[1]; });
       if (seen) { return; }
       sx.push(null); sy.push(null);
+      var others = gazes.map(function (o) { return [o[0] - g[0], o[1] - g[1]]; })
+        .filter(function (d) { return d[0] !== 0 || d[1] !== 0; });
       light.ring.forEach(function (u) {
-        var reach = light.radius;
-        gazes.forEach(function (o) {
-          var dx = o[0] - g[0], dy = o[1] - g[1], toward = u[0] * dx + u[1] * dy;
-          if (toward > 0) { reach = Math.min(reach, (dx * dx + dy * dy) / (2 * toward)); }
+        var px = Math.min(edge[2] - g[0], Math.max(edge[0] - g[0], light.radius * u[0]));
+        var py = Math.min(edge[3] - g[1], Math.max(edge[1] - g[1], light.radius * u[1]));
+        var scale = 1;
+        others.forEach(function (d) {
+          var past = (px * d[0] + py * d[1]) / (d[0] * d[0] + d[1] * d[1]) - 0.5;
+          if (past > 0) { px = px - past * d[0]; py = py - past * d[1]; }
         });
-        sx.push(tenth(Math.min(edge[2], Math.max(edge[0], g[0] + reach * u[0]))));
-        sy.push(tenth(Math.min(edge[3], Math.max(edge[1], g[1] + reach * u[1]))));
+        others.forEach(function (d) {
+          var along = (px * d[0] + py * d[1]) / (d[0] * d[0] + d[1] * d[1]);
+          if (along > 0.5) { scale = Math.min(scale, 0.5 / along); }
+        });
+        [[px, edge[0] - g[0], edge[2] - g[0]], [py, edge[1] - g[1], edge[3] - g[1]]].forEach(function (p) {
+          if (p[0] > p[2] && p[2] >= 0) { scale = Math.min(scale, p[2] / p[0]); }
+          else if (p[0] < p[1] && p[1] <= 0) { scale = Math.min(scale, p[1] / p[0]); }
+        });
+        sx.push(tenth(Math.min(edge[2], Math.max(edge[0], g[0] + scale * px))));
+        sy.push(tenth(Math.min(edge[3], Math.max(edge[1], g[1] + scale * py))));
       });
     });
     data[light.slot] = Object.assign({}, data[light.slot], {x: sx, y: sy});

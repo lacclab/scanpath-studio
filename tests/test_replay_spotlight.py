@@ -129,6 +129,14 @@ def test_two_readers_circles_leave_out_their_union():
     lens = 2 * radius**2 * math.acos(0.5) - radius / 2 * math.sqrt(3) * radius
     union = abs(_area(first)) + abs(_area(second))
     assert union == pytest.approx(2 * circle - lens, rel=0.02)
+    # Nearby gazes leave no shaded wedge where the circles meet.
+    for apart in (0.1, 0.2, 0.4):
+        gap = apart * radius
+        lens = 2 * radius**2 * math.acos(apart / 2) - gap / 2 * math.sqrt(
+            4 * radius**2 - gap**2
+        )
+        union = sum(abs(_area(ring)) for ring in _drawn_apart(gap))
+        assert union == pytest.approx(2 * circle - lens, rel=0.01)
     # Two readers on one point share a circle.
     assert len(_drawn_apart(0)) == 1
 
@@ -157,6 +165,45 @@ def test_the_spotlight_alone_can_carry_a_replay():
     )
     assert len(fig.frames) > 1
     assert len(_frame(fig, 0)) == 2
+
+
+def test_a_fixation_without_a_position_leaves_nothing_clear():
+    _, fixations = synthetic.load_synthetic_data()
+    fixations = fixations.astype({"x": float})
+    fixations.loc[fixations.index[1], "x"] = float("nan")
+    run = api.animate_scanpath(
+        None, fixations, synthetic.PARTICIPANT, synthetic.TRIAL, gaze_spotlight=True
+    )
+    onsets = fixations["timestamp_ms"] - fixations["timestamp_ms"].iloc[0]
+    assert len(_frame(run, onsets.iloc[0])) == 2
+    assert len(_frame(run, onsets.iloc[2])) == 2
+    assert len(_frame(run, onsets.iloc[1])) == 1
+
+
+def test_a_spotlight_on_samples_needs_no_fixation_times():
+    words, fixations = synthetic.load_synthetic_data()
+    samples = fixations.iloc[:3].assign(timestamp_ms=[0, 10, 20])
+    fig = api.animate_scanpath(
+        words,
+        fixations.drop(columns="timestamp_ms"),
+        raw_gaze=samples,
+        show_fixations=False,
+        show_saccades=False,
+        gaze_spotlight=True,
+    )
+    assert fig.layout.meta["scanpath_frame_times_ms"][-1] == 20
+    assert len(_frame(fig, 0)) == 2
+
+
+def test_render_takes_the_spotlight_alone(tmp_path):
+    from scanpath_studio import cli
+
+    out = tmp_path / "replay.html"
+    alone = ["--animate", "--no-fixations", "--no-saccades"]
+    cli.main(["render", "--sample", *alone, "--gaze-spotlight", "-o", str(out)])
+    assert "Gaze spotlight" in out.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit, match="nothing to replay"):
+        cli.main(["render", "--sample", *alone, "-o", str(out)])
 
 
 @pytest.mark.parametrize(

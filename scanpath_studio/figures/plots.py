@@ -8732,8 +8732,12 @@ def _render_scanpath_animation(
         and settings.show_text
         and not settings.redact_text
     )
-    if not (show_fixations or show_saccades or follow_words or settings.gaze_spotlight):
-        all_fixations = [None if f is None else f.iloc[:0] for f in all_fixations]
+    if not (show_fixations or show_saccades or follow_words):
+        # Only a spotlight still reads the fixations, where no samples play.
+        all_fixations = [
+            f if f is None or (settings.gaze_spotlight and gaze is None) else f.iloc[:0]
+            for f, gaze in zip(all_fixations, samples)
+        ]
     view = _replay_view(all_fixations, all_words, samples, settings)
     stimulus_words = _replay_stimulus_words(
         words, all_fixations, all_words, samples, settings=settings
@@ -9039,6 +9043,15 @@ def _cast_replay(
     return _ReplayCast(canvas, words, specs, styles, sample_clocks, dual)
 
 
+#: The trace that shades the screen around the current gaze.
+SPOTLIGHT_NAME = "Gaze spotlight"
+
+
+def spotlight_fill(settings: FigureSettings) -> str:
+    """The color of the gaze spotlight's shade, which no frame restates."""
+    return color_with_alpha(SPOTLIGHT_SHADE_COLOR, settings.spotlight_shade)
+
+
 def _add_spotlight(
     scene: _ReplayCast, view: _ReplayView, shapes: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -9057,9 +9070,9 @@ def _add_spotlight(
         mode="lines",
         line=dict(width=0),
         fill="toself",
-        fillcolor=color_with_alpha(SPOTLIGHT_SHADE_COLOR, settings.spotlight_shade),
+        fillcolor=spotlight_fill(settings),
         showlegend=False,
-        name="Gaze spotlight",
+        name=SPOTLIGHT_NAME,
         meta={"scanpath_layer": "labels", "scanpath_role": "spotlight"},
         hoverinfo="skip",
     )
@@ -9276,7 +9289,10 @@ def _aim_spotlight(
     for spec, run in zip(scene.specs, readings):
         if spec["side"] not in sampled:
             run["spotlight"] = light
-            run["gaze"] = [spec["ordered"][axis].tolist() for axis in ("x", "y")]
+            run["gaze"] = [
+                [v if math.isfinite(v) else None for v in spec["ordered"][axis]]
+                for axis in ("x", "y")
+            ]
     for run in readings[len(scene.specs) :]:
         run["spotlight"] = light
 

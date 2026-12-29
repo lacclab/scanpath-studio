@@ -64,6 +64,10 @@ class _CheckboxArgs(TypedDict, total=False):
     value: bool
 
 
+#: How far `Form.indented` sets a caption in, as a share of the title column.
+INDENT_SHARE = 0.12
+
+
 @dataclass(frozen=True)
 class Form:
     """The rail's ``label | field`` grid: the title column's share of a row,
@@ -148,6 +152,16 @@ class Form:
         row_label(_HERE, title, self.grey(False, help)[1])
         return self
 
+    def group(self, title: str, slug: str) -> None:
+        """The title of a popover's group of rows, under a line that sets the
+        group apart from the rows above it."""
+        row_label(st.container(key=f"rail_group_{slug}"), title, emphasis=True)
+
+    def indented(self, caption: str, help: str | None = None) -> DeltaGenerator:
+        """The field of a setting that belongs to the row above it. Its caption
+        is set in a little and quieter."""
+        return self.sub(caption, help, section_share=INDENT_SHARE)
+
     def check(
         self,
         title: str,
@@ -230,15 +244,15 @@ def split_row(host: DeltaGenerator, *weights: float) -> list[DeltaGenerator]:
 
 
 @contextmanager
-def popover_rows(slug: str) -> Generator[Form]:
+def popover_rows(slug: str, *, label_w: float = POPOVER_LABEL_W) -> Generator[Form]:
     """Lay a rail popover's rows out as a form.
 
-    The popovers' title column (`POPOVER_LABEL_W`) and a keyed container,
+    The popovers' title column (``label_w``) and a keyed container,
     ``rail_rows_<slug>``, that `styles.py` spaces the rows of apart — the same
     for every popover.
     """
     with (
-        using_form(replace(current_form(), label_w=POPOVER_LABEL_W)) as form,
+        using_form(replace(current_form(), label_w=label_w)) as form,
         st.container(key=f"rail_rows_{slug}"),
     ):
         yield form

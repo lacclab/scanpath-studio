@@ -2029,6 +2029,9 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "gaze_spotlight",
+        "spotlight_size",
+        "spotlight_shade",
         "estimate_onsets",
         "fixation_gap_ms",
         "anim_grid_step_ms",
@@ -4670,6 +4673,7 @@ def _check_render_drawing(
         mode.animates
         and args.show_fixations is False
         and args.show_saccades is False
+        and not (args.gaze_spotlight or args.highlight_current_word)
         and not (
             args.show_raw_gaze is not False
             and (_any_raw_gaze(args) or args.compare_raw_gaze)
@@ -7029,6 +7033,7 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         *SELECTION_STATE_KEYS,
         "gaze_hold",
         "gaze_fade",
+        "gaze_spotlight",
         "frame_cap",
         "grow_fixations",
         "grow_start",
@@ -7040,6 +7045,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "proof_width_mm",
         "scale",
         "separable_layers",
+        "spotlight_shade",
+        "spotlight_size",
         "stimulus_image",
         "stimulus_image_origin",
         "stimulus_image_size",

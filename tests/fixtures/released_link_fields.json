@@ -49,7 +49,9 @@
     "word_box_line_opacity": "global_word_box_line_opacity",
     "x_tick_step": "global_x_tick_step",
     "y_tick_step": "global_y_tick_step",
-    "raw_gaze_colorbar_length": "global_raw_gaze_colorbar_length"
+    "raw_gaze_colorbar_length": "global_raw_gaze_colorbar_length",
+    "spotlight_shade": "global_spotlight_shade",
+    "spotlight_size": "global_spotlight_size"
   },
   "FLOAT_RANGE": {
     "chart_x_range": "global_chart_x_range",
@@ -162,7 +164,8 @@
     "trail_fixations": "global_trail_fixations",
     "use_stimulus_font_pt": "global_use_stimulus_font_pt",
     "show_raw_gaze_colorbar": "global_show_raw_gaze_colorbar",
-    "raw_gaze_colorbar_length_auto": "global_raw_gaze_colorbar_length_auto"
+    "raw_gaze_colorbar_length_auto": "global_raw_gaze_colorbar_length_auto",
+    "gaze_spotlight": "global_gaze_spotlight"
   },
   "VALUE": {
     "align_algorithm": "global_align_algorithm",

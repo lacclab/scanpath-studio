@@ -3927,6 +3927,8 @@ def animate_scanpath(
     or to replay a samples-only recording. Set ``highlight_current_word=True``
     to outline each assigned word during its fixation. Keep the word labels
     visible. With both dots and lines off the words alone can carry the replay.
+    Set ``gaze_spotlight=True`` to shade the screen except a circle around the
+    current gaze.
 
     **Two scanpaths.** ``trial_b`` co-animates a second trial, like the app's Animate +
     Compare. Both readings are drawn in A's coordinates, so a co-animation is an
@@ -4075,6 +4077,8 @@ def animate_scanpath(
             and not animation_overrides.get("redact_text", False)
         )
     )
+    # A spotlight follows the fixations unless samples are asked for.
+    spotlight = bool(animation_overrides.get("gaze_spotlight", False))
     reading_a = _select_replay_a(
         _ReplayRequestA(
             participant=participant,
@@ -4086,7 +4090,8 @@ def animate_scanpath(
         ),
         (words, fixations, raw_gaze),
         named=named,
-        positions_needed=show_events,
+        positions_needed=show_events
+        or (spotlight and not animation_overrides["show_raw_gaze"]),
     )
     request_b = _ReplayRequestB(
         trial=trial_b,
@@ -4107,7 +4112,7 @@ def animate_scanpath(
         reading_b,
         timed=(timed_a, timed_b),
         wants_b=request_b.wanted,
-        show_events=show_events,
+        show_events=show_events or spotlight,
     )
     if trial_b is not None:
         _render_replay_labels(
@@ -8549,6 +8554,7 @@ def app_link(
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
             ``grow_fixations``, ``fade_fixations``, ``grow_start``,
             ``fade_opacity``, ``trail_fixations``, ``trail_length``,
+            ``gaze_spotlight``, ``spotlight_size``, ``spotlight_shade``,
             ``estimate_onsets``, ``fixation_gap_ms``, ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
             value, except where it is a choice of its own (``heatmap_metric``
             counts fixations, ``fixation_flags`` turns them off). A link carries

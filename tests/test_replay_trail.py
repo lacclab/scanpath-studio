@@ -88,3 +88,36 @@ def test_the_playback_menu_offers_the_trail():
     assert not at.exception
     assert at.session_state["global_trail_fixations"] is True
     assert not at.number_input(key=editor_key(at, "global_trail_length")).disabled
+
+
+def test_the_playback_menu_shows_every_setting_before_any_is_on():
+    """A setting that has no effect yet is drawn greyed, not left out."""
+    from streamlit.testing.v1 import AppTest
+
+    from tests.conftest import APP_SCRIPT, editor_key
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.query_params["ui"] = "full"
+    at.run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
+    assert not at.exception
+    greyed = {
+        field.label: field.disabled
+        for kind in (at.checkbox, at.number_input, at.selectbox)
+        for field in kind
+    }
+    waiting = {
+        "Shade",
+        "Spotlight size",
+        "Start size",
+        "Faded opacity",
+        "Fixations kept",
+        "Gaze history",
+        "Trail length (ms)",
+        "Hold last point",
+        "Fade by age",
+        "Estimate missing",
+        "Fixation gap (ms)",
+    }
+    assert waiting <= greyed.keys()
+    assert all(greyed[label] for label in waiting)

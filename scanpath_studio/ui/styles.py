@@ -636,10 +636,10 @@ def get_app_css() -> str:
     div[data-testid="stPopoverBody"]:has(.st-key-wizard_guide_replay) {
         min-width: 0;
     }
-    /* *Playback settings* grows and shrinks as its boxes are ticked; a fixed
-       width keeps a long caption from moving its rows sideways too. */
+    /* *Playback settings* puts a box and its amount on one row, so it is wider;
+       a fixed width keeps a long caption from moving its rows sideways. */
     div[data-testid="stPopoverBody"]:has(.st-key-rail_rows_animation) {
-        width: min(28rem, 90vw);
+        width: min(32rem, 90vw);
     }
     div[data-testid="stPopoverBody"] p { line-height: 1.45; }
 

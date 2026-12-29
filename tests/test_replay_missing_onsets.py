@@ -308,24 +308,22 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
         assert not at.exception
 
     def field():
-        shown = [n for n in at.number_input if n.label == "Fixation gap (ms)"]
-        return shown[0] if shown else None
+        return at.number_input(key=editor_key(at, "global_fixation_gap_ms"))
 
     def estimate():
-        shown = [c for c in at.checkbox if c.label == "Estimate missing ones"]
-        return shown[0] if shown else None
+        return at.checkbox(key=editor_key(at, "global_estimate_onsets"))
 
     def notes():
         return [c.value for c in at.caption if "fixation start times" in c.value]
 
     pick("recorded")
-    assert field() is None and estimate() is None
+    assert field().disabled and estimate().disabled
     assert notes() == []
     pick("untimed")
     # No replay until the reader allows estimated times.
     asked = [w.value for w in at.warning if "needs estimated ones" in w.value]
     assert len(asked) == 1 and "Your data does not change" in asked[0]
-    assert notes() == [] and field() is None
+    assert notes() == [] and field().disabled
     assert not estimate().disabled
     at.button(key="allow_estimated_onsets").click().run()
     assert not at.exception

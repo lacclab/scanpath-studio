@@ -341,6 +341,7 @@ from scanpath_studio.ui.rail_form import (
     gated_help,
     plot_popover_on_change,
     popover_rows,
+    split_row,
 )
 from scanpath_studio.ui.styles import widen_menu
 from scanpath_studio.ui.trial_filters_ui import (
@@ -6340,9 +6341,13 @@ _ANIM_QUALITY_PRESETS = {
     # High-fidelity review/export: noticeably smoother than the 100 ms grid.
     "Fine": (40, 900),
 }
-#: A Playback-settings checkbox row: its sentence of a label ("Grow over its
-#: duration") takes the field, with the end of the line left empty.
+#: A Playback-settings checkbox row with nothing beside the box: its label takes
+#: the field, with the end of the line left empty.
 _ANIM_CHECK_W = (0.76, 0.24)
+#: A row with a box's amount: ``☑ label | slider | number box``, and the same
+#: line with one field after the box.
+_ANIM_AMOUNT_W = (0.45, 0.34, 0.21)
+_ANIM_PAIR_W = (0.45, 0.55)
 
 
 def _timed_trial_samples(samples: pd.DataFrame, side: str) -> pd.DataFrame | None:
@@ -6616,8 +6621,10 @@ def _replay_timing_note(
             f"of order, so {layout}."
         )
     if sentences and not gap_ms:
-        action = "Switch to Full to add" if essentials else "Add"
-        sentences.append(f"{action} a **Fixation gap** in Playback settings.")
+        action = "Switch to Full to set" if essentials else "Set"
+        sentences.append(
+            f"{action} the **Gap** beside Start times in Playback settings."
+        )
     if paced:
         sentences.append(
             f"Without durations, each fixation plays for {NOMINAL_FIXATION_MS:.0f} ms."
@@ -8213,50 +8220,54 @@ def _render_playback_settings(
     while the view is static).
     """
     anim_disabled = not facts.animate
-    with menu, popover_rows("animation") as form:
+    with menu, popover_rows("animation", label_w=0.23) as form:
         st.session_state.setdefault("single_playback_speed", _ANIM_DEFAULT_SPEED)
         if facts.gate:
             st.caption(facts.gate)
-        playback_speed = form.field(
-            "select_slider",
+        speed_col, autoplay_col = form.row(
+            "Speed",
+            "At ×1 one second of reading time takes one second to play. "
+            "**Autoplay** starts the replay when you open the reading.",
+            split=(0.68, 0.32),
+        )
+        playback_speed = ModelMenu().draw(
+            speed_col.select_slider,
             "Playback speed",
-            display="Speed",
             options=PLAYBACK_SPEED_OPTIONS,
             format_func=lambda x: f"×{x:g}",
             key="single_playback_speed",
-            editor=ModelMenu(),
             disabled=anim_disabled,
-            help="At ×1 one second of reading time takes one second to play.",
+            label_visibility="collapsed",
+        )
+        ModelMenu().draw(
+            autoplay_col.checkbox,
+            "Autoplay",
+            key="global_autoplay",
+            disabled=anim_disabled,
         )
         # The duration depends on both readings when comparing.
         anim_timing_slot = st.container() if facts.animate else None
-        form.check(
-            "Autoplay",
-            "Start the replay when you open the reading.",
-            label="Play on load",
-            split=_ANIM_CHECK_W,
-            key="global_autoplay",
-            editor=ModelMenu(),
-            disabled=anim_disabled,
-        )
         _playback_current_rows(form, facts)
         _playback_earlier_rows(form, facts)
-        if facts.has_gaze_clock:
-            _playback_gaze_rows(form, facts)
-        if facts.lacks_onsets:
-            _playback_start_time_rows(form, facts)
-        form.group("Frames", "playback_frames")
+        _playback_gaze_rows(form, facts)
+        form.group("Timing", "playback_timing")
+        _playback_start_time_row(form, facts)
         anim_frames_slot = _playback_frame_rows(form, facts)
     return playback_speed, anim_timing_slot, anim_frames_slot
 
 
 def _playback_slider(
-    form: Form, caption: str, label: str, field: str, help: str, *, disabled: bool
+    cells: Sequence[DeltaGenerator],
+    label: str,
+    field: str,
+    help: str,
+    *,
+    disabled: bool,
 ) -> None:
-    """A slider for the figure setting ``field``, under the box it belongs to."""
+    """The slider and number box of the figure setting ``field``."""
     low, high = field_bounds(field)
     numeric_slider(
-        form.indented(caption, help),
+        cells,
         label,
         key=f"global_{field}",
         min_value=low,
@@ -8270,38 +8281,42 @@ def _playback_slider(
 
 def _playback_current_rows(form: Form, facts: _PlaybackFacts) -> None:
     """What makes the current gaze stand out: the spotlight, the current word
-    and a fixation that grows. A box's own settings show while it is ticked."""
+    and a fixation that grows. Each box shares its row with its amount, greyed
+    while the box is off."""
     ss = st.session_state
     anim_disabled = not facts.animate
     form.group("Current gaze", "playback_current")
-    form.check(
+    _, *shade_cells = form.check(
         "Spotlight",
         "Keep a circle around the current gaze clear and shade the rest of the "
         "screen. It follows the raw gaze point while **Raw gaze** is shown, "
-        "otherwise the current fixation.",
+        "otherwise the current fixation. The slider sets how dark the rest gets: "
+        "0 leaves it as it is, 1 is black.",
         label="Shade the rest",
-        split=_ANIM_CHECK_W,
+        split=_ANIM_AMOUNT_W,
         key="global_gaze_spotlight",
         editor=ModelMenu(),
         disabled=anim_disabled,
     )
-    if ss.get("global_gaze_spotlight"):
-        _playback_slider(
-            form,
-            "Size",
-            "Spotlight size",
-            "spotlight_size",
-            "The circle's width as a share of the screen's width.",
-            disabled=anim_disabled,
-        )
-        _playback_slider(
-            form,
-            "Shade",
-            "Shade",
-            "spotlight_shade",
-            "How dark the rest of the screen gets: 0 leaves it as it is, 1 is black.",
-            disabled=anim_disabled,
-        )
+    spotlight_off = not ss.get("global_gaze_spotlight")
+    _playback_slider(
+        shade_cells,
+        "Shade",
+        "spotlight_shade",
+        "How dark the rest of the screen gets.",
+        disabled=anim_disabled or spotlight_off,
+    )
+    size_help = "The circle's width as a share of the screen's width." + (
+        " Used only with **Shade the rest** on." if spotlight_off else ""
+    )
+    _, *size_cells = split_row(form.indented("Size", size_help), *_ANIM_AMOUNT_W)
+    _playback_slider(
+        size_cells,
+        "Spotlight size",
+        "spotlight_size",
+        size_help,
+        disabled=anim_disabled or spotlight_off,
+    )
     form.check(
         "Word",
         "Highlight the assigned word until the fixation ends. Gaps and "
@@ -8316,92 +8331,95 @@ def _playback_current_rows(form: Form, facts: _PlaybackFacts) -> None:
     # Growing restyles the markers, so it does nothing while fixations are
     # hidden or drawn as a glyph (♥, a text layer).
     marks_reason = facts.marks_reason
-    form.check(
+    _, *start_cells = form.check(
         "Fixation",
-        "The current fixation starts small and reaches its "
-        "full size when its duration has passed."
-        + (f" {marks_reason}" if marks_reason else ""),
-        label="Grow over its duration",
-        split=_ANIM_CHECK_W,
+        "The current fixation starts small and reaches its full size when its "
+        "duration has passed. The slider sets the share of its full size it "
+        "starts at." + (f" {marks_reason}" if marks_reason else ""),
+        label="Grow from size",
+        split=_ANIM_AMOUNT_W,
         key="global_grow_fixations",
         editor=ModelMenu(),
         disabled=anim_disabled or bool(marks_reason),
     )
-    if ss.get("global_grow_fixations"):
-        _playback_slider(
-            form,
-            "Start size",
-            "Start size",
-            "grow_start",
-            "The share of its full size a fixation starts at: 0.15 starts at 15 %.",
-            disabled=anim_disabled or bool(marks_reason),
-        )
+    _playback_slider(
+        start_cells,
+        "Start size",
+        "grow_start",
+        "The share of its full size a fixation starts at: 0.15 starts at 15 %.",
+        disabled=anim_disabled
+        or bool(marks_reason)
+        or not ss.get("global_grow_fixations"),
+    )
 
 
 def _playback_earlier_rows(form: Form, facts: _PlaybackFacts) -> None:
     """Fading the fixations before the current one, and keeping only the last
-    few. A box's own setting shows while it is ticked."""
+    few. Each box shares its row with its amount, greyed while the box is off."""
     ss = st.session_state
     anim_disabled = not facts.animate
     marks_reason = facts.marks_reason
     form.group("Earlier fixations", "playback_earlier")
-    form.check(
+    _, *fade_cells = form.check(
         "Fade",
-        "Draw the fixations before the current one, their "
-        "numbers and the saccades faded, so the current fixation "
-        "stands out." + (f" {marks_reason}" if marks_reason else ""),
-        label="Draw them fainter",
-        split=_ANIM_CHECK_W,
+        "Draw the fixations before the current one, their numbers and the "
+        "saccades faded, so the current fixation stands out. The slider sets the "
+        "share of their opacity they keep: 0 hides them, 1 leaves them as they "
+        "are." + (f" {marks_reason}" if marks_reason else ""),
+        label="Draw at opacity",
+        split=_ANIM_AMOUNT_W,
         key="global_fade_fixations",
         editor=ModelMenu(),
         disabled=anim_disabled or bool(marks_reason),
     )
-    if ss.get("global_fade_fixations"):
-        _playback_slider(
-            form,
-            "Opacity",
-            "Faded opacity",
-            "fade_opacity",
-            "The share of its opacity what has faded keeps: 0 hides it, 1 "
-            "leaves it as it is.",
-            disabled=anim_disabled or bool(marks_reason),
-        )
+    _playback_slider(
+        fade_cells,
+        "Faded opacity",
+        "fade_opacity",
+        "The share of its opacity what has faded keeps.",
+        disabled=anim_disabled
+        or bool(marks_reason)
+        or not ss.get("global_fade_fixations"),
+    )
     # A trail hides markers and saccades rather than restyling them, so it
     # works with a glyph shape and with the saccades alone.
-    form.check(
+    _, kept_col = form.check(
         "Trail",
         "Keep only the last few fixations before the current one, with their "
-        "numbers and the saccades between them. Older ones disappear.",
-        label="Keep only the last few",
-        split=_ANIM_CHECK_W,
+        "numbers and the saccades between them. Older ones disappear. 0 keeps "
+        "only the current one.",
+        label="Keep only the last",
+        split=_ANIM_PAIR_W,
         key="global_trail_fixations",
         editor=ModelMenu(),
         disabled=anim_disabled,
     )
-    if ss.get("global_trail_fixations"):
-        low, high = field_bounds("trail_length")
-        text = (
-            "How many fixations before the current one stay drawn. 0 keeps "
-            "only the current one."
-        )
-        ModelMenu().draw(
-            form.indented("How many", text).number_input,
-            "Fixations kept",
-            min_value=low,
-            max_value=high,
-            step=1,
-            key="global_trail_length",
-            disabled=anim_disabled,
-            help=text,
-            label_visibility="collapsed",
-        )
+    low, high = field_bounds("trail_length")
+    ModelMenu().draw(
+        kept_col.number_input,
+        "Fixations kept",
+        min_value=low,
+        max_value=high,
+        step=1,
+        key="global_trail_length",
+        disabled=anim_disabled or not ss.get("global_trail_fixations"),
+        label_visibility="collapsed",
+    )
 
 
 def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """Which gaze samples show, and the settings that go with that choice."""
+    """Which gaze samples show, and the settings that go with that choice,
+    greyed for the choices they don't affect."""
     untimed = all(timed is None for timed in facts.timed)
-    gaze_disabled = not facts.animate or not facts.raw_gaze_shown or untimed
-    if not facts.raw_gaze_shown:
+    gaze_disabled = (
+        not facts.animate
+        or not facts.has_gaze_clock
+        or not facts.raw_gaze_shown
+        or untimed
+    )
+    if not facts.has_gaze_clock:
+        gaze_reason = "This reading has no raw gaze. "
+    elif not facts.raw_gaze_shown:
         gaze_reason = "Turn on **Raw gaze** to use this. "
     elif facts.animate and untimed:
         gaze_reason = "These samples have no recorded times. "
@@ -8409,91 +8427,104 @@ def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
         gaze_reason = ""
     gaze_modes = {
         "current": "Current point",
-        "trail": "Trail",
+        "trail": "Trail (ms)",
         "all": "Full history",
     }
     form.group("Raw gaze", "playback_gaze")
-    gaze_mode = form.field(
-        "selectbox",
+    mode_col, trail_col = form.row(
+        "Show",
+        gaze_reason
+        + "Show the latest measured point, a moving time window, or all points "
+        "reached so far. The box sets the length of the **Trail** in milliseconds "
+        "of recording time; playback speed and frame spacing do not change it.",
+        split=_ANIM_PAIR_W,
+    )
+    gaze_mode = ModelMenu().draw(
+        mode_col.selectbox,
         "Gaze history",
-        display="Show",
         options=list(gaze_modes),
         format_func=gaze_modes.get,
         key="global_gaze_history",
-        editor=ModelMenu(),
         disabled=gaze_disabled,
-        help=gaze_reason
-        + "Show the latest measured point, a moving time window, or all points reached so far.",
+        label_visibility="collapsed",
     )
-    if gaze_disabled:
-        return
-    if gaze_mode == "current":
-        form.check(
-            "Tracking gaps",
-            "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
-            label="Hold last point",
-            split=_ANIM_CHECK_W,
-            key="global_gaze_hold",
-            editor=ModelMenu(),
-        )
-        return
-    if gaze_mode == "trail":
-        st.session_state.setdefault("global_gaze_trail_ms", 250)
-        form.field(
-            "number_input",
-            "Trail length (ms)",
-            min_value=1,
-            max_value=60000,
-            step=1,
-            key="global_gaze_trail_ms",
-            editor=ModelMenu(),
-            help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
-        )
-    form.check(
-        "Earlier samples",
-        "Reduce the opacity of older points, down to one fifth of the layer opacity.",
-        label="Fade by age",
-        split=_ANIM_CHECK_W,
-        key="global_gaze_fade",
+    st.session_state.setdefault("global_gaze_trail_ms", 250)
+    ModelMenu().draw(
+        trail_col.number_input,
+        "Trail length (ms)",
+        min_value=1,
+        max_value=60000,
+        step=1,
+        key="global_gaze_trail_ms",
+        disabled=gaze_disabled or gaze_mode != "trail",
+        label_visibility="collapsed",
+    )
+    _, fade_col = form.check(
+        "Samples",
+        gaze_reason
+        + "**Hold last point** keeps the last measured position of the **Current "
+        "point** visible during a blink or a gap. With this off, the point "
+        "disappears at an invalid sample or after three typical sampling "
+        "intervals. **Fade by age** reduces the opacity of a trail's or a full "
+        "history's older points, down to one fifth of the layer opacity.",
+        label="Hold last point",
+        split=_ANIM_PAIR_W,
+        key="global_gaze_hold",
         editor=ModelMenu(),
+        disabled=gaze_disabled or gaze_mode != "current",
     )
-    if any(g is not None and len(g) > 2000 for g in facts.timed):
+    ModelMenu().draw(
+        fade_col.checkbox,
+        "Fade by age",
+        key="global_gaze_fade",
+        disabled=gaze_disabled or gaze_mode == "current",
+    )
+    if (
+        not gaze_disabled
+        and gaze_mode != "current"
+        and any(g is not None and len(g) > 2000 for g in facts.timed)
+    ):
         st.caption(
             "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
         )
 
 
-def _playback_start_time_rows(form: Form, facts: _PlaybackFacts) -> None:
+def _playback_start_time_row(form: Form, facts: _PlaybackFacts) -> None:
     """Allowing estimated start times, for a replay that lacks some, and the
     pause between fixations where one places them."""
     anim_disabled = not facts.animate
-    form.group("Missing start times", "playback_starts")
-    form.check(
+    if not facts.lacks_onsets:
+        reason = " Every fixation here has a recorded start time."
+    elif not facts.uses_gap and not facts.awaits_estimate:
+        reason = " The recorded start times already place every fixation here."
+    else:
+        reason = ""
+    _, gap_label, gap_col = form.check(
         "Start times",
         "Play fixations without a recorded start time at one estimated from "
         "the durations and the recorded start times. Off, a trial that lacks "
-        "any is not replayed. Your data does not change.",
-        label="Estimate missing ones",
-        split=_ANIM_CHECK_W,
+        "any is not replayed. Your data does not change. The gap is the pause "
+        "between two estimated fixations when the data has no start times to "
+        "place them by; 0 plays them back to back." + reason,
+        label="Estimate missing",
+        split=(_ANIM_PAIR_W[0], 0.2, _ANIM_PAIR_W[1] - 0.2),
         key="global_estimate_onsets",
         editor=ModelMenu(),
-        disabled=anim_disabled and not facts.awaits_estimate,
+        disabled=not facts.lacks_onsets
+        or (anim_disabled and not facts.awaits_estimate),
     )
-    if facts.uses_gap and st.session_state.get("global_estimate_onsets"):
-        low, high = field_bounds("fixation_gap_ms")
-        form.field(
-            "number_input",
-            "Fixation gap (ms)",
-            min_value=low,
-            max_value=high,
-            step=5,
-            key="global_fixation_gap_ms",
-            editor=ModelMenu(),
-            disabled=anim_disabled,
-            help="The pause between two estimated fixations when the data has no "
-            "start times to place them by. 0 plays them back to back. Recorded start "
-            "times stay as they are.",
-        )
+    row_label(gap_label, "Gap (ms)", muted=True)
+    low, high = field_bounds("fixation_gap_ms")
+    ModelMenu().draw(
+        gap_col.number_input,
+        "Fixation gap (ms)",
+        min_value=low,
+        max_value=high,
+        step=5,
+        key="global_fixation_gap_ms",
+        disabled=anim_disabled or not facts.uses_gap,
+        label_visibility="collapsed",
+    )
 
 
 def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | None:
@@ -9642,7 +9673,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
     anim_gate = (
         ""
         if facts.animate
-        else f"{ICONS['warning']} Playback needs a start time for every fixation. Turn on **Estimate missing ones** below."
+        else f"{ICONS['warning']} Playback needs a start time for every fixation. Turn on **Estimate missing** below."
         if facts.awaits_estimate
         else f"{ICONS['warning']} Playback needs fixations or a visible raw gaze layer with recorded timestamps."
         if facts.animate_requested

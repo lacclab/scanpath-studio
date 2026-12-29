@@ -162,13 +162,13 @@ def test_a_download_lists_its_files_and_the_ones_it_shares(monkeypatch, tmp_path
     ordinary = dataset_registry.picker_name_for(ONESTOP_REGIME_CHOICES["ordinary"])
     repeated = dataset_registry.picker_name_for(ONESTOP_REGIME_CHOICES["repeated"])
     assert set(rows) == {ordinary, repeated}
-    assert {p.name for p in rows[ordinary].files - rows[repeated].files} == {
+    assert {p.name for p in rows[ordinary].files.keys() - rows[repeated].files} == {
         "ia_Paragraph_ordinary.csv.zip",
         "fixations_Paragraph_ordinary.csv.zip",
     }
-    shared = rows[ordinary].files & rows[repeated].files
+    shared = rows[ordinary].files.keys() & rows[repeated].files
     assert "ia_Title.csv.zip" in {p.name for p in shared}
-    assert rows[ordinary].size == 10 * len(rows[ordinary].files)
+    assert set(rows[ordinary].files.values()) == {10}
     assert rows[ordinary].folder == str(folder)
 
 
@@ -209,6 +209,14 @@ def test_deleting_a_download_keeps_what_others_use(monkeypatch, tmp_path):
     assert not folder.exists(), "an emptied folder goes too"
 
 
+def test_a_folder_of_the_users_own_is_told_from_the_download_folder(
+    monkeypatch, tmp_path
+):
+    _fresh_folder_state(monkeypatch, tmp_path / "downloads")
+    assert app._in_download_folder(str(tmp_path / "downloads" / "PoTeC"))
+    assert not app._in_download_folder(str(tmp_path / "mine" / "PoTeC"))
+
+
 def test_a_corpus_download_is_measured_and_deleted_whole(monkeypatch, tmp_path):
     """OneStop's row counts a report its regimes share once, and deleting every
     regime at once leaves none of them."""
@@ -222,6 +230,11 @@ def test_a_corpus_download_is_measured_and_deleted_whole(monkeypatch, tmp_path):
     assert disk.size(regimes) == 10 * len(reports)
     assert disk.folder(regimes) == str(folder)
     assert disk.size(["PoTeC"]) is None and disk.folder(["PoTeC"]) == ""
+
+    # The files are listed and measured once, not on every rerun.
+    with monkeypatch.context() as patched:
+        patched.setattr(app, "_file_size", lambda path: pytest.fail(str(path)))
+        assert app._DiskUse.now().size(regimes) == 10 * len(reports)
 
     app._delete_downloads("OneStop", regimes)
     done = app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)

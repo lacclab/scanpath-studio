@@ -302,6 +302,7 @@ class DatasetRow:
     search finds the row by: a corpus row's variants and their datasets.
     ``citation`` is the paper a public dataset comes from, as cited in a
     sentence, and ``""`` for a dataset with none.
+    ``added`` marks a dataset the user added.
     ``disk_bytes`` is what the dataset takes on this computer, ``None`` when
     the app keeps no files of it, and ``folder`` where its download is, ``""``
     for a dataset the app did not download.
@@ -323,6 +324,7 @@ class DatasetRow:
     current: str = ""
     search_names: tuple[str, ...] = ()
     citation: str = ""
+    added: bool = False
     disk_bytes: int | None = None
     folder: str = ""
 
@@ -359,11 +361,9 @@ class DatasetRow:
         """Why the row has no size on disk."""
         if self.status:
             return STATUS_EXPLANATIONS[self.status]
-        if self.kind == "Public":
-            return "Read from a folder the app did not download."
-        if self.kind == "Sample":
-            return "Comes with the app."
-        return "Not saved on this computer."
+        if self.added:
+            return "Not saved on this computer."
+        return "Not measured for this dataset."
 
     @property
     def status_label(self) -> str:

@@ -348,9 +348,8 @@ class TestOnDisk:
         ("row", "why"),
         [
             (_row("P", 0, kind="Public", status=dt.NOT_DOWNLOADED), "not on this"),
-            (_row("P", 0, kind="Public"), "did not download"),
-            (_row("S", 0, kind="Sample"), "Comes with the app"),
-            (_row("M", 0, kind="Private"), "Not saved"),
+            (_row("P", 0, kind="Public"), "Not measured"),
+            (_row("M", 0, kind="Private", added=True), "Not saved"),
         ],
     )
     def test_a_row_without_a_size_says_why(self, row, why):

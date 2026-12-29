@@ -323,6 +323,7 @@ from scanpath_studio.ui.dataset_registry import (
     dataset_files_present,
     dataset_files_status,
     default_download_folder,
+    download_folder,
     download_now,
     download_sample_data,
     download_with_card,
@@ -1136,18 +1137,16 @@ class DownloadedDataset:
     choice: str  # its registry label
     name: str  # as the source picker shows it
     folder: str
-    #: The files its download wrote; another download may use some of them too.
-    files: frozenset[Path]
-    #: Their sizes added up, when they were listed.
-    size: int = 0
+    #: The files its download wrote, with their sizes in bytes; another
+    #: download may use some of them too.
+    files: Mapping[Path, int]
 
 
-def _files_bytes(paths: Iterable[Path]) -> int:
-    total = 0
-    for path in paths:
-        with contextlib.suppress(OSError):
-            total += path.stat().st_size
-    return total
+def _file_size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
 
 
 def downloaded_public_datasets() -> list[DownloadedDataset]:
@@ -1180,7 +1179,7 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
     rows = []
     for choice, folder in here:
         try:
-            files = frozenset(registry[choice]["download_files"]())
+            files = {p: _file_size(p) for p in registry[choice]["download_files"]()}
         except MANIFEST_ERRORS:
             continue
         rows.append(
@@ -1189,15 +1188,15 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
                 name=picker_name_for(choice, registry),
                 folder=folder,
                 files=files,
-                size=_files_bytes(files),
             )
         )
     st.session_state[DOWNLOADS_KEY] = (here, rows)
     return rows
 
 
-def _all_files(rows: Iterable[DownloadedDataset]) -> frozenset[Path]:
-    return frozenset(path for row in rows for path in row.files)
+def _all_files(rows: Iterable[DownloadedDataset]) -> dict[Path, int]:
+    """The files of ``rows`` with their sizes, one two of them use once."""
+    return {path: size for row in rows for path, size in row.files.items()}
 
 
 #: What :func:`_delete_downloads` did — ``(name, bytes freed, error)`` — for the
@@ -1224,7 +1223,8 @@ def _delete_downloads(name: str, choices: Collection[str]) -> None:
     try:
         for row in going:
             freed += datasets.remove_downloaded_files(
-                row.folder, sorted(path for path in row.files - left if path.is_file())
+                row.folder,
+                sorted(p for p in row.files if p not in left and p.is_file()),
             )
     except (OSError, ValueError) as exc:
         error = str(exc)
@@ -1247,6 +1247,12 @@ def _announce_download_deleted() -> None:
             f"Deleted the downloaded {name} ({human_size(freed)}).",
             icon=ICONS["delete"],
         )
+
+
+def _in_download_folder(folder: str) -> bool:
+    """Whether ``folder`` is in the folder the app downloads to, not one the
+    user pointed a dataset at."""
+    return Path(folder).resolve().is_relative_to(download_folder().resolve())
 
 
 def _row_downloads(token: str) -> list[DownloadedDataset]:
@@ -1287,16 +1293,24 @@ def _delete_download_dialog(token: str) -> None:
             name = going[0].name
     left = _all_files(row for row in downloaded_public_datasets() if row not in going)
     files = _all_files(going)
+    deleted = [size for path, size in files.items() if path not in left]
+    kept = [size for path, size in files.items() if path in left]
     if going:
         folders = ", ".join(f"`{f}`" for f in dict.fromkeys(r.folder for r in going))
         st.markdown(
-            f"This deletes {plural(len(files - left), 'file')} of "
-            f"**{md_literal(name)}** ({human_size(_files_bytes(files - left))}) "
+            f"This deletes {plural(len(deleted), 'file')} of "
+            f"**{md_literal(name)}** ({human_size(sum(deleted))}) "
             f"from {folders}."
         )
-    if kept := files & left:
+        if not all(_in_download_folder(row.folder) for row in going):
+            st.warning(
+                "This is not the app's download folder. If you put the files "
+                "there yourself, this deletes your copy.",
+                icon=ICONS["warning"],
+            )
+    if kept:
         st.markdown(
-            f"{plural(len(kept), 'file')} ({human_size(_files_bytes(kept))}) are "
+            f"{plural(len(kept), 'file')} ({human_size(sum(kept))}) are "
             "also used by other downloaded datasets and will be kept."
         )
     st.caption(
@@ -5682,6 +5696,7 @@ def _dataset_table_rows(
                 order=len(rows),
                 # An added dataset is the user's own, whatever its name.
                 citation="" if token in stored_uploads else in_text_citation((token,)),
+                added=token in uploaded,
                 disk_bytes=disk.size((token,)),
                 folder=disk.folder((token,)),
             )
@@ -5718,10 +5733,8 @@ class _DiskUse:
     def size(self, tokens: Sequence[str]) -> int | None:
         """The bytes a row's datasets take, a file two of them read once."""
         found = self._downloaded(tokens)
-        if len(found) > 1:
-            return _files_bytes(_all_files(found))
         if found:
-            return found[0].size
+            return sum(_all_files(found).values())
         return next((self.saved[t] for t in tokens if t in self.saved), None)
 
     def folder(self, tokens: Sequence[str]) -> str:

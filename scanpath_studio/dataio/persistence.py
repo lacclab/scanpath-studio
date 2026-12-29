@@ -3639,8 +3639,8 @@ def saved_dataset_bytes(session: _Session) -> dict[str, int]:
     """The size of each open dataset's saved copy, by its token.
 
     From the entries this session last read or wrote, a ``stat`` per file, so
-    the Dataset library can ask on every rerun. A dataset not saved yet is
-    left out."""
+    the Dataset library can ask on every rerun. A dataset not saved yet, or
+    whose saved files are gone, is left out."""
     entries = session.get(_LAST_DATASET_ENTRIES_KEY)
     if not isinstance(entries, dict):
         return {}
@@ -3648,7 +3648,7 @@ def saved_dataset_bytes(session: _Session) -> dict[str, int]:
     return {
         str(token): _entry_bytes(root, entry)
         for token, entry in entries.items()
-        if isinstance(entry, dict)
+        if not _entry_problem(root, entry)
     }
 
 

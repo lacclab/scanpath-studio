@@ -3021,6 +3021,8 @@ def test_the_saved_size_of_each_dataset_is_known_after_a_save_and_a_restore(
     restored: dict = {}
     persistence.restore_state(restored, tmp_path)
     assert persistence.saved_dataset_bytes(restored) == {"Corpus": on_disk}
+    persistence.forget_state(tmp_path)
+    assert persistence.saved_dataset_bytes(restored) == {}
 
 
 def test_the_app_names_a_damaged_dataset_and_keeps_it(tmp_path, monkeypatch):

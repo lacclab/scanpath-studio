@@ -296,6 +296,8 @@ def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, br
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/data")
+        # The first run loads the sample data, longer than an `expect` waits.
+        _settle(page)
         library = page.get_by_role("tab", name="Dataset library", exact=True)
         library.click()
         saved = page.locator(".st-key-storage_session")

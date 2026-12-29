@@ -652,9 +652,11 @@ back. A script can read and write them too; see
 To switch datasets, open **Dataset library**. Search by name or filter by
 source, then click a dataset to open its overview. **Select dataset** lists the
 datasets on this computer; the library also lists the
-[public datasets](public-datasets.md) not downloaded yet. **Saved work** shows what
-will reopen next time. On a local install, **Dataset downloads** lists the
-public datasets on disk and lets you choose where future downloads go.
+[public datasets](public-datasets.md) not downloaded yet. On a local install,
+**On disk** shows the space each dataset takes, and :material/delete: deletes a
+public dataset's downloaded files. Below the table, the library says whether your
+work is saved for next time, and **Storage settings** sets where future downloads
+go.
 
 Use :material/edit: **Edit dataset** to change its name, column mapping,
 recording setup or metadata, then click :material/check: **Save changes**.

@@ -268,8 +268,7 @@ class _TableSpec:
     multi: bool
     #: The report a zip's members are read for (`uploads.upload_zip_notes`).
     read_kind: TableName | None
-    #: The line above the row, and what it must map until a file is in.
-    caption: str
+    #: The line above the row until a file is in: what it must map.
     needs: str
     #: Its mapping form's rows, as `mapping_ui.column_mapping_ui` reads them.
     field_specs: list[dict[str, str | bool]]
@@ -298,7 +297,6 @@ _TABLES = {
         noun="word",
         multi=True,
         read_kind="words",
-        caption="One row per word with its box, e.g. a tracker's interest-area report.",
         needs="Needs a Trial ID, a Word ID and each word's box.",
         field_specs=WORD_FIELD_SPECS,
         optional_fields=WORD_OPTIONAL_FIELDS,
@@ -314,7 +312,6 @@ _TABLES = {
         noun="fixation",
         multi=True,
         read_kind="fixations",
-        caption="One row per fixation, e.g. a tracker's fixation report.",
         needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
         field_specs=FIX_FIELD_SPECS,
         optional_fields=FIX_OPTIONAL_FIELDS,
@@ -333,7 +330,6 @@ _TABLES = {
         noun="gaze point",
         multi=False,
         read_kind=None,
-        caption="One row per gaze sample, e.g. a tracker's sample report.",
         needs="Needs a Trial ID, X and Y.",
         field_specs=RAW_GAZE_FIELD_SPECS,
         optional_fields=[],
@@ -1522,22 +1518,20 @@ META_ROW_CAPTIONS = {
 
 
 def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
-    """A caption line across the top of an upload row's mapping side, naming
-    the export the row takes, returned so later notes for the row — a mixed ZIP's, a
-    file the readers refuse — land under it.
+    """The line across the top of an upload row's mapping side, returned so
+    later notes for the row — a mixed ZIP's, a file the readers refuse — land
+    under it.
 
-    Until a file is in it also says what the table must map (``spec.needs``):
-    the space beside an empty uploader would otherwise be blank, and once one
-    is the mapping fields say it. Read off the uploader's own state, which
-    holds last run's files before it renders.
+    Until a file is in it says what the table must map (``spec.needs``): the
+    space beside an empty uploader would otherwise be blank, and once one is
+    the mapping fields say it. Read off the uploader's own state, which holds
+    last run's files before it renders.
 
     Drawn right of the row's name column: that column is an overlay spanning
     the whole block (`styles.py`), so a full-width line would sit under it."""
     note = block.columns(META_ROW_W, gap="small")[1]
-    text = spec.caption
     if not st.session_state.get(f"{spec.prefix}_upload"):
-        text += f"  \n{spec.needs}"
-    note.caption(text)
+        note.caption(spec.needs)
     return note
 
 

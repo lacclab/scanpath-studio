@@ -19,13 +19,14 @@ from scanpath_studio.dataio import datasets, onestop, potec
 from scanpath_studio.dataio.corpora import CORPORA
 from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.shared.constants import (
+    DATA_CURRENT,
     DATA_LIBRARY,
-    DATA_STORAGE,
     DATA_WORKSPACE_KEY,
     DATASET_ALIASES_KEY,
     DEMO_CHOICE,
     ONESTOP_REGIME_CHOICES,
     POTEC_CHOICE,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.shared.icons import md_literal
 from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
@@ -39,6 +40,7 @@ from tests.conftest import (
     editor_key,
     empty_corpus_folders,
     pin_data_view,
+    pin_view,
 )
 
 pytestmark = pytest.mark.timeout(240)
@@ -415,16 +417,7 @@ class TestFilesAreAskedAfterOnce:
         assert fetched
         assert SEEKING in at.session_state["_data_source_entries"]
 
-    @pytest.mark.parametrize(
-        ("section", "button"),
-        [
-            (None, "open_public_dataset_btn"),
-            (DATA_STORAGE, "storage_browse_library"),
-        ],
-    )
-    def test_opening_the_library_asks_once(
-        self, nothing_downloaded, monkeypatch, section, button
-    ):
+    def test_opening_the_library_asks_once(self, nothing_downloaded, monkeypatch):
         """Files deleted outside the app, or fetched in another tab, show when
         the library is opened: one check per corpus for the visit, none for a
         rerun while it is open."""
@@ -433,12 +426,10 @@ class TestFilesAreAskedAfterOnce:
             potec, "potec_present", lambda root: asked.append(root) or False
         )
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
-        if section is not None:
-            pin_data_view(at, section=section)
         at.run()
         assert not at.exception, at.exception
         before = len(asked)
-        at.button(key=button).click()
+        at.button(key="open_public_dataset_btn").click()
         pin_data_view(at)
         at.run()
         assert not at.exception, at.exception
@@ -454,7 +445,7 @@ class TestFilesAreAskedAfterOnce:
         monkeypatch.setitem(
             state, dataset_registry.FILES_PRESENT_KEY, {(POTEC_CHOICE, ""): True}
         )
-        monkeypatch.setitem(state, DATA_WORKSPACE_KEY, DATA_STORAGE)
+        monkeypatch.setitem(state, DATA_WORKSPACE_KEY, DATA_CURRENT)
         app._on_data_workspace_change()
         assert dataset_registry.FILES_PRESENT_KEY in state
         state[DATA_WORKSPACE_KEY] = DATA_LIBRARY
@@ -512,7 +503,7 @@ class TestCompareOffersWhatIsHere:
         assert seeking in self._options(at)
 
         row = app.DownloadedDataset(
-            choice=SEEKING, name=SEEKING, folder=fetched[0], own=(), shared=()
+            choice=SEEKING, name=SEEKING, folder=fetched[0], files=frozenset()
         )
         monkeypatch.setattr(app, "downloaded_public_datasets", lambda: [row])
         monkeypatch.setattr(
@@ -520,10 +511,15 @@ class TestCompareOffersWhatIsHere:
             "remove_downloaded_files",
             lambda folder, own: fetched.clear() or 0,
         )
-        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.DeleteDownload(SEEKING)
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.DeleteDownload(
+            corpus_row_token("onestop")
+        )
+        pin_data_view(at, section=DATA_LIBRARY)
         at.run()
-        at.button(key="saved_here_delete_confirm").click()
+        at.button(key="download_delete_confirm").click()
         at.run()
         assert not at.exception, at.exception
         assert not fetched
+        pin_view(at, VIEW_SCANPATH)
+        at.run()
         assert seeking not in self._options(at)

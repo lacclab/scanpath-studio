@@ -329,3 +329,29 @@ def test_only_the_blank_count_s_word_takes_the_pointer():
     assert ".sps-ds-why { pointer-events: auto; cursor: help; }" in css
     assert "@media (hover: none) { .sps-ds-why { pointer-events: none;" in css
     assert ".sps-ds-gap { opacity: 0.6; font-size: 0.85rem; }" in css
+
+
+class TestOnDisk:
+    def test_it_sorts_on_the_bytes_with_the_gaps_last(self):
+        rows = [
+            _row("Small", 0, disk_bytes=900),
+            _row("None", 1),
+            _row("Large", 2, disk_bytes=5_000_000),
+        ]
+        assert dt.next_sort(None, dt.ON_DISK) == (dt.ON_DISK, True)
+        ordered = dt.sort_rows(rows, dt.ON_DISK, descending=True)
+        assert [row.name for row in ordered] == ["Large", "Small", "None"]
+        ordered = dt.sort_rows(rows, dt.ON_DISK)
+        assert [row.name for row in ordered] == ["Small", "Large", "None"]
+
+    @pytest.mark.parametrize(
+        ("row", "why"),
+        [
+            (_row("P", 0, kind="Public", status=dt.NOT_DOWNLOADED), "not on this"),
+            (_row("P", 0, kind="Public"), "did not download"),
+            (_row("S", 0, kind="Sample"), "Comes with the app"),
+            (_row("M", 0, kind="Private"), "Not saved"),
+        ],
+    )
+    def test_a_row_without_a_size_says_why(self, row, why):
+        assert why in row.disk_gap_explanation

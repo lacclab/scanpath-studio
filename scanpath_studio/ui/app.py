@@ -40,8 +40,15 @@ import logging
 import re
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, cast
@@ -152,12 +159,12 @@ from scanpath_studio.dataio.persistence import (
     persistence_enabled,
     persistence_paused,
     restore_local_state,
-    restored_from_cache,
     restored_summary,
     retry_cache_restore,
     retry_failed_datasets,
     retry_failed_metadata,
     save_local_state,
+    saved_dataset_bytes,
     server_bound_to_loopback,
     session_was_restored,
 )
@@ -196,7 +203,6 @@ from scanpath_studio.shared.constants import (
     DATA_OVERVIEW_KEY,
     DATA_PAGE_KEY,
     DATA_PAGE_OFFSCREEN_KEY,
-    DATA_STORAGE,
     DATA_WORKSPACE_KEY,
     DATA_WORKSPACE_LAST,
     DATA_WORKSPACE_REQUEST,
@@ -307,6 +313,7 @@ from scanpath_studio.ui.dataset_editor import (
 from scanpath_studio.ui.dataset_registry import (
     BUILTIN_DATASET_FILES,
     DATA_SOURCE_STATUS_KEY,
+    DOWNLOADS_KEY,
     MANIFEST_ERRORS,
     PLACEHOLDER_SHOWN_KEY,
     UNAVAILABLE_KEY,
@@ -909,11 +916,11 @@ def _render_empty_after_filtering(
 
 
 #: The kinds `persistence.restored_summary` counts, in the order the
-#: *Saved work* section lists them, with their singular/plural nouns.
+#: Dataset library lists them, with their singular/plural nouns.
 _RESTORED_KIND_NOUNS = (
     ("datasets", "dataset", "datasets"),
     ("annotations", "annotation", "annotations"),
-    ("designs", "design", "designs"),
+    ("designs", "preset", "presets"),
     ("metadata", "metadata table", "metadata tables"),
 )
 
@@ -949,7 +956,7 @@ def _pick_download_folder() -> None:
 
 
 def _render_download_folder_section(host: DeltaGenerator) -> None:
-    """🗂️ Data Management → Saved work → **Download folder**.
+    """🗂️ Dataset library → Storage settings → **Download folder**.
 
     One folder for every ⬇ Download, so a user chooses where the corpora go once
     rather than per dataset — the per-dataset Data directory box still
@@ -963,9 +970,10 @@ def _render_download_folder_section(host: DeltaGenerator) -> None:
     if picked:
         st.session_state[DOWNLOAD_DIR_KEY] = picked
     st.session_state.setdefault(DOWNLOAD_DIR_KEY, "")
-    host = host.expander("Download folder", key="data_download_folder")
+    host = host.container(key="data_download_folder")
+    host.markdown("**Download folder**")
     host.caption(
-        "New downloads go here unless you choose a folder for a particular dataset. Clear the field to use the default."
+        "Public datasets are downloaded here unless you choose a folder for a particular dataset. Clear the field to use the default."
     )
     text_col, browse_col = host.columns([4, 1])
     edit_model(
@@ -1022,9 +1030,8 @@ def render_cache_recovery_notice(
 ) -> bool:
     """What of the recovery cache this session could not restore, with actions.
 
-    Drawn where the recovery notices go (the page's notices) and again in
-    🗂️ Data → *Saved work*, with ``key`` keeping the two sets of
-    buttons apart. Two cases, never the third — a cache that is absent, or was
+    Drawn where the recovery notices go, at the top of every page, with
+    ``key`` naming its buttons. Two cases, never the third — a cache that is absent, or was
     cleared on purpose, is not a failure and says nothing:
 
     - **a dataset** whose files are missing or unreadable. The rest restored;
@@ -1124,15 +1131,15 @@ def render_cache_recovery_notice(
 
 @dataclass(frozen=True)
 class DownloadedDataset:
-    """A public corpus whose files are on this computer."""
+    """A public dataset whose files are on this computer."""
 
     choice: str  # its registry label
     name: str  # as the source picker shows it
     folder: str
-    #: Its files no other listed download uses — what deleting it removes.
-    own: tuple[Path, ...]
-    #: Its files another listed download uses too, kept while that one is.
-    shared: tuple[Path, ...]
+    #: The files its download wrote; another download may use some of them too.
+    files: frozenset[Path]
+    #: Their sizes added up, when they were listed.
+    size: int = 0
 
 
 def _files_bytes(paths: Iterable[Path]) -> int:
@@ -1144,71 +1151,86 @@ def _files_bytes(paths: Iterable[Path]) -> int:
 
 
 def downloaded_public_datasets() -> list[DownloadedDataset]:
-    """The public corpora whose files are on this computer.
+    """The public datasets whose files are on this computer.
 
-    Every downloadable registry entry whose ``files_present`` check passes,
-    with the files its download wrote (``download_files``) — never the rest of
-    its folder, which may hold anything else the user keeps there. The OneStop
-    regimes read the same all-regimes reports, so a file two listed corpora use
-    is ``shared`` by both and owned by neither.
+    Every downloadable registry entry whose files are here, with the files its
+    download wrote (``download_files``) — never the rest of its folder, which
+    may hold anything else the user keeps there. The OneStop regimes read the
+    same all-regimes reports, so two entries can name the same file.
 
     Empty where the app may not touch local folders — the files there are the
-    server's, not this computer's. Path stats only, never a read.
+    server's, not this computer's. Path stats only, never a read, and those
+    once per answer of `dataset_files_present` (`DOWNLOADS_KEY`).
     """
     if not local_filesystem_enabled():
         return []
     registry = public_dataset_registry()
-    found = []
+    here = []
     for choice, spec in registry.items():
-        present, files = spec.get("files_present"), spec.get("download_files")
-        if not spec.get("downloadable") or present is None or files is None:
-            continue
+        if (
+            spec.get("downloadable")
+            and spec.get("download_files") is not None
+            and dataset_files_present(choice, spec)
+        ):
+            with contextlib.suppress(*MANIFEST_ERRORS):
+                here.append((choice, str(spec["folder"]())))
+    known = st.session_state.get(DOWNLOADS_KEY)
+    if isinstance(known, tuple) and known[0] == here:
+        return cast("list[DownloadedDataset]", known[1])
+    rows = []
+    for choice, folder in here:
         try:
-            if not present():
-                continue
-            found.append((choice, str(spec["folder"]()), set(files())))
+            files = frozenset(registry[choice]["download_files"]())
         except MANIFEST_ERRORS:
             continue
-    rows = []
-    for choice, folder, files in found:
-        others = set().union(*(f for c, _, f in found if c != choice))
         rows.append(
             DownloadedDataset(
                 choice=choice,
                 name=picker_name_for(choice, registry),
                 folder=folder,
-                own=tuple(sorted(files - others)),
-                shared=tuple(sorted(files & others)),
+                files=files,
+                size=_files_bytes(files),
             )
         )
+    st.session_state[DOWNLOADS_KEY] = (here, rows)
     return rows
 
 
-#: What :func:`_delete_download` did — ``(name, bytes freed, error)`` — for the
+def _all_files(rows: Iterable[DownloadedDataset]) -> frozenset[Path]:
+    return frozenset(path for row in rows for path in row.files)
+
+
+#: What :func:`_delete_downloads` did — ``(name, bytes freed, error)`` — for the
 #: run after it to say.
 DOWNLOAD_DELETED_KEY = "_download_deleted"
 
 
-def _delete_download(choice: str) -> None:
-    """The delete dialog's **Delete**: the files that download alone wrote.
+def _delete_downloads(name: str, choices: Collection[str]) -> None:
+    """The delete dialog's **Delete**: the files the downloads of ``choices``
+    wrote, except those a download that stays uses too.
 
-    Looked up again rather than taken from the dialog's run, so a file another
-    download has come to share since is kept."""
+    The files are looked up again rather than taken from the dialog's run, so
+    one that another download has come to share since is kept."""
     from scanpath_studio.dataio import datasets
 
-    row = next((r for r in downloaded_public_datasets() if r.choice == choice), None)
-    if row is None:
-        st.session_state[DOWNLOAD_DELETED_KEY] = (choice, 0, "it is not here")
+    forget_files_present()
+    rows = downloaded_public_datasets()
+    going = [row for row in rows if row.choice in choices]
+    if not going:
+        st.session_state[DOWNLOAD_DELETED_KEY] = (name, 0, "it is not here")
         return
+    left = _all_files(row for row in rows if row not in going)
+    freed, error = 0, ""
     try:
-        freed = datasets.remove_downloaded_files(row.folder, row.own)
+        for row in going:
+            freed += datasets.remove_downloaded_files(
+                row.folder, sorted(path for path in row.files - left if path.is_file())
+            )
     except (OSError, ValueError) as exc:
-        st.session_state[DOWNLOAD_DELETED_KEY] = (row.name, 0, str(exc))
-        return
-    finally:
-        # Even a deletion that failed part way may have removed some files.
-        forget_files_present()
-    st.session_state[DOWNLOAD_DELETED_KEY] = (row.name, freed, "")
+        error = str(exc)
+    # Even a deletion that failed part way may have removed some files.
+    forget_files_present()
+    st.session_state[DOWNLOAD_DELETED_KEY] = (name, freed, error)
 
 
 def _announce_download_deleted() -> None:
@@ -1227,45 +1249,75 @@ def _announce_download_deleted() -> None:
         )
 
 
-@st.dialog(f"{ICONS['delete']} Delete the download?")
+def _row_downloads(token: str) -> list[DownloadedDataset]:
+    """The downloads a Dataset library row stands for: its own, or each
+    downloaded variant's for a corpus of several datasets."""
+    corpus = _library_corpus(token)
+    members = corpus.members if corpus is not None else (token,)
+    return [row for row in downloaded_public_datasets() if row.choice in members]
+
+
+@st.dialog(f"{ICONS['delete']} Delete the download?", on_dismiss=dialogs.close)
 @guarded()
-def _delete_download_dialog(choice: str) -> None:
-    """Confirm deleting one downloaded corpus, saying what goes and what stays."""
-    # **Delete** reruns only this dialog, and its files are gone by then, so
-    # check for it before looking the corpus up: the whole page reruns, which
-    # closes the dialog and announces what was freed.
-    if st.session_state.get(DOWNLOAD_DELETED_KEY):
-        st.rerun()
-    row = next((r for r in downloaded_public_datasets() if r.choice == choice), None)
-    if row is None:
+def _delete_download_dialog(token: str) -> None:
+    """Confirm deleting a row's download, saying what goes and what stays.
+
+    Handled by the button's return value, as in `_delete_confirmation_dialog`:
+    a dialog body is a fragment.
+    """
+    rows = _row_downloads(token)
+    if not rows:
         st.markdown("This dataset is no longer on this computer.")
         return
-    st.markdown(
-        f"This deletes {plural(len(row.own), 'file')} of **{md_literal(row.name)}** "
-        f"({human_size(_files_bytes(row.own))}) from `{row.folder}`."
-    )
-    if row.shared:
+    corpus = _library_corpus(token)
+    name = corpus.short if corpus is not None else rows[0].name
+    names = {row.choice: row.name for row in rows}
+    going = rows
+    if len(rows) > 1:
+        picked = st.pills(
+            "Downloads to delete",
+            list(names),
+            default=list(names),
+            format_func=lambda choice: names[choice],
+            selection_mode="multi",
+            key=f"download_delete_which_{_dataset_row_slug(token)}",
+        )
+        going = [row for row in rows if row.choice in picked]
+        if len(going) == 1:
+            name = going[0].name
+    left = _all_files(row for row in downloaded_public_datasets() if row not in going)
+    files = _all_files(going)
+    if going:
+        folders = ", ".join(f"`{f}`" for f in dict.fromkeys(r.folder for r in going))
         st.markdown(
-            f"{plural(len(row.shared), 'file')} "
-            f"({human_size(_files_bytes(row.shared))}) are also used by other "
-            "downloaded datasets and will be kept."
+            f"This deletes {plural(len(files - left), 'file')} of "
+            f"**{md_literal(name)}** ({human_size(_files_bytes(files - left))}) "
+            f"from {folders}."
+        )
+    if kept := files & left:
+        st.markdown(
+            f"{plural(len(kept), 'file')} ({human_size(_files_bytes(kept))}) are "
+            "also used by other downloaded datasets and will be kept."
         )
     st.caption(
-        "Anything else in the folder is not touched. You can download it again "
-        "from **Dataset library**. There is no undo."
+        "Anything else in the folder is not touched. The dataset stays in the "
+        "library, so you can download it again. There is no undo."
     )
     cancel, confirm = st.columns(2)
-    if cancel.button("Cancel", key="saved_here_delete_cancel", width="stretch"):
-        st.rerun()
-    confirm.button(
+    if cancel.button("Cancel", key="download_delete_cancel", width="stretch"):
+        dialogs.close()
+        st.rerun(scope="app")
+    if confirm.button(
         "Delete",
         icon=ICONS["delete"],
         type="primary",
-        key="saved_here_delete_confirm",
+        key="download_delete_confirm",
         width="stretch",
-        on_click=_delete_download,
-        args=(choice,),
-    )
+        disabled=not going,
+    ):
+        dialogs.close()
+        _delete_downloads(name, {row.choice for row in going})
+        st.rerun(scope="app")
 
 
 def show_dataset_library() -> None:
@@ -1311,170 +1363,118 @@ def _public_dataset_button(key: str) -> None:
     st.caption(f":gray-badge[Beta] {count} so far. More are being added.")
 
 
-def _render_downloads(host: DeltaGenerator) -> None:
-    """The files installed for public datasets have their own location and lifetime."""
-    downloads = downloaded_public_datasets()
-    host.subheader("Dataset downloads", anchor=False)
-    if not downloads:
-        host.caption(
-            "No public datasets downloaded here yet. Open the library to choose one."
-        )
-    for index, row in enumerate(downloads):
-        line = host.container(horizontal=True, vertical_alignment="center")
-        info = line.container(width="stretch")
-        info.markdown(f"**{md_literal(row.name)}**")
-        size = human_size(_files_bytes(row.own))
-        if row.shared:
-            size += f" plus {human_size(_files_bytes(row.shared))} shared with other datasets"
-        info.caption(f"{size} · `{row.folder}`")
-        line.button(
-            f"{ICONS['delete']} {spoken(f'Delete the downloaded {row.name}')}",
-            key=f"saved_here_delete_{index}",
-            help="Delete this download",
-            on_click=dialogs.arm,
-            args=(dialogs.DeleteDownload(row.choice),),
-        )
-    host.button(
-        "Browse dataset library",
-        key="storage_browse_library",
-        on_click=show_dataset_library,
-    )
-    _render_download_folder_section(host)
+def _saved_where() -> str:
+    """Where this instance keeps what it saves, as the reader sees it."""
+    return "this computer" if server_bound_to_loopback() else "this server"
 
 
-def _render_saving_off(session: DeltaGenerator, status: Mapping[str, Any]) -> None:
-    """Explain, in ``session``, how work is kept when automatic saving is unavailable."""
-    off = status["override"] == "off"
-    session.markdown(
-        "**Automatic saving is off.**"
-        if off
-        else "**This session ends when you close or refresh the tab.**"
-    )
-    if off:
-        session.caption(
-            "Closing or refreshing the tab clears the work in this session."
+def _render_saving_off(section: DeltaGenerator, status: Mapping[str, Any]) -> None:
+    """Explain, in ``section``, how work is kept when automatic saving is unavailable."""
+    if status["override"] == "off":
+        section.markdown(
+            "**Automatic saving is off.** Closing or refreshing the tab clears "
+            "your work."
         )
-    session.caption(
-        "To keep your work, keep the files you imported and download anything you want to reuse."
-    )
-    session.markdown(
-        "Download favorites, tags and notes under **Current dataset → Annotations**. "
-        "For figure settings, use **Scanpath → Share → Settings file**."
-    )
-    if off:
-        session.expander("How to enable saving").caption(
-            f"Restart the local app without `--no-persist` or `{PERSIST_ENV_VAR}=0`."
+        section.caption(
+            "To turn it on, restart the local app without `--no-persist` or "
+            f"`{PERSIST_ENV_VAR}=0`."
         )
+    else:
+        section.markdown(
+            "**Nothing is saved automatically here.** Closing or refreshing the "
+            "tab clears your work."
+        )
+    section.markdown(
+        "Before you leave, download your annotations (**Current dataset → "
+        "Annotations**) and plot settings (**Scanpath → Share → Settings "
+        "file**), and keep the files you imported."
+    )
 
 
-def _render_saving_state(
-    session: DeltaGenerator, status: Mapping[str, Any], failure: str | None
-) -> None:
-    """Show whether the latest changes are saved, paused, unreadable or failing."""
+def _render_saving_state(section: DeltaGenerator, status: Mapping[str, Any]) -> None:
+    """Say whether the latest changes are saved, paused, unreadable or failing,
+    and what besides the datasets above is saved."""
     if st.session_state.get(SAVE_CONFLICT_KEY):
-        session.warning(
-            "This tab has unsaved changes. The details below describe the saved copy.",
-            icon=ICONS["warning"],
+        section.warning(
+            "This tab has changes that are not saved.", icon=ICONS["warning"]
         )
     elif st.session_state.get(SAVE_FAILED_KEY):
-        session.warning(
+        section.warning(
             "The latest changes could not be saved. Keep this tab open and check the session folder and available disk space.",
             icon=ICONS["warning"],
         )
+    elif cache_failure(st.session_state):
+        section.markdown(
+            "**Automatic saving is paused.** The notice at the top of the page says why."
+        )
     elif persistence_paused(st.session_state):
-        if not failure:
-            session.warning(
-                "Automatic saving is paused. Reload to try reopening the saved session.",
-                icon=ICONS["warning"],
-            )
+        section.warning(
+            "Automatic saving is paused. Reload to try reopening the saved session.",
+            icon=ICONS["warning"],
+        )
     elif status["exists"] and not status["readable"]:
-        if not failure:
-            session.warning(
-                "The saved session could not be read. It may be incomplete or from another app version.",
-                icon=ICONS["warning"],
-            )
+        section.warning(
+            "The saved session could not be read. It may be incomplete or from another app version.",
+            icon=ICONS["warning"],
+        )
     else:
-        location = "this computer" if server_bound_to_loopback() else "this server"
-        session.markdown(
-            f"**Automatic saving is on.** Your work reopens on {location}."
+        section.markdown(
+            "**Automatic saving is on.** The datasets you add, your annotations "
+            "and presets, and your view and plot settings are here when you "
+            "open the app again."
         )
-        session.caption(
-            "The app saves datasets you add, annotations, designs, and your view and plot settings."
-        )
-
-
-def _render_saved_contents(session: DeltaGenerator, status: Mapping[str, Any]) -> None:
-    """List the datasets and counts the saved session holds, or say none is saved yet."""
-    readable = status["exists"] and status["readable"]
-    if readable:
-        for entry in status["datasets"]:
-            session.markdown(
-                f"**{md_literal(entry['name'])}** · {human_size(int(entry.get('bytes') or 0))}"
-            )
+    if status["exists"] and status["readable"]:
         counts = [
             plural(int(status[name]), unit)
             for name, unit in (
                 ("annotations", "annotation"),
-                ("designs", "design"),
+                ("designs", "preset"),
                 ("metadata", "metadata table"),
             )
             if status.get(name)
         ]
         if counts:
-            session.caption(" · ".join(counts))
-    elif not status["exists"] and not st.session_state.get(SAVE_FAILED_KEY):
-        session.caption("Your first saved session will appear here.")
+            section.caption(f"Saved with your datasets: {', '.join(counts)}.")
 
 
-def _render_saved_details(
-    session: DeltaGenerator, status: Mapping[str, Any], failure: str | None
-) -> None:
-    """Show the session folder, its size and the clear button in an expander."""
-    details = session.expander("Saved session details")
-    details.caption(f"Session folder · `{status['directory']}`")
-    if status["exists"]:
-        details.caption(f"Space used · {human_size(status['bytes'])}")
-        if not failure:
-            details.button(
-                "Clear saved session…",
-                icon=ICONS["delete"],
-                key="saved_here_clear",
-                help="Review what will be deleted before clearing your session.",
-                on_click=dialogs.arm,
-                args=(dialogs.ClearSaved(),),
-            )
+def _render_session_folder(host: DeltaGenerator, status: Mapping[str, Any]) -> None:
+    """The saved session's folder, its size and the button that clears it."""
+    host.markdown("**Saved session**")
+    size = f" · {human_size(status['bytes'])}" if status["exists"] else ""
+    host.caption(f"`{status['directory']}`{size}")
+    # An unreadable copy is deleted from the notice at the top of the page.
+    if status["exists"] and not cache_failure(st.session_state):
+        host.button(
+            "Clear saved session…",
+            icon=ICONS["delete"],
+            key="saved_here_clear",
+            help="Review what will be deleted before clearing your session.",
+            on_click=dialogs.arm,
+            args=(dialogs.ClearSaved(),),
+        )
 
 
 def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
-    """Show what will reopen next time, separately from the public datasets on disk."""
+    """What the Dataset library's rows don't say, under them: whether the
+    session reopens next time, the folders, and the figures saved in the browser."""
     from . import publication_ui
 
-    with host.container():
-        publication_ui.render(key="saved")
     status = cache_status(url=app_url)
     _announce_download_deleted()
-    local_files = local_filesystem_enabled()
-    layout = host.grid(2, min_column_width=320, gap="medium") if local_files else host
-    session = layout.container(
-        border=True,
-        key="storage_session",
-        height="stretch" if local_files else "content",
-    )
-    if local_files:
-        _render_downloads(
-            layout.container(border=True, key="storage_downloads", height="stretch")
-        )
-    session.subheader("Your session", anchor=False)
-    if not status["enabled"]:
-        _render_saving_off(session, status)
-        return
-    failure = cache_failure(st.session_state)
-    _render_saving_state(session, status, failure)
-    if restored_from_cache(st.session_state):
-        session.caption("Your previous session was restored.")
-    render_cache_recovery_notice(session, app_url, key="saved_here_recovery")
-    _render_saved_contents(session, status)
-    _render_saved_details(session, status, failure)
+    saving = status["enabled"]
+    section = host.container(key="storage_session")
+    section.markdown(f"#### {'Saved on ' + _saved_where() if saving else 'Saving'}")
+    if saving:
+        _render_saving_state(section, status)
+    else:
+        _render_saving_off(section, status)
+    with section:
+        publication_ui.render(key="saved")
+    if saving or local_filesystem_enabled():
+        settings = section.expander("Storage settings", key="storage_settings")
+        _render_download_folder_section(settings)
+        if saving:
+            _render_session_folder(settings, status)
 
 
 #: Set by :func:`_clear_and_start_over` on the emptied session, so the first run
@@ -1524,7 +1524,7 @@ def saved_items(status: dict[str, Any]) -> list[str]:
     if status.get("annotations"):
         items.append(plural(int(status["annotations"]), "annotation"))
     if status.get("designs"):
-        items.append(f"{plural(int(status['designs']), 'saved design')}")
+        items.append(plural(int(status["designs"]), "preset"))
     if status.get("metadata"):
         items.append(plural(int(status["metadata"]), "metadata table"))
     items.append("the view, trial and plot settings you left")
@@ -1589,8 +1589,6 @@ def _show_page_dialog(app_url: str) -> None:
             feedback_dialog()
         case dialogs.Debug():
             debug_dialog()
-        case dialogs.DeleteDownload(choice=choice):
-            _delete_download_dialog(choice)
         case dialogs.ClearSaved():
             _clear_saved_dialog(app_url)
         case _:
@@ -5547,7 +5545,13 @@ DATASET_TABLE_ROWS_KEY = "_dataset_table_rows_current"
 _DATASET_TABLE_SORT_KEY = "_dataset_table_sort"
 DATASET_SEARCH_KEY = "dataset_table_search"
 DATASET_KIND_FILTER_KEY = "dataset_table_kinds"
-_DATASET_SORTABLE = ("Kind", "Dataset", *DATASET_COUNT_FIELDS, "Status")
+_DATASET_SORTABLE = (
+    "Kind",
+    "Dataset",
+    *DATASET_COUNT_FIELDS,
+    "Status",
+    dataset_table.ON_DISK,
+)
 #: Cell widths, in px, shared by the header and every row so the columns line up.
 _DATASET_KIND_W = 92
 #: The name has a width of its own, so Status sits right after it and
@@ -5556,9 +5560,16 @@ _DATASET_KIND_W = 92
 _DATASET_NAME_W = 312
 _DATASET_COUNT_W = 96
 _DATASET_STATUS_W = 196  # fits the "Opens in the desktop app" badge
+#: Where the app reads local folders, no row carries that badge.
+_DATASET_STATUS_LOCAL_W = 124
 #: ✏️ Edit and 🗑 Remove, each an icon of `_DATASET_ICON_W`.
-_DATASET_ICON_W = 32
+_DATASET_ICON_W = 27
 _DATASET_ACTIONS_W = 72
+
+
+def _dataset_status_width() -> int:
+    """The **Status** column's width, for the longest status a row can have here."""
+    return _DATASET_STATUS_LOCAL_W if local_filesystem_enabled() else _DATASET_STATUS_W
 
 
 def _dataset_row_slug(token: str) -> str:
@@ -5578,11 +5589,12 @@ def _dataset_table_rows(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None,
+    disk: _DiskUse,
 ) -> list[DatasetRow]:
     """One `DatasetRow` per listed dataset, in the order they are offered.
 
     A corpus published as several datasets is one row (`_corpus_row`), where
-    its first variant is listed.
+    its first variant is listed. ``disk`` is what each takes on this computer.
     """
     entries = list(
         st.session_state.get(DATASET_LIBRARY_ENTRIES_KEY)
@@ -5627,6 +5639,7 @@ def _dataset_table_rows(
                         active=active if not placeholder else None,
                         stood_in_for=active if placeholder else None,
                         order=len(rows),
+                        disk=disk,
                     )
                 )
             continue
@@ -5669,9 +5682,51 @@ def _dataset_table_rows(
                 order=len(rows),
                 # An added dataset is the user's own, whatever its name.
                 citation="" if token in stored_uploads else in_text_citation((token,)),
+                disk_bytes=disk.size((token,)),
+                folder=disk.folder((token,)),
             )
         )
     return rows
+
+
+@dataclass(frozen=True)
+class _DiskUse:
+    """What the listed datasets take on this computer: the saved copies of the
+    datasets the user added, and the files of the downloaded public ones."""
+
+    saved: Mapping[str, int] = field(default_factory=dict)
+    downloads: Mapping[str, DownloadedDataset] = field(default_factory=dict)
+
+    @classmethod
+    def now(cls) -> _DiskUse:
+        return cls(
+            saved=saved_dataset_bytes(st.session_state)
+            if persistence_enabled(str(st.context.url or ""))
+            else {},
+            downloads={row.choice: row for row in downloaded_public_datasets()},
+        )
+
+    @property
+    def known(self) -> bool:
+        """Whether the app keeps files of datasets here at all, so whether
+        the table has an **On disk** column."""
+        return bool(self.saved or self.downloads) or local_filesystem_enabled()
+
+    def _downloaded(self, tokens: Iterable[str]) -> list[DownloadedDataset]:
+        return [self.downloads[t] for t in tokens if t in self.downloads]
+
+    def size(self, tokens: Sequence[str]) -> int | None:
+        """The bytes a row's datasets take, a file two of them read once."""
+        found = self._downloaded(tokens)
+        if len(found) > 1:
+            return _files_bytes(_all_files(found))
+        if found:
+            return found[0].size
+        return next((self.saved[t] for t in tokens if t in self.saved), None)
+
+    def folder(self, tokens: Sequence[str]) -> str:
+        """Where a row's download is, ``""`` for none."""
+        return next((row.folder for row in self._downloaded(tokens)), "")
 
 
 _RowFrames = tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]
@@ -5705,6 +5760,7 @@ def _corpus_row(
     active: str | None,
     stood_in_for: str | None,
     order: int,
+    disk: _DiskUse,
 ) -> DatasetRow:
     """The one row of a corpus published as several datasets (``members``).
 
@@ -5737,6 +5793,8 @@ def _corpus_row(
         current=next((m for m in members if m in (active, stood_in_for)), ""),
         search_names=tuple(search_names),
         citation=in_text_citation(members),
+        disk_bytes=disk.size(members),
+        folder=disk.folder(members),
     )
 
 
@@ -6009,7 +6067,7 @@ def _render_dataset_table_tools(
 
 
 def _render_dataset_table_head(
-    grid: DeltaGenerator, sort: Sequence[Any] | None
+    grid: DeltaGenerator, sort: Sequence[Any] | None, *, on_disk: bool
 ) -> None:
     """The header line — each sortable column's name is its sort button."""
     head = grid.container(
@@ -6046,7 +6104,7 @@ def _render_dataset_table_head(
         "Sort by name. Click a row to open that dataset.",
     )
     _sort_button(
-        head.container(key="dsh_status", width=_DATASET_STATUS_W),
+        head.container(key="dsh_status", width=_dataset_status_width()),
         "Status",
         " ".join(
             f"**{label}**: {text}"
@@ -6063,6 +6121,17 @@ def _render_dataset_table_head(
             dataset_table.UNKNOWN,
         )
     )
+    if on_disk:
+        _sort_button(
+            head.container(
+                key="dsh_on_disk",
+                width=_DATASET_COUNT_W,
+                horizontal=True,
+                horizontal_alignment="right",
+            ),
+            dataset_table.ON_DISK,
+            f"Sort by size, largest first. {dataset_table.ON_DISK_EXPLANATION}",
+        )
     for count_field in dataset_table.TABLE_COUNT_FIELDS:
         cell = head.container(
             key=f"dsh_{_field_slug(count_field)}",
@@ -6101,13 +6170,32 @@ def _dataset_count_cell_html(row: DatasetRow, count_field: str) -> str:
     )
 
 
-def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
+def _dataset_disk_cell_html(row: DatasetRow) -> str:
+    """The **On disk** cell: the size, with the download's folder on hover, or
+    a dash with why there is none."""
+    if row.disk_bytes is None:
+        why = html.escape(row.disk_gap_explanation, quote=True)
+        return (
+            f'<span class="sps-ds-num sps-ds-gap"><span class="sps-ds-why" '
+            f'title="{why}">–</span></span>'
+        )
+    size = human_size(row.disk_bytes)
+    if row.folder:
+        size = (
+            f'<span class="sps-ds-why" title="{html.escape(row.folder, quote=True)}">'
+            f"{size}</span>"
+        )
+    return f'<span class="sps-ds-num">{size}</span>'
+
+
+def _render_dataset_table_row(
+    grid: DeltaGenerator, row: DatasetRow, *, on_disk: bool
+) -> None:
     """One dataset's line of the table.
 
     The whole line opens the dataset: its first child is a button stretched
     over the row by CSS (`styles.py`), and the cells drawn above it
-    let a click through, except the one holding **Remove** — drawn for the
-    datasets you added only.
+    let a click through, except the one holding the row's buttons.
     """
     slug = _dataset_row_slug(row.token)
     # The name is the user's own text: drawn literally, never as markdown, and
@@ -6180,7 +6268,7 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
             "published figure is out of date.",
         )
 
-    status = line.container(key=f"dsc_status_{slug}", width=_DATASET_STATUS_W)
+    status = line.container(key=f"dsc_status_{slug}", width=_dataset_status_width())
     if row.status in dataset_table.NEUTRAL_STATUSES:
         # A public dataset not fetched yet: a state, not a problem.
         status.badge(row.status, color="gray")
@@ -6194,6 +6282,10 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
         )
 
     line.space("stretch")
+    if on_disk:
+        line.container(key=f"dsc_on_disk_{slug}", width=_DATASET_COUNT_W).markdown(
+            _dataset_disk_cell_html(row), unsafe_allow_html=True
+        )
     for count_field in dataset_table.TABLE_COUNT_FIELDS:
         cell = line.container(
             key=f"dsc_{_field_slug(count_field)}_{slug}", width=_DATASET_COUNT_W
@@ -6221,25 +6313,38 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
         args=(row.token,),
         help=_dataset_edit_help(row, short),
     )
-    # Only a dataset you added can be removed. For the demo, a public corpus
-    # or a local bundle, Remove could only hide the row for the rest of the
-    # session, with nothing to bring it back, so they offer none. Edit keeps
-    # the cell drawn, so the columns still line up; the spacer holds Remove's
-    # place so every row's Edit sits in one column.
-    if row.token not in set(st.session_state.get("_data_source_uploaded") or []):
+    # A dataset you added can be removed, and a public one's download deleted.
+    # Any other row has neither: Remove could only hide it for the rest of the
+    # session, with nothing to bring it back. Edit keeps
+    # the cell drawn, so the columns still line up; the spacer holds the
+    # button's place so every row's Edit sits in one column.
+    if row.token in set(st.session_state.get("_data_source_uploaded") or []):
+        label = f"Remove {named}"
+        dialog: dialogs.TableDialog = dialogs.RemoveDataset(row.token)
+        explained = (
+            f"Delete {short}, its tables and annotations, after a "
+            "confirmation. Your original files are not touched."
+        )
+    elif row.folder:
+        label = f"Delete the downloaded {named}"
+        dialog = dialogs.DeleteDownload(row.token)
+        explained = (
+            f"Delete the downloaded files of {short}, after a confirmation. "
+            "It stays in the library."
+        )
+    else:
         actions.container(key=f"dsc_noremove_{slug}", width=_DATASET_ICON_W).markdown(
             '<span aria-hidden="true">&nbsp;</span>', unsafe_allow_html=True
         )
         return
     actions.button(
-        f"Remove {named}",
+        label,
         icon=ICONS["delete"],
         key=f"dataset_row_remove_{slug}",
         type="tertiary",
         on_click=dialogs.arm,
-        args=(dialogs.RemoveDataset(row.token),),
-        help=f"Delete {short}, its tables and annotations, after a "
-        "confirmation. Your original files are not touched.",
+        args=(dialog,),
+        help=explained,
     )
 
 
@@ -6251,7 +6356,7 @@ def _render_dataset_row_menus(
     host: DeltaGenerator, rows: Sequence[DatasetRow], uploaded: set[str]
 ) -> None:
     """Each row's right-click menu: what its row and buttons do (open, edit,
-    remove one you added) and copying its name."""
+    remove one you added, delete a download) and copying its name or folder."""
     from scanpath_studio.ui import context_menu
 
     menus = []
@@ -6273,6 +6378,9 @@ def _render_dataset_row_menus(
                         partial(_edit_dataset_row, row.token),
                     ),
                     context_menu.copy_item("copy", "Copy name", row.name),
+                    context_menu.copy_item("folder", "Copy folder path", row.folder)
+                    if row.folder
+                    else None,
                     None,
                     context_menu.Item(
                         "remove",
@@ -6280,6 +6388,12 @@ def _render_dataset_row_menus(
                         partial(dialogs.arm, dialogs.RemoveDataset(row.token)),
                     )
                     if row.token in uploaded
+                    else context_menu.Item(
+                        "delete_download",
+                        "Delete download…",
+                        partial(dialogs.arm, dialogs.DeleteDownload(row.token)),
+                    )
+                    if row.folder
                     else None,
                 ],
             )
@@ -6355,8 +6469,10 @@ def render_dataset_table(
     # callback may not.
     if st.session_state.pop(_TABLE_NEEDS_APP_RERUN, False):
         st.rerun(scope="app")
+    # Only the drawn table shows sizes, so a rerun with it closed asks no file.
+    disk = _DiskUse.now() if visible else _DiskUse()
     rows = _dataset_table_rows(
-        active=active, words=words, fixations=fixations, raw_gaze=raw_gaze
+        active=active, words=words, fixations=fixations, raw_gaze=raw_gaze, disk=disk
     )
     # Inspection seam (tests, the debug panel): what each row says, by value.
     st.session_state[DATASET_TABLE_ROWS_KEY] = [
@@ -6377,12 +6493,13 @@ def render_dataset_table(
     ):
         sort = None
     grid = box.container(key="dataset_table_grid")
-    _render_dataset_table_head(grid, sort)
+    on_disk = disk.known
+    _render_dataset_table_head(grid, sort, on_disk=on_disk)
     ordered = dataset_table.sort_rows(
         shown, sort[0] if sort else None, descending=bool(sort and sort[1])
     )
     for row in ordered:
-        _render_dataset_table_row(grid, row)
+        _render_dataset_table_row(grid, row, on_disk=on_disk)
     _render_dataset_row_menus(grid, ordered, uploaded)
     if not ordered:
         box.caption("No dataset matches the search and filters.")
@@ -6407,11 +6524,15 @@ def _open_table_dialog(tokens: list[str], uploaded: set[str]) -> None:
     match dialogs.armed():
         case dialogs.RemoveDataset(token=token) if token in tokens:
             _delete_confirmation_dialog(token, uploaded=uploaded, available=tokens)
+        case dialogs.DeleteDownload(token=token) if token in tokens:
+            _delete_download_dialog(token)
         case dialogs.UnreachableDataset(token=token):
             _unreachable_dataset_dialog(token)
         case dialogs.ChooseVariant(token=token) as choice if token in tokens:
             _choose_variant_dialog(choice)
-        case dialogs.RemoveDataset() | dialogs.ChooseVariant():
+        case (
+            dialogs.RemoveDataset() | dialogs.DeleteDownload() | dialogs.ChooseVariant()
+        ):
             dialogs.close()
 
 
@@ -7762,8 +7883,8 @@ BACKUP_GUIDE_URL = (
 def arm_backup_reminder() -> None:
     """Ask for the backup reminder after an upload, where nothing is saved.
 
-    Called when the wizard's ✅ Add dataset stores a dataset. *Saved work*
-    says the same thing under 🗂️ Data Management → Saved work, where a hosted user
+    Called when the wizard's ✅ Add dataset stores a dataset. The
+    Dataset library says the same thing under its table, where a hosted user
     working in Scanpath may never look — so the first upload, the moment there
     is something to lose, says it in the notices strip on every view.
     """
@@ -8582,11 +8703,10 @@ class _DataPageSlots:
     """The 🗂️ Data page's reserved slots. Creation order is screen order, so
     `_reserve_data_page` creates them in the order the fields list them."""
 
-    #: The page's three workspace tabs; each is the whole page while the
+    #: The page's two workspace tabs; each is the whole page while the
     #: workspace is closed (another view, or the add-dataset wizard).
     current_page: DeltaGenerator
     library_page: DeltaGenerator
-    storage_page: DeltaGenerator
     #: The Data page's ➕ Add dataset menu, beside its title.
     add_dataset_slot: DeltaGenerator | None
     data_page_slot: DeltaGenerator
@@ -8614,16 +8734,15 @@ class _DataPageSlots:
 
 
 class _Workspace(NamedTuple):
-    """The Data page's three workspace tabs, and the slot beside its title."""
+    """The Data page's two workspace tabs, and the slot beside its title."""
 
     current_page: DeltaGenerator
     library_page: DeltaGenerator
-    storage_page: DeltaGenerator
     add_dataset_slot: DeltaGenerator | None
 
 
 def _open_workspace(setup_page: DeltaGenerator, *, editing: bool) -> _Workspace:
-    """Data Management's title and its three tabs, on the tab a request or a
+    """Data Management's title and its two tabs, on the tab a request or a
     just-added dataset asks for."""
     add_dataset_slot = None
     requested_section = st.session_state.pop(DATA_WORKSPACE_REQUEST, None)
@@ -8642,15 +8761,13 @@ def _open_workspace(setup_page: DeltaGenerator, *, editing: bool) -> _Workspace:
     title.header("Data Management", anchor=False, width="stretch")
     if not editing:
         add_dataset_slot = title.container(key="data_page_add", width="content")
-    if st.session_state.get(DATA_WORKSPACE_KEY) == "Storage":
-        st.session_state[DATA_WORKSPACE_KEY] = DATA_STORAGE
-    current_page, library_page, storage_page = setup_page.tabs(
-        [DATA_CURRENT, DATA_LIBRARY, DATA_STORAGE],
+    current_page, library_page = setup_page.tabs(
+        [DATA_CURRENT, DATA_LIBRARY],
         key=DATA_WORKSPACE_KEY,
         on_change=_on_data_workspace_change,
     )
     st.session_state[DATA_WORKSPACE_LAST] = st.session_state[DATA_WORKSPACE_KEY]
-    return _Workspace(current_page, library_page, storage_page, add_dataset_slot)
+    return _Workspace(current_page, library_page, add_dataset_slot)
 
 
 def _reserve_data_page(
@@ -8659,7 +8776,7 @@ def _reserve_data_page(
     """Reserve the Data page's slots, in screen order, to be filled later in
     the run."""
     current_page = workspace.current_page
-    library_page, storage_page = workspace.library_page, workspace.storage_page
+    library_page = workspace.library_page
     data_page_slot = current_page.empty()
     data_notices_slot = current_page.container()
     overview_page = current_page.container(key=DATA_OVERVIEW_KEY)
@@ -8698,8 +8815,8 @@ def _reserve_data_page(
     # not either screen's.
     setup_wizard_slot = setup_page.container()
     setup_body_slot = overview_page.container()
-    # Saved state is reported after this run's persistence write.
-    saved_here_slot = storage_page.container(key="data_saved_here")
+    # Under the library's table, and filled after this run's persistence write.
+    saved_here_slot = library_page.container(key="data_saved_here")
     # The one-run script that brings the page back to its top after ✅ Add
     # dataset. A slot of its own, last on the page and held on every run, so
     # the script coming and going moves nothing above it.
@@ -8741,7 +8858,6 @@ def _reserve_data_page(
     return _DataPageSlots(
         current_page=current_page,
         library_page=library_page,
-        storage_page=storage_page,
         add_dataset_slot=workspace.add_dataset_slot,
         data_page_slot=data_page_slot,
         data_notices_slot=data_notices_slot,
@@ -8932,7 +9048,7 @@ def _announce_restore(*, restored: bool) -> None:
         # what makes the claim checkable against the section it points at.
         st.toast(
             f"Recovered {_restored_recap()} from this computer. See {ICONS['view_data']} Data Management → "
-            "Saved work → Your session.",
+            "Dataset library.",
             icon=ICONS["recovery"],
         )
     elif consume_restore_skipped(st.session_state):
@@ -9177,7 +9293,7 @@ class _AppRun:
         # Persist after all view/menu widgets have written their current values.
         # The helper fingerprints the session and is a no-op on unchanged reruns.
         save_local_state(st.session_state, self.app_url)
-        # …then draw *Saved work*, so it reports the write that just
+        # …then draw what is saved, so it reports the write that just
         # happened rather than the previous run's.
         self._finish_page()
 
@@ -9360,20 +9476,20 @@ class _AppRun:
     def _finish_page(self, guide_context: dict[str, object] | None = None) -> None:
         """The run's last UI, once, on whichever path ``main`` leaves by.
 
-        🗂️ Data → *Saved work* reports what **this run** just
+        The Dataset library's *Saved on this computer* reports what **this run** just
         persisted, so it has to come after `save_local_state` — which most
         early returns never reach. Each of them calls this instead, and the epilogue
         calls it for the ordinary path, so exactly one runs per script run.
         That is what keeps its widgets single.
 
-        Only the Saved work tab renders these controls.
+        Only the Dataset library tab renders these controls.
         """
         remember_view_address(self.active_view)
         if guide_context is not None:
             self._render_guides(guide_context)
         if conflict := st.session_state.get(SAVE_CONFLICT_KEY):
             self.page_notices.warning(conflict, icon=ICONS["warning"])
-        if self.workspace_open and _tab_open(self.slots.storage_page):
+        if self.workspace_open and _tab_open(self.slots.library_page):
             _render_saved_here_section(self.app_url, self.slots.saved_here_slot)
 
     # --- 3. Reserved slots ---------------------------------------------------
@@ -9449,7 +9565,7 @@ class _AppRun:
         workspace = (
             _open_workspace(setup_page, editing=self.editing)
             if self.workspace_open
-            else _Workspace(setup_page, setup_page, setup_page, None)
+            else _Workspace(setup_page, setup_page, None)
         )
         self.slots = _reserve_data_page(setup_page, workspace, editing=self.editing)
         self.editor_parts = _numbered_editor_parts()

@@ -73,7 +73,7 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
     at.session_state["public_dataset_choice"] = "PoTeC — Potsdam Textbook Corpus"
     at.session_state[DOWNLOAD_DIR_KEY] = str(tmp_path / "first")
-    pin_data_view(at, section="Saved work")
+    pin_data_view(at, section="Dataset library")
     at.run()
     assert not at.exception, at.exception
     assert at.text_input(key=editor_key(at, "potec_dir")).value == str(
@@ -85,7 +85,9 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
         f"saves it to `{tmp_path / 'first' / 'PoTeC'}`" in str(i.value) for i in at.info
     )
 
-    pin_data_view(at, section="Saved work")  # AppTest forgets the page between runs
+    pin_data_view(
+        at, section="Dataset library"
+    )  # AppTest forgets the page between runs
     folder.set_value(str(tmp_path / "second")).run()
     assert not at.exception, at.exception
     assert at.text_input(key=editor_key(at, "potec_dir")).value == str(
@@ -93,9 +95,9 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
     )
 
     mine = str(tmp_path / "mine")
-    pin_data_view(at, section="Saved work")
+    pin_data_view(at, section="Dataset library")
     at.text_input(key=editor_key(at, "potec_dir")).set_value(mine).run()
-    pin_data_view(at, section="Saved work")
+    pin_data_view(at, section="Dataset library")
     at.text_input(key=editor_key(at, DOWNLOAD_DIR_KEY)).set_value(
         str(tmp_path / "third")
     ).run()
@@ -146,9 +148,9 @@ def _onestop_reports(root, regime: str) -> list:
     ]
 
 
-def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_path):
-    """Two OneStop regimes read the same all-regimes reports: those are shared,
-    and each owns only its Paragraph reports."""
+def test_a_download_lists_its_files_and_the_ones_it_shares(monkeypatch, tmp_path):
+    """Two OneStop regimes read the same all-regimes reports: both list those,
+    and each its own Paragraph reports."""
     _fresh_folder_state(monkeypatch, tmp_path)
     folder = tmp_path / "OneStop"
     _onestop_reports(folder, "ordinary")
@@ -160,12 +162,13 @@ def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_
     ordinary = dataset_registry.picker_name_for(ONESTOP_REGIME_CHOICES["ordinary"])
     repeated = dataset_registry.picker_name_for(ONESTOP_REGIME_CHOICES["repeated"])
     assert set(rows) == {ordinary, repeated}
-    assert {p.name for p in rows[ordinary].own} == {
+    assert {p.name for p in rows[ordinary].files - rows[repeated].files} == {
         "ia_Paragraph_ordinary.csv.zip",
         "fixations_Paragraph_ordinary.csv.zip",
     }
-    assert rows[ordinary].shared == rows[repeated].shared
-    assert "ia_Title.csv.zip" in {p.name for p in rows[ordinary].shared}
+    shared = rows[ordinary].files & rows[repeated].files
+    assert "ia_Title.csv.zip" in {p.name for p in shared}
+    assert rows[ordinary].size == 10 * len(rows[ordinary].files)
     assert rows[ordinary].folder == str(folder)
 
 
@@ -194,16 +197,36 @@ def test_deleting_a_download_keeps_what_others_use(monkeypatch, tmp_path):
     ordinary = ONESTOP_REGIME_CHOICES["ordinary"]
     repeated = ONESTOP_REGIME_CHOICES["repeated"]
 
-    app._delete_download(ordinary)
-    name, freed, error = app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
-    assert (name, freed, error) == (dataset_registry.picker_name_for(ordinary), 20, "")
+    app._delete_downloads("Ordinary", {ordinary})
+    done = app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
+    assert done == ("Ordinary", 20, "")
     assert [row.choice for row in app.downloaded_public_datasets()] == [repeated]
     assert (folder / "ia_Title.csv.zip").is_file()
 
-    app._delete_download(repeated)
+    app._delete_downloads("Repeated", {repeated})
     app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
     assert app.downloaded_public_datasets() == []
     assert not folder.exists(), "an emptied folder goes too"
+
+
+def test_a_corpus_download_is_measured_and_deleted_whole(monkeypatch, tmp_path):
+    """OneStop's row counts a report its regimes share once, and deleting every
+    regime at once leaves none of them."""
+    _fresh_folder_state(monkeypatch, tmp_path)
+    folder = tmp_path / "OneStop"
+    reports = {*_onestop_reports(folder, "ordinary")}
+    reports |= {*_onestop_reports(folder, "repeated")}
+    regimes = [ONESTOP_REGIME_CHOICES[r] for r in ("ordinary", "repeated")]
+
+    disk = app._DiskUse.now()
+    assert disk.size(regimes) == 10 * len(reports)
+    assert disk.folder(regimes) == str(folder)
+    assert disk.size(["PoTeC"]) is None and disk.folder(["PoTeC"]) == ""
+
+    app._delete_downloads("OneStop", regimes)
+    done = app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
+    assert done == ("OneStop", 10 * len(reports), "")
+    assert not folder.exists()
 
 
 def test_removing_files_stays_inside_the_folder(tmp_path):

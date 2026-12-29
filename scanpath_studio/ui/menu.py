@@ -10,7 +10,7 @@ and feedback, the current edition's documentation, and About & citation.
 Selecting a dialog action arms it and bounces the router
 straight back to the view you were on, so the modal opens over your work.
 
-Data Management → Saved work shows the recovery copy
+Data Management → Dataset library shows the recovery copy under its table
 (``app._render_saved_here_section``). Annotations are exported under Current
 dataset → Annotations. Scanpath → Share → Settings file exports plot settings
 (``tabs.render_settings_file``).
@@ -65,7 +65,7 @@ _NAV_HELP = {
     ),
     VIEW_DATA: (
         "Add, open and edit datasets with their metadata and annotations, and "
-        "find saved figures and sessions."
+        "find what is saved."
     ),
 }
 
@@ -130,7 +130,7 @@ def _unused_page_body() -> None:  # pragma: no cover - never executed
     entry is selected — we never call ``.run()``, because ``app.main`` owns
     the dispatch (it has to: the view bodies close over frames the long prelude
     computes, and the epilogue — ``save_local_state``, then the Data page's
-    *Saved work* — has to run *after* the body). So these never execute.
+    *Dataset library* — has to run *after* the body). So these never execute.
     """
     raise AssertionError("page body should never run — app.main owns dispatch")
 

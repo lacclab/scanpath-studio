@@ -9290,7 +9290,12 @@ def _aim_spotlight(
         if spec["side"] not in sampled:
             run["spotlight"] = light
             run["gaze"] = [
-                [v if math.isfinite(v) else None for v in spec["ordered"][axis]]
+                [
+                    v if math.isfinite(v) else None
+                    for v in pd.to_numeric(spec["ordered"][axis], errors="coerce")
+                    .to_numpy(dtype=float, na_value=np.nan)
+                    .tolist()
+                ]
                 for axis in ("x", "y")
             ]
     for run in readings[len(scene.specs) :]:

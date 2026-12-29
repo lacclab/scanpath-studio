@@ -167,10 +167,11 @@ def test_the_spotlight_alone_can_carry_a_replay():
     assert len(_frame(fig, 0)) == 2
 
 
-def test_a_fixation_without_a_position_leaves_nothing_clear():
+@pytest.mark.parametrize("dtype", ["float64", "Float64"])
+def test_a_fixation_without_a_position_leaves_nothing_clear(dtype):
     _, fixations = synthetic.load_synthetic_data()
-    fixations = fixations.astype({"x": float})
-    fixations.loc[fixations.index[1], "x"] = float("nan")
+    fixations = fixations.astype({"x": dtype})
+    fixations.loc[fixations.index[1], "x"] = None
     run = api.animate_scanpath(
         None, fixations, synthetic.PARTICIPANT, synthetic.TRIAL, gaze_spotlight=True
     )

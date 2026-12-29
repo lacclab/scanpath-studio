@@ -10177,6 +10177,15 @@ def _own_window(fixations: pd.DataFrame) -> pd.DataFrame:
     return _slice_fix_range(fixations, window)
 
 
+def _samples_fill_window(trial: _TrialFacts, fixations: pd.DataFrame) -> bool:
+    """Whether A's samples still play once cut to its window's ``fixations``:
+    fixations without start times say nothing about which samples to keep."""
+    if not trial.samples_play or len(fixations) == len(trial.reading.fixations):
+        return trial.samples_play
+    cut = _windowed_gaze(trial.timed_a, trial.reading.raw_gaze, fixations, "a")
+    return cut is not None
+
+
 def _window_reading_b(
     compare_meta: dict[str, Any] | None,
     extra_metas: list[dict[str, Any]],
@@ -10810,10 +10819,11 @@ def _resolve_compare(
     # With nothing else to play, the rail turns the fixations on. A spotlight
     # alone reads those of the readings whose samples don't play.
     events_play = replay_draws_events() or not samples_play
+    own_fixations = _own_window(reading.fixations)
     timed_by_fixations = [
         frame
         for frame, sampled in [
-            (_own_window(reading.fixations), trial.samples_play),
+            (own_fixations, _samples_fill_window(trial, own_fixations)),
             *(
                 [
                     (

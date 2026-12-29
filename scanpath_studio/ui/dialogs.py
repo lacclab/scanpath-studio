@@ -76,14 +76,15 @@ class Debug:
 
 @dataclass(frozen=True)
 class DeleteDownload:
-    """Saved work → a downloaded public dataset's 🗑."""
+    """A downloaded public dataset's row → its 🗑. ``token`` is the row's, so a
+    corpus of several datasets asks which of them to delete."""
 
-    choice: str
+    token: str
 
 
 @dataclass(frozen=True)
 class ClearSaved:
-    """Saved work → *Clear saved session…*."""
+    """Dataset library → Storage settings → *Clear saved session…*."""
 
 
 @dataclass(frozen=True)
@@ -185,9 +186,9 @@ class LeaveSetup:
     destination: str
 
 
-PageDialog = About | Shortcuts | Feedback | Debug | DeleteDownload | ClearSaved
+PageDialog = About | Shortcuts | Feedback | Debug | ClearSaved
 LoadedDialog = DatasetAdded | MappingSaved
-TableDialog = RemoveDataset | UnreachableDataset | ChooseVariant
+TableDialog = RemoveDataset | DeleteDownload | UnreachableDataset | ChooseVariant
 PresetDialog = SavePreset | CustomPreset | DeletePreset
 OpenDialog = (
     PageDialog

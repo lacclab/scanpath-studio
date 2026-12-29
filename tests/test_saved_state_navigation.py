@@ -43,7 +43,6 @@ from scanpath_studio.shared.constants import (
     DATA_CURRENT,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
-    DATA_STORAGE,
     DATA_WORKSPACE_KEY,
     VIEW_CORPUS,
     VIEW_DATA,
@@ -295,10 +294,7 @@ def _itinerary(ui: str) -> list[_Stop]:
     if data_checks_enabled():
         panels.append("Data checks")
     data = [
-        *(
-            {DATA_WORKSPACE_KEY: workspace}
-            for workspace in (DATA_LIBRARY, DATA_STORAGE)
-        ),
+        {DATA_WORKSPACE_KEY: DATA_LIBRARY},
         *(
             {DATA_WORKSPACE_KEY: DATA_CURRENT, DATA_INSPECTION_KEY: panel}
             for panel in panels

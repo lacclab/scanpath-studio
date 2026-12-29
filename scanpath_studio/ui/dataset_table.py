@@ -50,6 +50,9 @@ DATASET_COUNT_FIELDS: tuple[str, ...] = (
 #: points — are in the open dataset's Overview, under the table.
 TABLE_COUNT_FIELDS: tuple[str, ...] = ("Participants", "Texts", "Trials", "Fixations")
 
+#: The column that says how much space a dataset takes on this computer.
+ON_DISK = "On disk"
+
 NOT_LOADED = "Not counted"
 NOT_REPORTED = "Not reported"
 NOT_APPLICABLE = "Not applicable"
@@ -108,6 +111,12 @@ NEUTRAL_STATUSES: frozenset[str] = frozenset({NOT_DOWNLOADED, OPENS_IN_DESKTOP})
 COUNTS_EXPLANATION = (
     "Counted from the dataset's rows once it has been opened. Until then, the "
     "figures the corpus publishes."
+)
+
+#: What **On disk** counts, for the column's header.
+ON_DISK_EXPLANATION = (
+    "The space a dataset takes on this computer: the saved copy of one you "
+    "added, or the downloaded files of a public one."
 )
 
 #: Kind is ordered by what a row is, not alphabetically, when it is sorted.
@@ -293,6 +302,10 @@ class DatasetRow:
     search finds the row by: a corpus row's variants and their datasets.
     ``citation`` is the paper a public dataset comes from, as cited in a
     sentence, and ``""`` for a dataset with none.
+    ``added`` marks a dataset the user added.
+    ``disk_bytes`` is what the dataset takes on this computer, ``None`` when
+    the app keeps no files of it, and ``folder`` where its download is, ``""``
+    for a dataset the app did not download.
     """
 
     token: str
@@ -311,6 +324,9 @@ class DatasetRow:
     current: str = ""
     search_names: tuple[str, ...] = ()
     citation: str = ""
+    added: bool = False
+    disk_bytes: int | None = None
+    folder: str = ""
 
     def value(self, count_field: str) -> int | None:
         value = self.counts.get(count_field)
@@ -341,6 +357,15 @@ class DatasetRow:
         return self.gap(count_field) if value is None else format_count(value)
 
     @property
+    def disk_gap_explanation(self) -> str:
+        """Why the row has no size on disk."""
+        if self.status:
+            return STATUS_EXPLANATIONS[self.status]
+        if self.added:
+            return "Not saved on this computer."
+        return "Not measured for this dataset."
+
+    @property
     def status_label(self) -> str:
         """The **Status** cell — :data:`LOADED` / :data:`AVAILABLE` unless a
         missing-files state says otherwise.
@@ -369,12 +394,14 @@ def sort_key(row: DatasetRow, column: str) -> str | int | None:
     """The value ``column`` sorts ``row`` on, or ``None`` for a missing one."""
     if column in DATASET_COUNT_FIELDS:
         return row.value(column)
+    if column == ON_DISK:
+        return row.disk_bytes
     return _text_key(row, column)
 
 
 def default_descending(column: str) -> bool:
-    """A count column sorts largest first; a text column A → Z."""
-    return column in DATASET_COUNT_FIELDS
+    """A count or size column sorts largest first; a text column A → Z."""
+    return column == ON_DISK or column in DATASET_COUNT_FIELDS
 
 
 def sort_rows(
@@ -446,6 +473,7 @@ def row_record(row: DatasetRow) -> dict[str, Any]:
     for count_field in DATASET_COUNT_FIELDS:
         record[count_field] = row.value(count_field)
     record["Status"] = row.status_label
+    record[ON_DISK] = row.disk_bytes
     record["_token"] = row.token
     record["_active"] = row.active
     record["_cells"] = {f: row.cell(f) for f in DATASET_COUNT_FIELDS}

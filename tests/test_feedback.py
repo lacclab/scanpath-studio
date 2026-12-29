@@ -98,8 +98,8 @@ def test_storage_answer_matches_the_actual_installation(local, saving, monkeypat
     assert f"processed on this {'computer' if local else 'server'}" in answer
     if saving:
         assert "recovery copy keeps" in answer
-        assert "Data Management → Saved work" in answer
-        assert "Your session → Saved session details → Clear saved session…" in answer
+        assert "Data Management → Dataset library" in answer
+        assert "Storage settings → Clear saved session…" in answer
     else:
         assert "memory for this session" in answer
         assert "before refreshing" in answer.lower()

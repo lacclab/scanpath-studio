@@ -58,7 +58,7 @@ scanpath_studio/
 │  ├─ comprehension.py  the structured questions in a stimulus table, parsed without the UI
 │  ├─ app.py             entry point: page config, data preparation (`prepare_data`),
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
-│  │                     (Current dataset and its editor, Dataset library, Saved work)
+│  │                     (Current dataset and its editor, Dataset library)
 │  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
 │  │                     picker name and *About* text, file status, downloads and the local-folder switch
 │  ├─ dataset_setup.py   which screen and recording setup a dataset uses (its own record, a saved

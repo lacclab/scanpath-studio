@@ -1567,7 +1567,11 @@ class TestRememberedDatasetCounts:
             st.session_state[dataset_registry.PLACEHOLDER_SHOWN_KEY] = True
             try:
                 app._dataset_table_rows(
-                    active=corpus, words=words, fixations=fixations, raw_gaze=None
+                    active=corpus,
+                    words=words,
+                    fixations=fixations,
+                    raw_gaze=None,
+                    disk=app._DiskUse(),
                 )
             finally:
                 st.session_state.pop("_data_source_entries", None)
@@ -1765,7 +1769,7 @@ class TestARestoredTableIsNamedByItsFile:
 
 
 class TestTheRecoveryToastPhrase:
-    """The toast names what came back and points to its details in Saved work."""
+    """The toast names what came back and points to the Dataset library."""
 
     @staticmethod
     def _recap(**counts):
@@ -1784,7 +1788,7 @@ class TestTheRecoveryToastPhrase:
     def test_several_kinds_read_as_a_list(self):
         assert (
             self._recap(datasets=2, annotations=1, designs=4)
-            == "2 datasets, 1 annotation and 4 designs"
+            == "2 datasets, 1 annotation and 4 presets"
         )
 
     def test_nothing_to_report_still_reads_as_a_sentence(self):
@@ -3005,8 +3009,24 @@ class TestEachCachedDatasetRestoresOnItsOwn:
         assert persistence.discard_failed_dataset(session, "damaged")
 
 
+def test_the_saved_size_of_each_dataset_is_known_after_a_save_and_a_restore(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("SCANPATH_STUDIO_STATE_DIR", str(tmp_path))
+    session = {"_datasets": {"Corpus": _dataset()}}
+    assert persistence.saved_dataset_bytes(session) == {}
+    save_state(session, tmp_path)
+    on_disk = sum(path.stat().st_size for path in (tmp_path / "datasets").iterdir())
+    assert persistence.saved_dataset_bytes(session) == {"Corpus": on_disk}
+    restored: dict = {}
+    persistence.restore_state(restored, tmp_path)
+    assert persistence.saved_dataset_bytes(restored) == {"Corpus": on_disk}
+    persistence.forget_state(tmp_path)
+    assert persistence.saved_dataset_bytes(restored) == {}
+
+
 def test_the_app_names_a_damaged_dataset_and_keeps_it(tmp_path, monkeypatch):
-    """A damaged entry survives the next save and has recovery actions in Saved work."""
+    """A damaged entry survives the next save and has recovery actions on every page."""
     streamlit_testing = pytest.importorskip("streamlit.testing.v1")
     from tests.conftest import APP_SCRIPT, pin_data_view
 
@@ -3026,11 +3046,9 @@ def test_the_app_names_a_damaged_dataset_and_keeps_it(tmp_path, monkeypatch):
     manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
     assert set(manifest["datasets"]) == {"good", "damaged"}
 
-    pin_data_view(at, section="Saved work")
+    pin_data_view(at, section="Dataset library")
     at.run()
     assert not at.exception, [e.message for e in at.exception]
-    keys = {b.key for b in at.button}
-    assert "saved_here_recovery_remove_0" in keys
 
     next(b for b in at.button if b.key == "cache_recovery_remove_0").click().run()
     assert not at.exception, [e.message for e in at.exception]

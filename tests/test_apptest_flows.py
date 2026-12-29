@@ -1026,7 +1026,7 @@ class TestBulkExportFlow:
 
 @pytest.mark.timeout(180)
 class TestRecoveryCachePanelFlow:
-    """Saved work reports the session on disk and confirms deletion."""
+    """The Dataset library reports the session on disk and confirms deletion."""
 
     @staticmethod
     def _boot_local(tmp_path, monkeypatch) -> AppTest:
@@ -1041,7 +1041,7 @@ class TestRecoveryCachePanelFlow:
         monkeypatch.setenv("SCANPATH_STUDIO_STATE_DIR", str(tmp_path))
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
-        at.session_state["data_workspace"] = "Saved work"
+        at.session_state["data_workspace"] = "Dataset library"
         return _rerun(at, view=VIEW_DATA)
 
     def test_panel_reports_the_store_and_its_folder(self, tmp_path, monkeypatch):
@@ -1050,10 +1050,10 @@ class TestRecoveryCachePanelFlow:
         at = self._boot_local(tmp_path, monkeypatch)
         _clean(at, "cache panel:")
         body = " ".join(str(m.value) for m in at.markdown)
-        assert "**Automatic saving is on.** Your work reopens on this server." in body
+        assert "#### Saved on this server" in body
+        assert "**Automatic saving is on.** The datasets you add" in body
         captions = " ".join(str(c.value) for c in at.caption)
-        assert "The app saves datasets you add" in captions
-        assert f"Session folder · `{tmp_path}`" in captions
+        assert f"`{tmp_path}` · " in captions
 
         # Working in the app writes the cache — the panel's own claim.
         assert (tmp_path / "manifest.json").is_file()
@@ -1066,12 +1066,13 @@ class TestRecoveryCachePanelFlow:
 
     def test_panel_lists_and_deletes_a_downloaded_dataset(self, tmp_path, monkeypatch):
         """A downloaded corpus is on this computer too, though the cache never
-        copies it: the list names it, beside the datasets you added, with its
-        size and folder, and its own 🗑
+        copies it: its row gives its size, as a dataset you added gives its
+        saved copy's, and its own 🗑
         deletes its files — only after a confirmation, and only its files —
         and **Select dataset** stops offering it."""
         from scanpath_studio.dataio import potec
         from scanpath_studio.shared.constants import POTEC_CHOICE
+        from scanpath_studio.ui import app
 
         folder = tmp_path / "downloads" / "PoTeC"
         tsv = folder / "eyetracking_data" / "scanpaths" / "reader1.tsv"
@@ -1092,20 +1093,20 @@ class TestRecoveryCachePanelFlow:
         at = self._boot_local(tmp_path / "cache", monkeypatch)
         _clean(at, "cache panel:")
         body = " ".join(str(m.value) for m in at.markdown)
-        assert {"Dataset downloads", "Your session"} <= {h.value for h in at.subheader}
-        assert "**Corpus** · " in body
-        assert "**PoTeC**" in body
-        assert any(f"2.0 KB · `{folder}`" in c.value for c in at.caption)
+        rows = {r["Dataset"]: r for r in at.session_state[app.DATASET_TABLE_ROWS_KEY]}
+        assert rows["PoTeC"]["On disk"] == 2048
+        assert rows["Corpus"]["On disk"] > 0
+        assert f'title="{folder}">2.0 KB</span>' in body
         assert POTEC_CHOICE in at.session_state["_data_source_entries"]
 
-        at.button(key="saved_here_delete_0").click()
+        next(b for b in at.button if b.label == "Delete the downloaded PoTeC").click()
         _rerun(at, view=VIEW_DATA)
         body = " ".join(str(m.value) for m in at.markdown)
         assert "This deletes 1 file of **PoTeC** (2.0 KB)" in body
         assert tsv.is_file(), "nothing goes before Delete"
         # A button inside the dialog reruns only the dialog, as in the browser;
         # the dialog's own rerun brings the page and its toast back.
-        at.button(key="saved_here_delete_confirm").click()
+        at.button(key="download_delete_confirm").click()
         _rerun(at, view=VIEW_DATA)
         assert not at.exception, at.exception
         assert not tsv.exists()
@@ -1113,8 +1114,9 @@ class TestRecoveryCachePanelFlow:
         assert "Deleted the downloaded PoTeC (2.0 KB)" in " ".join(
             str(t.value) for t in at.toast
         )
-        body = " ".join(str(m.value) for m in at.markdown)
-        assert "**PoTeC**" not in body
+        rows = {r["Dataset"]: r for r in at.session_state[app.DATASET_TABLE_ROWS_KEY]}
+        assert rows["PoTeC"]["On disk"] is None
+        assert rows["PoTeC"]["Status"] == "Not downloaded"
         assert POTEC_CHOICE not in at.session_state["_data_source_entries"]
 
     def test_a_loopback_run_names_the_computer_as_the_saved_location(
@@ -1125,9 +1127,7 @@ class TestRecoveryCachePanelFlow:
         monkeypatch.setattr(app, "server_bound_to_loopback", lambda: True)
         at = self._boot_local(tmp_path, monkeypatch)
         _clean(at, "cache panel:")
-        assert any(
-            "Your work reopens on this computer." in m.value for m in at.markdown
-        )
+        assert "#### Saved on this computer" in {m.value for m in at.markdown}
 
     def test_clear_what_is_saved_lists_then_starts_over(self, tmp_path, monkeypatch):
         """The confirmation names what goes, and a confirmed clear
@@ -1211,12 +1211,13 @@ class TestRecoveryCachePanelFlow:
         monkeypatch.delenv("SCANPATH_STUDIO_PERSIST", raising=False)
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
-        at.session_state["data_workspace"] = "Saved work"
+        at.session_state["data_workspace"] = "Dataset library"
         at = _rerun(at, view=VIEW_DATA)
         _clean(at, "hosted cache panel:")
         captions = " ".join(str(c.value) for c in at.caption)
-        assert any("ends when you close or refresh" in m.value for m in at.markdown)
-        assert "Session folder ·" not in captions
+        assert any("Nothing is saved automatically" in m.value for m in at.markdown)
+        assert "saved_here_clear" not in {b.key for b in at.button}
+        assert "Saved session" not in captions
 
     def test_panel_says_saving_was_turned_off_in_plain_words(self, monkeypatch):
         """Turned off at launch: the sentence says so for everyone, and the
@@ -1225,7 +1226,7 @@ class TestRecoveryCachePanelFlow:
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "0")
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
-        at.session_state["data_workspace"] = "Saved work"
+        at.session_state["data_workspace"] = "Dataset library"
         at = _rerun(at, view=VIEW_DATA)
         _clean(at, "turned-off cache panel:")
         captions = [str(c.value) for c in at.caption]
@@ -1234,7 +1235,7 @@ class TestRecoveryCachePanelFlow:
         )
         assert "SCANPATH_STUDIO_PERSIST" not in lead
         assert any("`SCANPATH_STUDIO_PERSIST=0`" in c for c in captions)
-        assert not any("ends when you close or refresh" in m.value for m in at.markdown)
+        assert not any("Nothing is saved automatically" in m.value for m in at.markdown)
 
 
 class TestAddDatasetMenu:

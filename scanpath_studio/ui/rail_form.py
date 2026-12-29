@@ -64,6 +64,10 @@ class _CheckboxArgs(TypedDict, total=False):
     value: bool
 
 
+#: How far `Form.indented` sets a caption in, as a share of the title column.
+INDENT_SHARE = 0.12
+
+
 @dataclass(frozen=True)
 class Form:
     """The rail's ``label | field`` grid: the title column's share of a row,
@@ -147,6 +151,16 @@ class Form:
         """
         row_label(_HERE, title, self.grey(False, help)[1])
         return self
+
+    def group(self, title: str, slug: str) -> None:
+        """The title of a popover's group of rows, under a line that sets the
+        group apart from the rows above it."""
+        row_label(st.container(key=f"rail_group_{slug}"), title, emphasis=True)
+
+    def indented(self, caption: str, help: str | None = None) -> DeltaGenerator:
+        """The field of a setting that belongs to the row above it, drawn only
+        while that row is on. Its caption is set in a little and quieter."""
+        return self.sub(caption, help, section_share=INDENT_SHARE)
 
     def check(
         self,

@@ -78,6 +78,8 @@ _NOT_DRAWN_HERE: dict[str, str] = {
     "cmp3_word_box_fill_opacity": _SHADOW,
     "cmp3_word_box_line_opacity": _SHADOW,
     "global_heatmap_sigma_px": _SHADOW,
+    "global_fixation_gap_ms": "drawn only for a replay with missing start times "
+    "(tests/test_replay_missing_onsets.py)",
     "export_figure_dpi": _PRINT,
     "multi_n_cols": "the Comparisons subtab's Columns, drawn only on that subtab",
     "export_figure_width": _PRINT,
@@ -103,6 +105,11 @@ def test_each_number_control_holds_the_links_range():
             "single_animate": True,
             "global_gaze_history": "trail",
             "global_show_raw_gaze": True,
+            # Each shows its own settings only while it is on.
+            "global_gaze_spotlight": True,
+            "global_grow_fixations": True,
+            "global_fade_fixations": True,
+            "global_trail_fixations": True,
         },
     ):
         ranges.update(_ranges(**state))

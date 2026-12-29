@@ -82,8 +82,8 @@ def test_the_playback_menu_offers_the_trail():
     at.run()
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
-    length = at.number_input(key=editor_key(at, "global_trail_length"))
-    assert length.disabled
+    # A box's own setting shows only while it is ticked.
+    assert "Fixations kept" not in [n.label for n in at.number_input]
     at.checkbox(key=editor_key(at, "global_trail_fixations")).check().run()
     assert not at.exception
     assert at.session_state["global_trail_fixations"] is True

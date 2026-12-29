@@ -8228,6 +8228,8 @@ def _render_playback_settings(
             disabled=anim_disabled,
             help="At ×1 one second of reading time takes one second to play.",
         )
+        # The duration depends on both readings when comparing.
+        anim_timing_slot = st.container() if facts.animate else None
         form.check(
             "Autoplay",
             "Start the replay when you open the reading.",
@@ -8237,102 +8239,204 @@ def _render_playback_settings(
             editor=ModelMenu(),
             disabled=anim_disabled,
         )
+        _playback_current_rows(form, facts)
+        _playback_earlier_rows(form, facts)
         if facts.has_gaze_clock:
             _playback_gaze_rows(form, facts)
-        form.check(
-            "Current word",
-            "Highlight the assigned word until the fixation ends. Gaps and "
-            "unassigned fixations have no highlight."
-            + (f" {facts.word_reason}" if facts.word_reason else ""),
-            label="Highlight",
-            split=_ANIM_CHECK_W,
-            key="global_highlight_current_word",
-            editor=ModelMenu(),
-            disabled=anim_disabled or bool(facts.word_reason),
-        )
-        _playback_spotlight_rows(form, facts)
-        _playback_fixation_rows(form, facts)
-        form.check(
-            "Start times",
-            "Play fixations without a recorded start time at one estimated from "
-            "the durations and the recorded start times. Off, a trial that lacks "
-            "any is not replayed. Your data does not change."
-            + (
-                ""
-                if facts.lacks_onsets
-                else " Every fixation here has a recorded start time."
-            ),
-            label="Estimate missing ones",
-            split=_ANIM_CHECK_W,
-            key="global_estimate_onsets",
-            editor=ModelMenu(),
-            disabled=not facts.lacks_onsets
-            or (anim_disabled and not facts.awaits_estimate),
-        )
-        form.field(
-            "number_input",
-            "Fixation gap (ms)",
-            min_value=field_bounds("fixation_gap_ms")[0],
-            max_value=field_bounds("fixation_gap_ms")[1],
-            step=5,
-            key="global_fixation_gap_ms",
-            editor=ModelMenu(),
-            disabled=anim_disabled or not facts.uses_gap,
-            help="The pause between two estimated fixations when the data has no "
-            "start times to place them by. 0 plays them back to back. Recorded start "
-            "times stay as they are."
-            + (
-                ""
-                if facts.uses_gap
-                else " The recorded start times already place every fixation here."
-            ),
-        )
-        # The duration depends on both readings when comparing.
-        anim_timing_slot = st.container() if facts.animate else None
+        if facts.lacks_onsets:
+            _playback_start_time_rows(form, facts)
+        form.group("Frames", "playback_frames")
         anim_frames_slot = _playback_frame_rows(form, facts)
     return playback_speed, anim_timing_slot, anim_frames_slot
 
 
-def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """*Gaze history* and the rows that go with the chosen history."""
-    gaze_disabled = (
-        not facts.animate
-        or not facts.raw_gaze_shown
-        or all(timed is None for timed in facts.timed)
+def _playback_slider(
+    form: Form, caption: str, label: str, field: str, help: str, *, disabled: bool
+) -> None:
+    """A slider for the figure setting ``field``, under the box it belongs to."""
+    low, high = field_bounds(field)
+    numeric_slider(
+        form.indented(caption, help),
+        label,
+        key=f"global_{field}",
+        min_value=low,
+        max_value=high,
+        step=0.01 if field == "spotlight_size" else 0.05,
+        slider_format="%.2f",
+        disabled=disabled,
+        help=help,
     )
+
+
+def _playback_current_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """What makes the current gaze stand out: the spotlight, the current word
+    and a fixation that grows. A box's own settings show while it is ticked."""
+    ss = st.session_state
+    anim_disabled = not facts.animate
+    form.group("Current gaze", "playback_current")
+    form.check(
+        "Spotlight",
+        "Keep a circle around the current gaze clear and shade the rest of the "
+        "screen. It follows the raw gaze point while **Raw gaze** is shown, "
+        "otherwise the current fixation.",
+        label="Shade the rest",
+        split=_ANIM_CHECK_W,
+        key="global_gaze_spotlight",
+        editor=ModelMenu(),
+        disabled=anim_disabled,
+    )
+    if ss.get("global_gaze_spotlight"):
+        _playback_slider(
+            form,
+            "Size",
+            "Spotlight size",
+            "spotlight_size",
+            "The circle's width as a share of the screen's width.",
+            disabled=anim_disabled,
+        )
+        _playback_slider(
+            form,
+            "Shade",
+            "Shade",
+            "spotlight_shade",
+            "How dark the rest of the screen gets: 0 leaves it as it is, 1 is black.",
+            disabled=anim_disabled,
+        )
+    form.check(
+        "Word",
+        "Highlight the assigned word until the fixation ends. Gaps and "
+        "unassigned fixations have no highlight."
+        + (f" {facts.word_reason}" if facts.word_reason else ""),
+        label="Highlight",
+        split=_ANIM_CHECK_W,
+        key="global_highlight_current_word",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(facts.word_reason),
+    )
+    # Growing restyles the markers, so it does nothing while fixations are
+    # hidden or drawn as a glyph (♥, a text layer).
+    marks_reason = facts.marks_reason
+    form.check(
+        "Fixation",
+        "The current fixation starts small and reaches its "
+        "full size when its duration has passed."
+        + (f" {marks_reason}" if marks_reason else ""),
+        label="Grow over its duration",
+        split=_ANIM_CHECK_W,
+        key="global_grow_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(marks_reason),
+    )
+    if ss.get("global_grow_fixations"):
+        _playback_slider(
+            form,
+            "Start size",
+            "Start size",
+            "grow_start",
+            "The share of its full size a fixation starts at: 0.15 starts at 15 %.",
+            disabled=anim_disabled or bool(marks_reason),
+        )
+
+
+def _playback_earlier_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """Fading the fixations before the current one, and keeping only the last
+    few. A box's own setting shows while it is ticked."""
+    ss = st.session_state
+    anim_disabled = not facts.animate
+    marks_reason = facts.marks_reason
+    form.group("Earlier fixations", "playback_earlier")
+    form.check(
+        "Fade",
+        "Draw the fixations before the current one, their "
+        "numbers and the saccades faded, so the current fixation "
+        "stands out." + (f" {marks_reason}" if marks_reason else ""),
+        label="Draw them fainter",
+        split=_ANIM_CHECK_W,
+        key="global_fade_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(marks_reason),
+    )
+    if ss.get("global_fade_fixations"):
+        _playback_slider(
+            form,
+            "Opacity",
+            "Faded opacity",
+            "fade_opacity",
+            "The share of its opacity what has faded keeps: 0 hides it, 1 "
+            "leaves it as it is.",
+            disabled=anim_disabled or bool(marks_reason),
+        )
+    # A trail hides markers and saccades rather than restyling them, so it
+    # works with a glyph shape and with the saccades alone.
+    form.check(
+        "Trail",
+        "Keep only the last few fixations before the current one, with their "
+        "numbers and the saccades between them. Older ones disappear.",
+        label="Keep only the last few",
+        split=_ANIM_CHECK_W,
+        key="global_trail_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled,
+    )
+    if ss.get("global_trail_fixations"):
+        low, high = field_bounds("trail_length")
+        text = (
+            "How many fixations before the current one stay drawn. 0 keeps "
+            "only the current one."
+        )
+        ModelMenu().draw(
+            form.indented("How many", text).number_input,
+            "Fixations kept",
+            min_value=low,
+            max_value=high,
+            step=1,
+            key="global_trail_length",
+            disabled=anim_disabled,
+            help=text,
+            label_visibility="collapsed",
+        )
+
+
+def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """Which gaze samples show, and the settings that go with that choice."""
+    untimed = all(timed is None for timed in facts.timed)
+    gaze_disabled = not facts.animate or not facts.raw_gaze_shown or untimed
+    if not facts.raw_gaze_shown:
+        gaze_reason = "Turn on **Raw gaze** to use this. "
+    elif facts.animate and untimed:
+        gaze_reason = "These samples have no recorded times. "
+    else:
+        gaze_reason = ""
     gaze_modes = {
         "current": "Current point",
         "trail": "Trail",
         "all": "Full history",
     }
+    form.group("Raw gaze", "playback_gaze")
     gaze_mode = form.field(
         "selectbox",
         "Gaze history",
+        display="Show",
         options=list(gaze_modes),
         format_func=gaze_modes.get,
         key="global_gaze_history",
         editor=ModelMenu(),
         disabled=gaze_disabled,
-        help="Show the latest measured point, a moving time window, or all points reached so far.",
+        help=gaze_reason
+        + "Show the latest measured point, a moving time window, or all points reached so far.",
     )
+    if gaze_disabled:
+        return
     if gaze_mode == "current":
         form.check(
             "Tracking gaps",
             "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
             label="Hold last point",
+            split=_ANIM_CHECK_W,
             key="global_gaze_hold",
             editor=ModelMenu(),
-            disabled=gaze_disabled,
         )
-    else:
-        form.check(
-            "Earlier samples",
-            "Reduce the opacity of older points, down to one fifth of the layer opacity.",
-            label="Fade by age",
-            key="global_gaze_fade",
-            editor=ModelMenu(),
-            disabled=gaze_disabled,
-        )
+        return
     if gaze_mode == "trail":
         st.session_state.setdefault("global_gaze_trail_ms", 250)
         form.field(
@@ -8343,150 +8447,53 @@ def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
             step=1,
             key="global_gaze_trail_ms",
             editor=ModelMenu(),
-            disabled=gaze_disabled,
             help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
         )
-    if gaze_mode != "current" and any(
-        g is not None and len(g) > 2000 for g in facts.timed
-    ):
+    form.check(
+        "Earlier samples",
+        "Reduce the opacity of older points, down to one fifth of the layer opacity.",
+        label="Fade by age",
+        split=_ANIM_CHECK_W,
+        key="global_gaze_fade",
+        editor=ModelMenu(),
+    )
+    if any(g is not None and len(g) > 2000 for g in facts.timed):
         st.caption(
             "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
         )
 
 
-def _playback_spotlight_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """The gaze spotlight, its size and how dark the rest of the screen gets."""
+def _playback_start_time_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """Allowing estimated start times, for a replay that lacks some, and the
+    pause between fixations where one places them."""
     anim_disabled = not facts.animate
+    form.group("Missing start times", "playback_starts")
     form.check(
-        "Gaze spotlight",
-        "Keep a circle around the current gaze clear and shade the rest of the "
-        "screen. It follows the raw gaze point while **Raw gaze** is shown, "
-        "otherwise the current fixation.",
-        label="Shade the rest",
+        "Start times",
+        "Play fixations without a recorded start time at one estimated from "
+        "the durations and the recorded start times. Off, a trial that lacks "
+        "any is not replayed. Your data does not change.",
+        label="Estimate missing ones",
         split=_ANIM_CHECK_W,
-        key="global_gaze_spotlight",
+        key="global_estimate_onsets",
         editor=ModelMenu(),
-        disabled=anim_disabled,
+        disabled=anim_disabled and not facts.awaits_estimate,
     )
-    spotlight_off = not st.session_state.get("global_gaze_spotlight")
-    only_when_on = " Used only with **Shade the rest** on." if spotlight_off else ""
-    for label, name, text in (
-        (
-            "Spotlight size",
-            "spotlight_size",
-            "The circle's width as a share of the screen's width.",
-        ),
-        (
-            "Shade",
-            "spotlight_shade",
-            "How dark the rest of the screen gets: 0 leaves it as it is, 1 is black.",
-        ),
-    ):
-        low, high = field_bounds(name)
-        numeric_slider(
-            form.row(label, text + only_when_on, split=SLIDER_W),
-            label,
-            key=f"global_{name}",
+    if facts.uses_gap and st.session_state.get("global_estimate_onsets"):
+        low, high = field_bounds("fixation_gap_ms")
+        form.field(
+            "number_input",
+            "Fixation gap (ms)",
             min_value=low,
             max_value=high,
-            step=0.01 if name == "spotlight_size" else 0.05,
-            slider_format="%.2f",
-            disabled=anim_disabled or spotlight_off,
-            help=text + only_when_on,
+            step=5,
+            key="global_fixation_gap_ms",
+            editor=ModelMenu(),
+            disabled=anim_disabled,
+            help="The pause between two estimated fixations when the data has no "
+            "start times to place them by. 0 plays them back to back. Recorded start "
+            "times stay as they are.",
         )
-
-
-def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """Growing the current fixation, fading the earlier ones and keeping
-    only the last few.
-
-    Growing and fading restyle the fixation markers, so they do nothing while
-    fixations are hidden or drawn as a glyph (♥, a text layer).
-    """
-    anim_disabled = not facts.animate
-    marks_reason = facts.marks_reason
-    form.check(
-        "Current fixation",
-        "The current fixation starts small and reaches its "
-        "full size when its duration has passed."
-        + (f" {marks_reason}" if marks_reason else ""),
-        label="Grow over its duration",
-        split=_ANIM_CHECK_W,
-        key="global_grow_fixations",
-        editor=ModelMenu(),
-        disabled=anim_disabled or bool(marks_reason),
-    )
-    grow_off = not st.session_state.get("global_grow_fixations")
-    grow_help = (
-        "The share of its full size a fixation starts at: "
-        "0.15 starts at 15 %."
-        + (" Used only with **Grow over its duration** on." if grow_off else "")
-    )
-    numeric_slider(
-        form.row("Start size", grow_help, split=SLIDER_W),
-        "Start size",
-        key="global_grow_start",
-        min_value=field_bounds("grow_start")[0],
-        max_value=field_bounds("grow_start")[1],
-        step=0.05,
-        slider_format="%.2f",
-        disabled=anim_disabled or bool(marks_reason) or grow_off,
-        help=grow_help,
-    )
-    form.check(
-        "Earlier fixations",
-        "Draw the fixations before the current one, their "
-        "numbers and the saccades faded, so the current fixation "
-        "stands out." + (f" {marks_reason}" if marks_reason else ""),
-        label="Fade",
-        split=_ANIM_CHECK_W,
-        key="global_fade_fixations",
-        editor=ModelMenu(),
-        disabled=anim_disabled or bool(marks_reason),
-    )
-    fade_off = not st.session_state.get("global_fade_fixations")
-    fade_help = (
-        "The share of its opacity what has faded keeps: 0 "
-        "hides it, 1 leaves it as it is."
-        + (" Used only with **Fade** on." if fade_off else "")
-    )
-    numeric_slider(
-        form.row("Faded opacity", fade_help, split=SLIDER_W),
-        "Faded opacity",
-        key="global_fade_opacity",
-        min_value=field_bounds("fade_opacity")[0],
-        max_value=field_bounds("fade_opacity")[1],
-        step=0.05,
-        slider_format="%.2f",
-        disabled=anim_disabled or bool(marks_reason) or fade_off,
-        help=fade_help,
-    )
-    # A trail hides markers and saccades rather than restyling them, so it
-    # works with a glyph shape and with the saccades alone.
-    form.check(
-        "Fixation trail",
-        "Keep only the last few fixations before the current one, with their "
-        "numbers and the saccades between them. Older ones disappear.",
-        label="Keep only the last",
-        split=_ANIM_CHECK_W,
-        key="global_trail_fixations",
-        editor=ModelMenu(),
-        disabled=anim_disabled,
-    )
-    trail_off = not st.session_state.get("global_trail_fixations")
-    form.field(
-        "number_input",
-        "Fixations kept",
-        min_value=field_bounds("trail_length")[0],
-        max_value=field_bounds("trail_length")[1],
-        step=1,
-        key="global_trail_length",
-        editor=ModelMenu(),
-        disabled=anim_disabled or trail_off,
-        help="How many fixations before the current one stay drawn. 0 keeps "
-        "only the current one."
-        + (" Used only with **Keep only the last** on." if trail_off else ""),
-    )
 
 
 def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | None:

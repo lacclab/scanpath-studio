@@ -308,25 +308,31 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
         assert not at.exception
 
     def field():
-        return at.number_input(key=editor_key(at, "global_fixation_gap_ms"))
+        shown = [n for n in at.number_input if n.label == "Fixation gap (ms)"]
+        return shown[0] if shown else None
+
+    def estimate():
+        shown = [c for c in at.checkbox if c.label == "Estimate missing ones"]
+        return shown[0] if shown else None
 
     def notes():
         return [c.value for c in at.caption if "fixation start times" in c.value]
 
     pick("recorded")
-    assert field().disabled
+    assert field() is None and estimate() is None
     assert notes() == []
     pick("untimed")
     # No replay until the reader allows estimated times.
     asked = [w.value for w in at.warning if "needs estimated ones" in w.value]
     assert len(asked) == 1 and "Your data does not change" in asked[0]
-    assert notes() == [] and field().disabled
-    assert not at.checkbox(key=editor_key(at, "global_estimate_onsets")).disabled
+    assert notes() == [] and field() is None
+    assert not estimate().disabled
     at.button(key="allow_estimated_onsets").click().run()
     assert not at.exception
     assert not any("needs estimated ones" in w.value for w in at.warning)
-    assert at.checkbox(key=editor_key(at, "global_estimate_onsets")).value is True
+    assert estimate().value is True
     assert not field().disabled
+    assert (field().min, field().max) == tabs.field_bounds("fixation_gap_ms")
     assert len(notes()) == 1 and "back to back" in notes()[0]
     field().set_value(30).run()
     assert not at.exception

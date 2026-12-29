@@ -528,6 +528,12 @@ TRAIL_LENGTH_BOUNDS = (0, 100)
 #: the longest it can be set to.
 DEFAULT_FIXATION_GAP_MS = 0
 FIXATION_GAP_BOUNDS = (0, 1000)
+#: The replay's gaze spotlight: its width as a share of the screen's, how
+#: strongly the rest of the screen is shaded, and the color of that shade.
+DEFAULT_SPOTLIGHT_SIZE = 0.15
+SPOTLIGHT_SIZE_BOUNDS = (0.02, 1.0)
+DEFAULT_SPOTLIGHT_SHADE = 0.65
+SPOTLIGHT_SHADE_COLOR = "#000000"
 CURRENT_WORD_OUTLINE = "#B56C00"
 CURRENT_WORD_FILL = "rgba(255,193,38,0.32)"
 #: The replay speeds the ⚙ Playback slider offers. A link's or settings file's

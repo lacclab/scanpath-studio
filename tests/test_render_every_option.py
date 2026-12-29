@@ -201,6 +201,9 @@ NON_DEFAULT = {
     "y_range": (50.0, 600.0),
     "trail_fixations": True,
     "trail_length": 1,
+    "gaze_spotlight": True,
+    "spotlight_size": 0.3,
+    "spotlight_shade": 0.5,
     "estimate_onsets": True,
     "fixation_gap_ms": 30,
     # The comparison's (and the co-animation's).

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING, Any, cast
 
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
 # Private layout keys shared by the player, publication editor and movie exports.
 READINGS = "scanpath_fixation_steps"
 COMPACT = "_scanpath_terminal_frame"
+
+#: The corners of the polygon that draws the gaze spotlight's circle.
+SPOTLIGHT_POINTS = 60
 
 
 class NoWordPlaybackError(ValueError):
@@ -410,6 +414,119 @@ def _active_box(run: dict[str, Any], i: int, time_ms: float) -> Sequence[float] 
     return None
 
 
+def spotlight(
+    slot: int, box: tuple[float, float, float, float], radius: float
+) -> dict[str, Any]:
+    """What a frame needs to draw the gaze spotlight in trace ``slot``: the
+    shaded ``box`` (left, top, right, bottom), the circle's ``radius`` and its
+    outline on a unit circle.
+
+    The outline is stored so that the browser places its points with
+    arithmetic alone and draws exactly the frames Python does. It runs against
+    the box's own direction, which makes it a hole in the filled shape."""
+    turns = [2 * math.pi * k / SPOTLIGHT_POINTS for k in range(SPOTLIGHT_POINTS)]
+    ring = [[round(math.cos(t), 6), round(-math.sin(t), 6)] for t in turns]
+    return {
+        "slot": slot,
+        "box": [_tenth(v) for v in box],
+        "radius": float(radius),
+        "ring": [*ring, ring[0]],
+    }
+
+
+def _tenth(value: float) -> float:
+    """``value`` to a tenth of a screen px, rounded as the browser's copy does."""
+    return math.floor(value * 10 + 0.5) / 10
+
+
+def _gaze_position(run: dict[str, Any], time_ms: float) -> tuple[float, float] | None:
+    """Where a reading that carries a spotlight looks at ``time_ms``: its last
+    fixation reached, or its raw gaze point until that expires."""
+    if "sample_times" in run:
+        i = bisect_right(run["sample_times"], time_ms) - 1
+        until = run.get("valid_until")
+        if i < 0 or (until is not None and time_ms >= until[i]):
+            return None
+        x, y = run["x"][i], run["y"][i]
+    else:
+        i = bisect_right(run["times"], time_ms) - 1
+        if i < 0:
+            return None
+        x, y = run["gaze"][0][i], run["gaze"][1][i]
+    if x is None or y is None or not (math.isfinite(x) and math.isfinite(y)):
+        return None
+    return _tenth(x), _tenth(y)
+
+
+def _shade_around(
+    light: dict[str, Any], gazes: list[tuple[float, float]]
+) -> dict[str, list[float | None]]:
+    """The outline of the shaded box with a circle left out round each gaze."""
+    left, top, right, bottom = light["box"]
+    xs: list[float | None] = [left, right, right, left, left]
+    ys: list[float | None] = [top, top, bottom, bottom, top]
+    for i, (cx, cy) in enumerate(gazes):
+        if (cx, cy) in gazes[:i]:
+            continue
+        xs.append(None)
+        ys.append(None)
+        edges = (left - cx, top - cy, right - cx, bottom - cy)
+        others = [(ox - cx, oy - cy) for ox, oy in gazes if (ox, oy) != (cx, cy)]
+        for ux, uy in light["ring"]:
+            px, py = _circle_point(
+                light["radius"] * ux, light["radius"] * uy, edges, others
+            )
+            xs.append(_tenth(min(right, max(left, cx + px))))
+            ys.append(_tenth(min(bottom, max(top, cy + py))))
+    return {"x": xs, "y": ys}
+
+
+def _circle_point(
+    px: float,
+    py: float,
+    edges: tuple[float, float, float, float],
+    others: list[tuple[float, float]],
+) -> tuple[float, float]:
+    """Where a point of a circle goes, all measured from the circle's center.
+
+    Circles that overlap are cut where they meet, on the line halfway between
+    their centers, so that together they leave out their union: a point past
+    that line moves straight back onto it. Where several lines or the edge of the
+    screen cross, that can leave it past another one, and it is then drawn in
+    towards its center."""
+    left, top, right, bottom = edges
+    px, py = min(right, max(left, px)), min(bottom, max(top, py))
+    for dx, dy in others:
+        past = (px * dx + py * dy) / (dx * dx + dy * dy) - 0.5
+        if past > 0:
+            px, py = px - past * dx, py - past * dy
+    scale = 1.0
+    for dx, dy in others:
+        along = (px * dx + py * dy) / (dx * dx + dy * dy)
+        if along > 0.5:
+            scale = min(scale, 0.5 / along)
+    for p, low, high in ((px, left, right), (py, top, bottom)):
+        if p > high >= 0:
+            scale = min(scale, high / p)
+        elif p < low <= 0:
+            scale = min(scale, low / p)
+    return scale * px, scale * py
+
+
+def _move_spotlight(
+    data: list[dict[str, Any]], readings: list[dict[str, Any]], time_ms: float
+) -> None:
+    """Shade all but the readings' current gazes, or everything while no gaze
+    is known (before the first fixation, in a blink)."""
+    followed = [run for run in readings if "spotlight" in run]
+    if not followed:
+        return
+    light = followed[0]["spotlight"]
+    gazes = [_gaze_position(run, time_ms) for run in followed]
+    shade = _shade_around(light, [gaze for gaze in gazes if gaze is not None])
+    data[light["slot"]] = {**data[light["slot"]], **shade}
+
+
 def movie_shows_a_word(readings: list[dict[str, Any]], times: list[float]) -> bool:
     """Does at least one movie frame land inside an assigned fixation?"""
     return any(
@@ -458,6 +575,7 @@ def at_time(
             },
         }
 
+    _move_spotlight(data, readings, time_ms)
     for run in readings:
         if "sample_times" in run:
             data[run["sample_slot"]] = _sample_frame(run, time_ms)

@@ -87,6 +87,10 @@ paths:
   (`tests/test_widget_value_sync.py`).
 - **Never pass `value=` / `index=` to a gated (disabled) widget**; disabling
   must not rewrite what a link or saved file carries.
+- **Grey a setting that has no effect right now, never leave it out**, so a
+  reader sees every option before turning anything on. Its help says why it is
+  grey, unless it shares the row of the tick box it hangs on, as such a setting
+  should (`Form.check(split=…)`). Folding rare settings into a disclosure is fine.
 - **Anything drawn only sometimes above a view goes in a container drawn every
   run.** Streamlit matches elements by position, so one more or fewer above
   `sps_view` redraws the whole view. `st.dialog`, a bare `st.toast` and

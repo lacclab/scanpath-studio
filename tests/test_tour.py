@@ -534,14 +534,13 @@ class TestUseCaseTutorials:
         assert at.query_params["corpus_subtab"] == "Groups"
         assert at.query_params["embed"] == "true"
 
-    def test_import_visits_the_library_editor_and_overview_then_returns_to_saved_work(
+    def test_import_visits_the_library_editor_and_overview_then_returns_to_the_tab(
         self, experimental_off
     ):
         from scanpath_studio.shared.constants import (
             DATA_CURRENT,
             DATA_INSPECTION_KEY,
             DATA_LIBRARY,
-            DATA_STORAGE,
             DATA_WORKSPACE_KEY,
             DATASET_EDITOR_OPEN_KEY,
         )
@@ -549,10 +548,10 @@ class TestUseCaseTutorials:
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["ui"] = "essentials"
-        pin_data_view(at, section=DATA_STORAGE)
+        pin_data_view(at, section=DATA_LIBRARY)
         at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
-        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_STORAGE
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         at.button(key="tutorial_start_load_inspect").click().run()
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         at.button(key="tutorial_next").click().run()
@@ -567,7 +566,7 @@ class TestUseCaseTutorials:
         assert DATASET_EDITOR_OPEN_KEY not in at.session_state
         at.button(key="tutorial_done").click().run()
         assert not at.exception, at.exception
-        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_STORAGE
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         assert at.session_state["ui_mode"] == "essentials"
 
     @pytest.mark.parametrize(

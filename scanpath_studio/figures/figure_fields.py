@@ -55,6 +55,8 @@ from .figure_style import (
     DEFAULT_SELECTION_COLOR,
     DEFAULT_SELECTION_SYMBOL,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
@@ -76,6 +78,7 @@ from .figure_style import (
     SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
     SELECTED_WORD_STYLES,
+    SPOTLIGHT_SIZE_BOUNDS,
     TICK_STEP_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     TRAIL_LENGTH_BOUNDS,
@@ -356,6 +359,13 @@ class FigureSettings:
     #: between them; the older ones disappear.
     trail_fixations: bool = False
     trail_length: int = DEFAULT_TRAIL_LENGTH
+    #: Replay only: shade the screen at the opacity ``spotlight_shade``, except
+    #: a circle ``spotlight_size`` of the screen's width across round the
+    #: current gaze (the raw gaze point when samples play, else the current
+    #: fixation).
+    gaze_spotlight: bool = False
+    spotlight_size: float = DEFAULT_SPOTLIGHT_SIZE
+    spotlight_shade: float = DEFAULT_SPOTLIGHT_SHADE
     #: Replay only: play fixations without a recorded start time at an
     #: estimated one. Off, a reading that lacks any is not replayed.
     estimate_onsets: bool = False
@@ -1369,6 +1379,30 @@ FIELDS: tuple[Field, ...] = (
         f"stay drawn, {TRAIL_LENGTH_BOUNDS[0]}–{TRAIL_LENGTH_BOUNDS[1]} "
         f"(default: {DEFAULT_TRAIL_LENGTH}; 0 keeps only the current one).",
         metavar="N",
+    ),
+    Switch(
+        "gaze_spotlight",
+        views=REPLAY,
+        help="With --animate: shade the screen except a circle around the current "
+        "gaze (the raw gaze point with --raw-gaze, else the current fixation).",
+    ),
+    Number(
+        "spotlight_size",
+        bounds=SPOTLIGHT_SIZE_BOUNDS,
+        views=REPLAY,
+        help="With --gaze-spotlight: the circle's width as a share of the screen's, "
+        f"{SPOTLIGHT_SIZE_BOUNDS[0]:g}–{SPOTLIGHT_SIZE_BOUNDS[1]:g} "
+        f"(default: {DEFAULT_SPOTLIGHT_SIZE:g}).",
+        metavar="SHARE",
+    ),
+    Number(
+        "spotlight_shade",
+        bounds=_OPACITY,
+        views=REPLAY,
+        help="With --gaze-spotlight: how dark the rest of the screen gets, "
+        f"{_OPACITY[0]:g}–{_OPACITY[1]:g} "
+        f"(default: {DEFAULT_SPOTLIGHT_SHADE:g}; 1 is black).",
+        metavar="SHARE",
     ),
     Switch(
         "estimate_onsets",

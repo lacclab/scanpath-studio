@@ -5334,3 +5334,43 @@ def test_all_texts_hold_exactly_each_texts_own_words(rows, agg, spaced):
             == own["word_text"].str.strip().tolist()
         )
         assert rows_of_text["value"].tolist() == pytest.approx(own["value"].tolist())
+
+
+#: A gaze on an 800 x 600 screen, to a tenth of a pixel as a replay reads it.
+_ON_SCREEN = st.tuples(
+    st.integers(0, 8000).map(lambda v: v / 10),
+    st.integers(0, 6000).map(lambda v: v / 10),
+)
+
+
+@given(st.lists(_ON_SCREEN, min_size=1, max_size=4))
+def test_spotlight_circles_stay_on_the_screen_and_never_overlap(gazes):
+    """Each circle keeps to its own side of the line halfway to every other
+    gaze, so that no part of the screen is left out twice and shaded again."""
+    from itertools import groupby
+
+    from scanpath_studio.figures import replay_frames
+
+    turns = [2 * math.pi * k / 60 for k in range(60)]
+    light = {
+        "box": [0.0, 0.0, 800.0, 600.0],
+        "radius": 60.0,
+        "ring": [[math.cos(t), -math.sin(t)] for t in turns],
+    }
+    shade = replay_frames._shade_around(light, gazes)
+    points = zip(shade["x"], shade["y"])
+    _box, *rings = [
+        list(run) for gap, run in groupby(points, lambda p: p[0] is None) if not gap
+    ]
+    centers = list(dict.fromkeys(gazes))
+    assert len(rings) == len(centers)
+    for (cx, cy), ring in zip(centers, rings):
+        for x, y in ring:
+            assert 0 <= x <= 800 and 0 <= y <= 600
+            assert math.hypot(x - cx, y - cy) <= 60.1
+            for ox, oy in centers:
+                apart = math.hypot(ox - cx, oy - cy)
+                if apart:
+                    along = ((x - cx) * (ox - cx) + (y - cy) * (oy - cy)) / apart
+                    # Points are rounded to a tenth of a pixel.
+                    assert along <= apart / 2 + 0.08

@@ -137,6 +137,11 @@ _DESTINATIONS = {
         None,
     ),
     "Animation speed, autoplay and smoothness": (None, "plot_menu_animation", None),
+    "Replay: gaze spotlight that shades the rest of the screen": (
+        None,
+        "plot_menu_animation",
+        None,
+    ),
     "Replay: grow the current fixation, fade earlier ones": (
         None,
         "plot_menu_animation",

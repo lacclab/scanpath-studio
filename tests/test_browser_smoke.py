@@ -296,21 +296,20 @@ def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, br
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/data")
-        saved = page.get_by_role("tab", name="Saved work", exact=True)
-        saved.click()
-        heading = page.get_by_role("heading", name="Your session", exact=True)
-        sync_api.expect(heading).to_be_visible()
+        library = page.get_by_role("tab", name="Dataset library", exact=True)
+        library.click()
+        saved = page.locator(".st-key-storage_session")
+        sync_api.expect(saved).to_be_visible()
         page.get_by_role("button", name=re.compile("Help · (Dev|Stable)")).click()
         page.get_by_role("menuitem", name="Task guides", exact=True).click()
         chooser = page.get_by_role("dialog", name="Task guides", exact=True)
         chooser.get_by_text("Import and check a recording", exact=True).click()
         chooser.get_by_role("button", name="Show me in the app", exact=True).click()
-        library = page.get_by_role("tab", name="Dataset library", exact=True)
         sync_api.expect(library).to_have_attribute("aria-selected", "true")
         guide = page.locator(".st-key-tour_card")
         guide.get_by_role("button", name="Exit", exact=True).click()
-        sync_api.expect(saved).to_have_attribute("aria-selected", "true")
-        sync_api.expect(heading).to_be_visible()
+        sync_api.expect(library).to_have_attribute("aria-selected", "true")
+        sync_api.expect(saved).to_be_visible()
 
 
 def test_phone_dataset_list_sorts_by_participant_count(app_url, browser):

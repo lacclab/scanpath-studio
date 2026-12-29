@@ -109,6 +109,8 @@ from ..figures.figure_style import (
     DEFAULT_SACCADE_OPACITY,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
@@ -747,6 +749,10 @@ _VIZ_WIDGET_DEFAULTS = {
     # Only the last few fixations before the current one stay drawn.
     "global_trail_fixations": False,
     "global_trail_length": DEFAULT_TRAIL_LENGTH,
+    # All but a circle round the current gaze is shaded.
+    "global_gaze_spotlight": False,
+    "global_spotlight_size": DEFAULT_SPOTLIGHT_SIZE,
+    "global_spotlight_shade": DEFAULT_SPOTLIGHT_SHADE,
     # Whether a replay may estimate missing start times, and the pause it then
     # leaves between fixations no recorded one places.
     "global_estimate_onsets": False,
@@ -2022,6 +2028,9 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_opacity",
         "global_trail_fixations",
         "global_trail_length",
+        "global_gaze_spotlight",
+        "global_spotlight_size",
+        "global_spotlight_shade",
         "global_estimate_onsets",
         "global_fixation_gap_ms",
         "global_anim_quality",
@@ -2348,7 +2357,9 @@ def on_animation_change() -> None:
     ss = st.session_state
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
-    elif not (replay_draws_events() or ss.get("global_show_raw_gaze")):
+    elif not (
+        replay_draws_events() or spotlight_on() or ss.get("global_show_raw_gaze")
+    ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
 
@@ -6346,13 +6357,20 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
 
 
 def replay_draws_events() -> bool:
-    """Whether a replay would draw anything timed by the fixations."""
+    """Whether a replay would draw anything timed by the fixations, apart from
+    a gaze spotlight (`spotlight_on`)."""
     ss = st.session_state
     return bool(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or _word_replay_on()
     )
+
+
+def spotlight_on() -> bool:
+    """A gaze spotlight can carry playback on its own: it follows the fixations
+    of a reading whose raw gaze samples don't play."""
+    return bool(st.session_state.get("global_gaze_spotlight"))
 
 
 def _word_replay_on() -> bool:
@@ -6374,8 +6392,10 @@ def _draw_layer_rows(
 ) -> _LayerRows:
     """The Layers tab's rows: each layer's menu beside its switch."""
     ss = st.session_state
-    word_on = facts.has_fixations and facts.has_words and _word_replay_on()
-    needs_path = facts.mode.animates and not facts.gaze_on and not word_on
+    carried = facts.has_fixations and (
+        (facts.has_words and _word_replay_on()) or spotlight_on()
+    )
+    needs_path = facts.mode.animates and not facts.gaze_on and not carried
     last_replay_fix = needs_path and not ss.get("global_show_saccades", True)
     last_replay_sac = needs_path and not ss.get("global_show_fixations", True)
     show_fix, fix_grp = _layer_row(
@@ -6462,7 +6482,7 @@ def _draw_layer_rows(
     )
     last_replay_raw = bool(
         facts.gaze_on
-        and not word_on
+        and not carried
         and not (facts.has_fixations and (show_fix or show_saccades))
     )
     # The switch is one setting for every trial, so a trial with no samples of
@@ -8835,7 +8855,12 @@ def _rail_facts(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or gaze_on
-        or (has_fixations and (primary_words or b_has_words) and _word_replay_on())
+        or (
+            has_fixations
+            and (
+                ((primary_words or b_has_words) and _word_replay_on()) or spotlight_on()
+            )
+        )
     ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True

@@ -1705,7 +1705,8 @@ _PLAIN_SECTIONS = {
     "raw_gaze_colorbar_tickfont_size",
     "sizing": "marker_size_scale show_duration_size_legend fixation_index_font_size "
     "fixation_index_position fixation_index_font_color base_font_size",
-    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length fixation_gap_ms",
+    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length spotlight_size "
+    "spotlight_shade fixation_gap_ms",
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
     "axes": "reverse_x reverse_y coordinate_grid coordinate_grid_auto "
@@ -2235,6 +2236,7 @@ def _restore_animation(restore: _RestoreContext) -> None:
         "gaze_fade",
         "highlight_current_word",
         "trail_fixations",
+        "gaze_spotlight",
         "estimate_onsets",
     ):
         if key in animation:

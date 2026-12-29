@@ -874,7 +874,7 @@ REGISTER: tuple[Computation, ...] = (
             "present. A missing onset between two recorded ones is placed by the "
             "durations, with the time left over shared equally between the "
             "pauses. Any other missing onset follows the previous fixation's end, "
-            "after the replay's *Fixation gap* (0 ms by default)."
+            "after the replay's *Gap (ms)* (0 by default)."
         ),
         code="scanpath_studio/analysis/measures.py:reading_clock",
         output="Onset array",

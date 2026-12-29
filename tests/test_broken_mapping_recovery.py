@@ -140,10 +140,10 @@ def test_the_data_page_still_reports_the_cache_while_the_app_is_wedged(
 
     at = _boot()
     at = _break_the_mapping(at)
-    pin_data_view(at, section="Saved work")
+    pin_data_view(at, section="Dataset library")
     at.run(timeout=180)
 
-    assert any(f"Session folder · `{tmp_path}`" in c.value for c in at.caption)
+    assert any(c.value.startswith(f"`{tmp_path}` · ") for c in at.caption)
 
 
 # --- the upload wizard, which reaches the same pipeline -----------------------

@@ -69,7 +69,8 @@ _SECTIONS = {
     ),
     "animation": _fields(
         "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word "
-        "trail_fixations trail_length estimate_onsets fixation_gap_ms",
+        "trail_fixations trail_length gaze_spotlight spotlight_size spotlight_shade "
+        "estimate_onsets fixation_gap_ms",
         grid_step_ms="anim_grid_step_ms",
         max_frames="anim_max_frames",
     ),

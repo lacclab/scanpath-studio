@@ -36,6 +36,47 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
     }
     data[slot] = Object.assign({}, t, {x: masked(t.x), y: masked(t.y)});
   }
+  // Where a reading that carries a spotlight looks now, or null: `_gaze_position`.
+  function gazeOf(run) {
+    var i;
+    if (run.sample_times) {
+      if (selectedSample && selectedSample.run === run) {
+        i = selectedSample.index;
+        if (selectedSample.missing && run.valid_until) { return null; }
+      } else {
+        i = upper(run.sample_times, ms) - 1;
+        if (run.valid_until && ms >= run.valid_until[i]) { return null; }
+      }
+      return i < 0 ? null : [run.x[i], run.y[i]];
+    }
+    i = selectedFixation && selectedFixation.run === run ?
+      selectedFixation.index : upper(run.times, ms) - 1;
+    return i < 0 ? null : [run.gaze[0][i], run.gaze[1][i]];
+  }
+  function tenth(v) { return Math.floor(v * 10 + 0.5) / 10; }
+  // The shaded box with a circle left out round each gaze: `_shade_around`.
+  var followed = readings.filter(function (run) { return run.spotlight; });
+  if (followed.length) {
+    var light = followed[0].spotlight, edge = light.box;
+    var gazes = followed.map(gazeOf).filter(function (g) { return g; });
+    var sx = [edge[0], edge[2], edge[2], edge[0], edge[0]];
+    var sy = [edge[1], edge[1], edge[3], edge[3], edge[1]];
+    gazes.forEach(function (g, i) {
+      var seen = gazes.slice(0, i).some(function (o) { return o[0] === g[0] && o[1] === g[1]; });
+      if (seen) { return; }
+      sx.push(null); sy.push(null);
+      light.ring.forEach(function (u) {
+        var reach = light.radius;
+        gazes.forEach(function (o) {
+          var dx = o[0] - g[0], dy = o[1] - g[1], toward = u[0] * dx + u[1] * dy;
+          if (toward > 0) { reach = Math.min(reach, (dx * dx + dy * dy) / (2 * toward)); }
+        });
+        sx.push(tenth(Math.min(edge[2], Math.max(edge[0], g[0] + reach * u[0]))));
+        sy.push(tenth(Math.min(edge[3], Math.max(edge[1], g[1] + reach * u[1]))));
+      });
+    });
+    data[light.slot] = Object.assign({}, data[light.slot], {x: sx, y: sy});
+  }
   readings.forEach(function (run) {
     if (run.sample_times) {
       var times = run.sample_times, end = upper(times, ms);

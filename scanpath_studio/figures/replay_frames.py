@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING, Any, cast
 
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
 # Private layout keys shared by the player, publication editor and movie exports.
 READINGS = "scanpath_fixation_steps"
 COMPACT = "_scanpath_terminal_frame"
+
+#: The corners of the polygon that draws the gaze spotlight's circle.
+SPOTLIGHT_POINTS = 60
 
 
 class NoWordPlaybackError(ValueError):
@@ -410,6 +414,85 @@ def _active_box(run: dict[str, Any], i: int, time_ms: float) -> Sequence[float] 
     return None
 
 
+def spotlight(
+    slot: int, box: tuple[float, float, float, float], radius: float
+) -> dict[str, Any]:
+    """What a frame needs to draw the gaze spotlight in trace ``slot``: the
+    shaded ``box`` (left, top, right, bottom), the circle's ``radius`` and its
+    outline on a unit circle.
+
+    The outline is stored so that the browser places its points with
+    arithmetic alone and draws exactly the frames Python does. It runs against
+    the box's own direction, which makes it a hole in the filled shape."""
+    turns = [2 * math.pi * k / SPOTLIGHT_POINTS for k in range(SPOTLIGHT_POINTS)]
+    ring = [[round(math.cos(t), 6), round(-math.sin(t), 6)] for t in turns]
+    return {
+        "slot": slot,
+        "box": [_tenth(v) for v in box],
+        "radius": float(radius),
+        "ring": [*ring, ring[0]],
+    }
+
+
+def _tenth(value: float) -> float:
+    """``value`` to a tenth of a screen px, rounded as the browser's copy does."""
+    return math.floor(value * 10 + 0.5) / 10
+
+
+def _gaze_position(run: dict[str, Any], time_ms: float) -> tuple[float, float] | None:
+    """Where a reading that carries a spotlight looks at ``time_ms``: its last
+    fixation reached, or its raw gaze point until that expires."""
+    if "sample_times" in run:
+        i = bisect_right(run["sample_times"], time_ms) - 1
+        until = run.get("valid_until")
+        if i < 0 or (until is not None and time_ms >= until[i]):
+            return None
+        return float(run["x"][i]), float(run["y"][i])
+    i = bisect_right(run["times"], time_ms) - 1
+    return None if i < 0 else (float(run["gaze"][0][i]), float(run["gaze"][1][i]))
+
+
+def _shade_around(
+    light: dict[str, Any], gazes: list[tuple[float, float]]
+) -> dict[str, list[float | None]]:
+    """The outline of the shaded box with a circle left out round each gaze.
+
+    Circles that overlap are cut where they meet, halfway between their
+    centers, so that together they leave out their union."""
+    left, top, right, bottom = light["box"]
+    xs: list[float | None] = [left, right, right, left, left]
+    ys: list[float | None] = [top, top, bottom, bottom, top]
+    for i, (cx, cy) in enumerate(gazes):
+        if (cx, cy) in gazes[:i]:
+            continue
+        xs.append(None)
+        ys.append(None)
+        for ux, uy in light["ring"]:
+            reach = light["radius"]
+            for ox, oy in gazes:
+                dx, dy = ox - cx, oy - cy
+                toward = ux * dx + uy * dy
+                if toward > 0:
+                    reach = min(reach, (dx * dx + dy * dy) / (2 * toward))
+            xs.append(_tenth(min(right, max(left, cx + reach * ux))))
+            ys.append(_tenth(min(bottom, max(top, cy + reach * uy))))
+    return {"x": xs, "y": ys}
+
+
+def _move_spotlight(
+    data: list[dict[str, Any]], readings: list[dict[str, Any]], time_ms: float
+) -> None:
+    """Shade all but the readings' current gazes, or everything while no gaze
+    is known (before the first fixation, in a blink)."""
+    followed = [run for run in readings if "spotlight" in run]
+    if not followed:
+        return
+    light = followed[0]["spotlight"]
+    gazes = [_gaze_position(run, time_ms) for run in followed]
+    shade = _shade_around(light, [gaze for gaze in gazes if gaze is not None])
+    data[light["slot"]] = {**data[light["slot"]], **shade}
+
+
 def movie_shows_a_word(readings: list[dict[str, Any]], times: list[float]) -> bool:
     """Does at least one movie frame land inside an assigned fixation?"""
     return any(
@@ -458,6 +541,7 @@ def at_time(
             },
         }
 
+    _move_spotlight(data, readings, time_ms)
     for run in readings:
         if "sample_times" in run:
             data[run["sample_slot"]] = _sample_frame(run, time_ms)

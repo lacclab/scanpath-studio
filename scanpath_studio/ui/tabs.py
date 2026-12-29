@@ -167,6 +167,8 @@ from scanpath_studio.figures.figure_style import (
     DEFAULT_PALETTE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     FIXATION_GLYPH_SYMBOLS,
     PLAYBACK_SPEED_OPTIONS,
@@ -7250,6 +7252,13 @@ def _plan_replay(
         fade_opacity=float(viz_settings.get("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
         trail_fixations=bool(viz_settings.get("trail_fixations")),
         trail_length=int(viz_settings.get("trail_length", DEFAULT_TRAIL_LENGTH)),
+        gaze_spotlight=bool(viz_settings.get("gaze_spotlight")),
+        spotlight_size=float(
+            viz_settings.get("spotlight_size", DEFAULT_SPOTLIGHT_SIZE)
+        ),
+        spotlight_shade=float(
+            viz_settings.get("spotlight_shade", DEFAULT_SPOTLIGHT_SHADE)
+        ),
         estimate_onsets=bool(viz_settings.get("estimate_onsets")),
         fixation_gap_ms=int(
             viz_settings.get("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)
@@ -7302,6 +7311,15 @@ def _plan_replay(
             {}
             if animation_settings.trail_fixations
             else {"trail_length": DEFAULT_TRAIL_LENGTH}
+        ),
+        # So are the spotlight's size and shade.
+        **(
+            {}
+            if animation_settings.gaze_spotlight
+            else {
+                "spotlight_size": DEFAULT_SPOTLIGHT_SIZE,
+                "spotlight_shade": DEFAULT_SPOTLIGHT_SHADE,
+            }
         ),
         **({} if uses_gap else {"fixation_gap_ms": DEFAULT_FIXATION_GAP_MS}),
         **(
@@ -8224,6 +8242,7 @@ def _render_playback_settings(
             editor=ModelMenu(),
             disabled=anim_disabled or bool(facts.word_reason),
         )
+        _playback_spotlight_rows(form, facts)
         _playback_fixation_rows(form, facts)
         form.check(
             "Start times",
@@ -8324,6 +8343,48 @@ def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
     ):
         st.caption(
             "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
+        )
+
+
+def _playback_spotlight_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """The gaze spotlight, its size and how dark the rest of the screen gets."""
+    anim_disabled = not facts.animate
+    form.check(
+        "Gaze spotlight",
+        "Keep a circle around the current gaze clear and shade the rest of the "
+        "screen. It follows the raw gaze point while **Raw gaze** is shown, "
+        "otherwise the current fixation.",
+        label="Shade the rest",
+        split=_ANIM_CHECK_W,
+        key="global_gaze_spotlight",
+        editor=ModelMenu(),
+        disabled=anim_disabled,
+    )
+    spotlight_off = not st.session_state.get("global_gaze_spotlight")
+    only_when_on = " Used only with **Shade the rest** on." if spotlight_off else ""
+    for label, name, text in (
+        (
+            "Spotlight size",
+            "spotlight_size",
+            "The circle's width as a share of the screen's width.",
+        ),
+        (
+            "Shade",
+            "spotlight_shade",
+            "How dark the rest of the screen gets: 0 leaves it as it is, 1 is black.",
+        ),
+    ):
+        low, high = field_bounds(name)
+        numeric_slider(
+            form.row(label, text + only_when_on, split=SLIDER_W),
+            label,
+            key=f"global_{name}",
+            min_value=low,
+            max_value=high,
+            step=0.01 if name == "spotlight_size" else 0.05,
+            slider_format="%.2f",
+            disabled=anim_disabled or spotlight_off,
+            help=text + only_when_on,
         )
 
 
@@ -11774,6 +11835,7 @@ def _render_view_anim_info(
                 and figure.settings.show_text
                 and not figure.settings.redact_text
             )
+            or bool(viz_settings.get("gaze_spotlight"))
         )
         timing_note = _replay_timing_note(
             _replayed_fixations(cmp, info_fixations, info_compare_fix),

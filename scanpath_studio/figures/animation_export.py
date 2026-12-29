@@ -790,6 +790,7 @@ def _clip_grid(
                 run.get("points")
                 or run.get("saccades") is not None
                 or "sample_slot" in run
+                or "spotlight" in run
                 for run in readings
             )
             # Keep a word active during the last interval. Advance to the end

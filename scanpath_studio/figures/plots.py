@@ -101,6 +101,7 @@ from .figure_style import (
     SACCADE_DIRECTION_CLASSES,
     SACCADE_DIRECTION_FOLD,
     SACCADE_DIRECTION_LABELS,
+    SPOTLIGHT_SHADE_COLOR,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -8731,7 +8732,7 @@ def _render_scanpath_animation(
         and settings.show_text
         and not settings.redact_text
     )
-    if not show_fixations and not show_saccades and not follow_words:
+    if not (show_fixations or show_saccades or follow_words or settings.gaze_spotlight):
         all_fixations = [None if f is None else f.iloc[:0] for f in all_fixations]
     view = _replay_view(all_fixations, all_words, samples, settings)
     stimulus_words = _replay_stimulus_words(
@@ -8746,6 +8747,8 @@ def _render_scanpath_animation(
         compact=compact,
     )
     timeline = [*scene.specs, *scene.sample_clocks]
+    spotlight = settings.gaze_spotlight and bool(timeline)
+    light = _add_spotlight(scene, view, shapes) if spotlight else None
     if follow_words:
         _add_word_highlights(scene, stimulus_words)
     sample_indices = _add_replay_traces(scene)
@@ -8768,9 +8771,11 @@ def _render_scanpath_animation(
     readings = []
     if frame_times:
         readings = _replay_readings(
-            scene, frame_times, sample_indices, fade=fade, compact=compact
+            scene, frame_times, sample_indices, light=light, fade=fade, compact=compact
         )
-    if follow_words and not (show_fixations or show_saccades or scene.sample_clocks):
+    if follow_words and not (
+        show_fixations or show_saccades or spotlight or scene.sample_clocks
+    ):
         replay_frames.require_word_playback(readings)
 
     if settings.show_plot_frame:
@@ -9034,6 +9039,35 @@ def _cast_replay(
     return _ReplayCast(canvas, words, specs, styles, sample_clocks, dual)
 
 
+def _add_spotlight(
+    scene: _ReplayCast, view: _ReplayView, shapes: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Shade the screen over the stimulus and under the scanpaths, and return
+    what the frames need to leave the current gaze clear
+    (`replay_frames.spotlight`), its ``slot`` still the figure's trace index.
+
+    The stimulus's own shapes (the word boxes) go under the traces, so the
+    shade covers them too."""
+    for shape in shapes:
+        shape["layer"] = "between"
+    settings = scene.canvas.settings
+    index = scene.canvas.layers.add(
+        dict(x=[None], y=[None]),
+        visible=0,
+        mode="lines",
+        line=dict(width=0),
+        fill="toself",
+        fillcolor=color_with_alpha(SPOTLIGHT_SHADE_COLOR, settings.spotlight_shade),
+        showlegend=False,
+        name="Gaze spotlight",
+        meta={"scanpath_layer": "labels", "scanpath_role": "spotlight"},
+        hoverinfo="skip",
+    )
+    (x0, x1), (y0, y1) = sorted(view.x_range), sorted(view.y_range)
+    radius = settings.spotlight_size * settings.canvas_width / 2
+    return replay_frames.spotlight(index, (x0, y0, x1, y1), radius)
+
+
 def _add_word_highlights(scene: _ReplayCast, stimulus: pd.DataFrame) -> None:
     """One moving box per reader, under the dots and over the displayed words.
 
@@ -9226,11 +9260,33 @@ def _replay_gaze_colorbar(scale: dict[str, Any]) -> go.Scatter:
     )
 
 
+def _aim_spotlight(
+    scene: _ReplayCast,
+    readings: list[dict[str, Any]],
+    slots: Mapping[int, int],
+    light: dict[str, Any] | None,
+) -> None:
+    """Have the gaze spotlight follow each scanpath: its raw gaze samples when
+    they play, else its fixations. ``readings`` holds the fixation scripts,
+    then the sample scripts."""
+    if light is None:
+        return
+    light = {**light, "slot": slots[light["slot"]]}
+    sampled = {clock["side"] for clock in scene.sample_clocks}
+    for spec, run in zip(scene.specs, readings):
+        if spec["side"] not in sampled:
+            run["spotlight"] = light
+            run["gaze"] = [spec["ordered"][axis].tolist() for axis in ("x", "y")]
+    for run in readings[len(scene.specs) :]:
+        run["spotlight"] = light
+
+
 def _replay_readings(
     scene: _ReplayCast,
     frame_times: Sequence[float],
     sample_indices: Sequence[int],
     *,
+    light: dict[str, Any] | None,
     fade: bool,
     compact: bool,
 ) -> list[dict[str, Any]]:
@@ -9274,8 +9330,11 @@ def _replay_readings(
             if bar:
                 fig.add_trace(_replay_gaze_colorbar(scale | bar))
         layers.indices.append(idx)
+    _aim_spotlight(scene, readings, slots, light)
     terminal = _replay_terminal(layers.traces, layers.indices)
-    if scene.sample_clocks or any("word_slot" in run for run in readings):
+    if scene.sample_clocks or any(
+        "word_slot" in run or "spotlight" in run for run in readings
+    ):
         initial = replay_frames.at_time(terminal, readings, 0.0, "0")
         for idx, trace in zip(initial["traces"], initial["data"]):
             fig.data[idx].update(trace)
@@ -9322,7 +9381,9 @@ def _sample_reading(scene: _ReplayCast, clock: Mapping[str, Any]) -> dict[str, A
             missing_timestamps=missing_times.tolist(),
             origin=clock["origin"],
         )
-    if settings.gaze_history == "current" and not settings.gaze_hold:
+    # The point's own lifetime, for the current point and for the spotlight on it.
+    current = settings.gaze_history == "current"
+    if (current or settings.gaze_spotlight) and not (current and settings.gaze_hold):
         reading["valid_until"] = (
             samples_for_side["_valid_until_ms"].to_numpy() - clock["origin"]
         ).tolist()

@@ -573,6 +573,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "saccade_opacity",
         "show_saccade_arrows",
         "saccade_arrow_size",
+        "saccade_arrow_position",
         "saccade_render_mode",
         "saccade_source",
         "saccade_color_mode",

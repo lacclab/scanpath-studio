@@ -277,6 +277,7 @@
     "raw_gaze_color": "global_raw_gaze_color",
     "raw_gaze_color_mode": "global_raw_gaze_color_mode",
     "saccade_classes": "global_saccade_classes",
+    "saccade_arrow_position": "global_saccade_arrow_position",
     "saccade_color": "global_saccade_color",
     "saccade_color_forward": "global_saccade_class_color_forward",
     "saccade_color_mode": "global_saccade_color_mode",

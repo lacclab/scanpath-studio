@@ -167,6 +167,7 @@ VIZ_FIELDS = (
     "saccade_color",
     "saccade_width",
     "saccade_opacity",
+    "saccade_arrow_position",
     "saccade_color_mode",
     "saccade_type_colors",
     "show_saccade_type_legend",
@@ -584,6 +585,7 @@ def resolve_settings(
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
         saccade_source=ss.get("global_saccade_source") or "Derived",
+        saccade_arrow_position=ss.get("global_saccade_arrow_position") or "Middle",
         fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
         fixation_snap_position=float(
             ss.get("global_fixation_snap_position", DEFAULT_SNAP_POSITION)

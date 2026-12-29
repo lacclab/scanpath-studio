@@ -724,6 +724,8 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_saccade_render_mode": "Straight",
     # Draw the derived saccades (consecutive fixations) or the recorded ones.
     "global_saccade_source": "Derived",
+    # Where on its saccade each direction arrow sits.
+    "global_saccade_arrow_position": "Middle",
     "global_fixation_snap_to_line": False,
     "global_fixation_snap_position": DEFAULT_SNAP_POSITION,
     "global_illustration_label": "Auto",
@@ -7325,21 +7327,37 @@ def _draw_saccade_style_rows(
         help=shape_help,
         label_visibility="collapsed",
     )
-    # The arrowheads' size.
+    # The arrowheads' place on the saccade, and their size.
+    arrows_drawn = picks.arrows_on and not facts.sequence
+    position_text = (
+        "**Middle** of each saccade, or its **End**, touching the fixation it lands on."
+        if picks.arrows_on
+        else f"{ICONS['warning']} Used only with **Direction arrows** on."
+    )
+    position_disabled, position_help = form.grey(not arrows_drawn, position_text)
+    edit_model(
+        form.sub("Position", position_text, section="Arrows").segmented_control,
+        "Arrowhead position",
+        options=choice("saccade_arrow_position").values,
+        key="global_saccade_arrow_position",
+        disabled=position_disabled,
+        help=position_help,
+        label_visibility="collapsed",
+    )
     arrow_help = (
         "The arrowheads' size, in px. Default 12."
         if picks.arrows_on
         else f"{ICONS['warning']} Used only with **Direction arrows** on."
     )
     numeric_slider(
-        form.sub("Arrow size", arrow_help),
+        form.sub("Size", arrow_help),
         "Arrowhead size",
         key="global_saccade_arrow_size",
         min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
         max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
         step=1.0,
         slider_format="%.0f",
-        disabled=facts.sequence or not picks.arrows_on,
+        disabled=not arrows_drawn,
         help=arrow_help,
     )
 

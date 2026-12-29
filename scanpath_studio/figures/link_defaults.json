@@ -324,5 +324,10 @@
    "estimate_onsets": "0",
    "fixation_gap_ms": "0"
   }
+ },
+ {
+  "settings": {
+   "saccade_arrow_position": "Middle"
+  }
  }
 ]

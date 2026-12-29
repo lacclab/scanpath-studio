@@ -1488,6 +1488,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
     _add_field_flags(
         viz, "saccade_color", "saccade_style", "saccade_width", "saccade_arrow_size"
     )
+    _add_field_flag(viz, "saccade_arrow_position")
     _add_field_flag(viz, "saccade_color_mode")
     viz.add_argument(
         "--saccade-color-by-type",

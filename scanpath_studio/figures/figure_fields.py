@@ -226,6 +226,9 @@ class FigureSettings:
     saccade_opacity: float = DEFAULT_SACCADE_OPACITY
     #: The direction arrowheads' size, in px.
     saccade_arrow_size: float = DEFAULT_SACCADE_ARROW_SIZE
+    #: Where on its saccade each arrowhead sits: at the middle, or at the end,
+    #: its tip touching the marker of the fixation the saccade lands on.
+    saccade_arrow_position: str = "Middle"
     saccade_color_mode: str = "One color"
     saccade_type_colors: dict[str, str] | None = None
     show_saccade_type_legend: bool = True
@@ -964,6 +967,12 @@ FIELDS: tuple[Field, ...] = (
         bounds=SACCADE_ARROW_SIZE_BOUNDS,
         help="Size of the --saccade-arrows arrowheads, 4–40 px (default: 12).",
         metavar="PX",
+    ),
+    Choice(
+        "saccade_arrow_position",
+        values=("Middle", "End"),
+        help="Where the --saccade-arrows arrowheads sit: at the middle of each "
+        "saccade (default), or at its end, touching the fixation it lands on.",
     ),
     Choice(
         "saccade_color_mode",

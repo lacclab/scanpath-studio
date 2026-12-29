@@ -114,6 +114,7 @@ NON_DEFAULT = {
     "saccade_opacity": 0.5,
     # The finer design choices (sizes, outlines, frame, fonts, fills).
     "saccade_arrow_size": 18.0,
+    "saccade_arrow_position": "End",
     "heatmap_opacity": 0.8,
     "fixation_outline_width": 1.5,
     "fixation_outline_color": "#336699",

@@ -7857,7 +7857,9 @@ the replay matches the static figure. Set <code>show_fixations=False</code> to r
 saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations
 or to replay a samples-only recording. Set <code>highlight_current_word=True</code>
 to outline each assigned word during its fixation. Keep the word labels
-visible. With both dots and lines off the words alone can carry the replay.</p>
+visible. With both dots and lines off the words alone can carry the replay.
+Set <code>gaze_spotlight=True</code> to shade the screen except a circle around the
+current gaze.</p>
 <p><strong>Two scanpaths.</strong> <code>trial_b</code> co-animates a second trial, like the app's Animate +
 Compare. Both readings are drawn in A's coordinates, so a co-animation is an
 overlay, and a trial from another dataset has to share A's screen. Name that dataset
@@ -9943,7 +9945,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
-<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>, <code>estimate_onsets</code>, <code>fixation_gap_ms</code></td>
+<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>, <code>gaze_spotlight</code>, <code>spotlight_size</code>, <code>spotlight_shade</code>, <code>estimate_onsets</code>, <code>fixation_gap_ms</code></td>
 </tr>
 <tr>
 <td>Compare, Compare + Animate</td>
@@ -10858,6 +10860,21 @@ subset), or <code>"comparison"</code> for
 <td><code>trail_length</code><br><code>--trail-length</code></td>
 <td><code>3</code></td>
 <td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>gaze_spotlight</code><br><code>--no-gaze-spotlight</code><br><code>--gaze-spotlight</code></td>
+<td><code>False</code></td>
+<td>With <code>--animate</code>: shade the screen except a circle around the current gaze (the raw gaze point with <code>--raw-gaze</code>, else the current fixation).<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>spotlight_size</code><br><code>--spotlight-size</code></td>
+<td><code>0.15</code></td>
+<td>With <code>--gaze-spotlight</code>: the circle's width as a share of the screen's, 0.02–1.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>spotlight_shade</code><br><code>--spotlight-shade</code></td>
+<td><code>0.65</code></td>
+<td>With <code>--gaze-spotlight</code>: how dark the rest of the screen gets, 0–1.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
 <tr>
 <td><code>estimate_onsets</code><br><code>--no-estimate-onsets</code><br><code>--estimate-onsets</code></td>
@@ -13754,6 +13771,7 @@ its <code>fixation_index_range</code> and <code>illustration_label</code>, plus 
 and the replay's <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>,
 <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>,
 <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>,
+<code>gaze_spotlight</code>, <code>spotlight_size</code>, <code>spotlight_shade</code>,
 <code>estimate_onsets</code>, <code>fixation_gap_ms</code>, <code>playback_speed</code> and <code>autoplay</code>. <code>None</code> leaves the app's own
 value, except where it is a choice of its own (<code>heatmap_metric</code>
 counts fixations, <code>fixation_flags</code> turns them off). A link carries

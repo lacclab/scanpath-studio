@@ -2406,6 +2406,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#exec-21--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exec-21--changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2445,7 +2456,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--added" class="md-nav__link">
+  <a href="#exec-21--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2534,6 +2545,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#exec-21--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exec-21--changed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2573,7 +2595,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--added" class="md-nav__link">
+  <a href="#exec-21--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2618,8 +2640,13 @@
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
 <p><h2 id="exec-21--in-development">In development<a class="headerlink" href="#exec-21--in-development" title="Permanent link">&para;</a></h2>
+<h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The replay can shade the whole screen except a circle around the current gaze (Playback settings → Current gaze → Spotlight), on every surface: <code>gaze_spotlight</code>, <code>spotlight_size</code> and <code>spotlight_shade</code> in a link and in Python, <code>--gaze-spotlight</code>, <code>--spotlight-size</code> and <code>--spotlight-shade</code> on the command line.</li>
+</ul>
 <h3 id="exec-21--changed">Changed<a class="headerlink" href="#exec-21--changed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>The Playback settings menu is grouped (current gaze, earlier fixations, raw gaze, timing), and each tick box shares its row with its amount, which is grayed while the box is off</li>
 <li>Data Management has two tabs: the Dataset library now also shows the space each dataset takes on this computer, deletes a public dataset's download from its row (all of OneStop's at once, or one reading regime), and says under the table whether your work is saved, in place of the separate Saved work tab.</li>
 <li>The import form's Fixations, Words and Raw gaze rows no longer explain what a row of the table is; until a file is in, they say only what the table needs.</li>
 </ul>
@@ -2631,7 +2658,7 @@
 <p><img alt="Total fixation duration against GPT-2 surprisal for 1,893 words from 18 texts, with a line of means that rises with surprisal and then levels off" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/_github/release-highlights/words-of-all-texts.png"></p>
 <p><strong>Bars for two groups.</strong> Under <strong>Groups</strong>, set Chart settings → Chart to <strong>Bars</strong> to compare two means with SEM or SD error bars.</p>
 <p><img alt="Two bars for the mean total fixation duration of the advanced and elementary texts, with error bars of one SEM across participants" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/_github/release-highlights/group-bars.png"></p>
-<h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
+<h3 id="exec-21--added_1">Added<a class="headerlink" href="#exec-21--added_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with <strong>Show</strong> (<code>corpus --kind ranked</code>, <code>plot_corpus_figure(kind="ranked")</code>).</li>
 <li>Measure vs feature can plot the words of all texts together, draw the mean along the feature instead of a straight trend, and spread the overlapping dots of a whole-number feature sideways (<code>--feature-line</code>, <code>--feature-jitter</code>). Version 0.55.0 and earlier can't redraw recipes saved from Measure vs feature with a numeric feature, from an all-texts or all-participants chart, or from the group bars.</li>

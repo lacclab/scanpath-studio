@@ -5552,6 +5552,24 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100 (default: 3; 0 keeps only the current one).</td>
 </tr>
 <tr>
+<td><code>--gaze-spotlight</code><br><code>--no-gaze-spotlight</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--animate</code>: shade the screen except a circle around the current gaze (the raw gaze point with <code>--raw-gaze</code>, else the current fixation).</td>
+</tr>
+<tr>
+<td><code>--spotlight-size</code></td>
+<td><code>SHARE</code></td>
+<td>—</td>
+<td>With <code>--gaze-spotlight</code>: the circle's width as a share of the screen's, 0.02–1 (default: 0.15).</td>
+</tr>
+<tr>
+<td><code>--spotlight-shade</code></td>
+<td><code>SHARE</code></td>
+<td>—</td>
+<td>With <code>--gaze-spotlight</code>: how dark the rest of the screen gets, 0–1 (default: 0.65; 1 is black).</td>
+</tr>
+<tr>
 <td><code>--estimate-onsets</code><br><code>--no-estimate-onsets</code></td>
 <td>switch</td>
 <td>—</td>

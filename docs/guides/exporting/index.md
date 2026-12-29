@@ -12,6 +12,7 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 | --- | --- |
 | Save the figure or replay on screen | :material/file_export: **Export** → **Current figure** |
 | Prepare a figure for a paper or slide | :material/file_export: **Export** → **Prepare figure for export** |
+| Reopen a figure you saved | :material/file_export: **Export** → **Saved figures** |
 | Export many trials and their tables | :material/file_export: **Export** → **Export bundle** |
 | Get the code that exports many trials | :material/file_export: **Export** → **Export bundle** → **Code for this bundle** |
 | Share a view or copy its code | :material/share: **Share** → **Link** or **Code** |
@@ -31,7 +32,7 @@ Open **Scanpath → Export → Prepare figure for export**. The preview shows th
 - For a replay, **Replay clip** lets you choose the interval, speed and poster frame. **Prepare MP4 and poster** produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.
 - When a journal specifies dimensions, open **Print settings** to set the width, resolution or minimum text size. In Full mode on the Scanpath View, **Use this size for batch export** prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.
 
-Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Dataset library → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
+Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, in **Saved figures** below, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
 
 ## Reproduce a coauthor's results
 

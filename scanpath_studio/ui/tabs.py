@@ -398,7 +398,7 @@ from ..dataio.annotation_highlights import with_annotated_rows, without_idle_rul
 from ..dataio.annotations import store_for_prefix
 from ..dataio.data import trial_filter_conflict_note
 from ..dataio.item_annotations import own_columns
-from . import export_ui, original_screen
+from . import export_ui, original_screen, publication_ui
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -9845,8 +9845,9 @@ _IDLE_SUBTAB_NOTES = {
 
 def _render_idle_subtabs(host: DeltaGenerator) -> None:
     """The subtab bar under the figure with no dataset open: the mode's
-    subtabs, each saying it needs a dataset. Its own key, so the subtab open
-    here is not the one the view with a dataset opens on (``single_subtab``)."""
+    subtabs, each saying it needs a dataset; Export still opens the saved
+    figures. Its own key, so the subtab open here is not the one the view with
+    a dataset opens on (``single_subtab``)."""
     labels = subtab_labels_for(
         simple=ui_mode.is_simple(), line_assignment=drift_correction_enabled()
     )
@@ -9856,8 +9857,11 @@ def _render_idle_subtabs(host: DeltaGenerator) -> None:
             continue
         if label == SUBTAB_MORE:
             ui_mode.render_more_list(tab, "subtabs")
-        else:
-            tab.caption(_IDLE_SUBTAB_NOTES[label])
+            continue
+        tab.caption(_IDLE_SUBTAB_NOTES[label])
+        if label == SUBTAB_EXPORT:
+            with tab:
+                publication_ui.render_saved()
 
 
 def _render_idle_transport(host: DeltaGenerator) -> None:

@@ -220,9 +220,8 @@ def render(
     replay: _Replay | None = None,
     key: str = "scanpath",
 ) -> bool:
-    library = key == "saved"
     group = st.expander(
-        "Saved figures" if library else "Prepare figure for export",
+        "Prepare figure for export",
         key=f"prepare_figure_{key}",
         expanded=key == "scanpath" and st.session_state.get("_publication_open", False),
         on_change="rerun",
@@ -275,11 +274,18 @@ def render(
                 50, min(1200, st.session_state.get("export_figure_dpi") or 300)
             )
             workspace(key, doc, src["id"], plot_id=plot_id)
-        elif library:
-            workspace(key, publication.project([]), "library")
         else:
             st.caption("Choose a reading to prepare its figure.")
     return True
+
+
+def render_saved() -> None:
+    """**Saved figures**: the ones kept in this browser, from the Scanpath View
+    and Corpus Analysis alike, and a figure file to open. It needs no reading."""
+    group = st.expander("Saved figures", key="saved_figures", on_change="rerun")
+    if group.open:
+        with group:
+            workspace("saved", publication.project([]), "library")
 
 
 def apply_pending() -> None:

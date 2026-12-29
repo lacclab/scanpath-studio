@@ -304,6 +304,8 @@ function paintControls() {
   $("preview").hidden = libraryOpen;
   $("library").hidden = !doc.panels.length;
   $("library").textContent = libraryOpen ? "Back to figure" : "Save or open";
+  // The list alone sits under the app's own "Saved figures" title.
+  document.querySelector("header").hidden = !doc.panels.length;
   $("heading").textContent = libraryOpen ? "Saved figures" : "Prepare figure";
   $("figure-name").textContent = libraryOpen ? "" : doc.name;
   $("sheet").classList.toggle("cropping", cropping);
@@ -871,9 +873,16 @@ async function saveNamed() {
       tx.objectStore("figures").put({ project, revision }, name);
     };
   });
+  saves.postMessage(name);
   paintControls();
   message("Saved " + name + " on this device.");
 }
+// Every open editor lists the same figures, so a save in one redraws the list
+// in those that show only the list.
+const saves = new BroadcastChannel(dbName);
+saves.onmessage = () => {
+  if (libraryOpen && !doc.panels.length) paintControls();
+};
 let libraryRevision = 0;
 async function savedControls() {
   const generation = ++libraryRevision;

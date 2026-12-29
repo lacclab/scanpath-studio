@@ -2095,6 +2095,33 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         page.context.close()
 
 
+def test_a_figure_saved_in_the_editor_joins_the_open_saved_figures(app_url, browser):
+    """Saving lists the figure under Export → Saved figures at once, and a press
+    there opens it."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1")
+    try:
+        frames = 'iframe[title="Publication figure workspace"]'
+        editor = page.frame_locator(f".st-key-prepare_figure_scanpath {frames}")
+        editor.locator("#sheet > svg").wait_for()
+        page.locator(".st-key-saved_figures summary").click()
+        saved = page.frame_locator(f".st-key-saved_figures {frames}")
+        saved.get_by_text(
+            "Figures you save on this device will appear here."
+        ).wait_for()
+
+        editor.get_by_role("button", name="Save or open", exact=True).click()
+        editor.get_by_label("Figure name", exact=True).fill("Canal draft")
+        editor.get_by_label("Figure name", exact=True).press("Tab")
+        editor.get_by_role("button", name="Save on this device", exact=True).click()
+
+        saved.get_by_role("button", name="Canal draft").click()
+        saved.locator("#figure-name").filter(has_text="Canal draft").wait_for()
+        saved.locator("#sheet > svg").wait_for()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
 def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
     """The file formats are a row of buttons, all in view, not a browser
     select; a press keeps focus on the button it pressed."""

@@ -160,8 +160,8 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | **Trail** → **Keep only the last** | Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with **Fade**, which then dims the ones kept. Link: `v=2&trail_fixations=1`; command line: `--trail-fixations`; Python: `trail_fixations=True`. |
 | **Keep only the last** → its number | How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: `v=2&trail_length=5`; command line: `--trail-length 5`; Python: `trail_length=5`. |
 | *Raw gaze* | |
-| **Show** | **Current point** shows the latest position. **Trail (ms)** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far. |
-| **Show** → its number | Set the length of the **Trail (ms)** in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval. |
+| **Show** | **Current point** shows the latest position. **Trail** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far. |
+| **Show** → **Trail (ms)** | Set the length of the **Trail** in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval. |
 | **Samples** → **Hold last point** | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement. |
 | **Samples** → **Fade by age** | Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly. |
 | *Timing* | |

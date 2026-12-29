@@ -6348,6 +6348,8 @@ _ANIM_CHECK_W = (0.76, 0.24)
 #: line with one field after the box.
 _ANIM_AMOUNT_W = (0.45, 0.34, 0.21)
 _ANIM_PAIR_W = (0.45, 0.55)
+#: The same line with a caption before that field.
+_ANIM_CAPTIONED_W = (0.45, 0.2, 0.35)
 
 
 def _timed_trial_samples(samples: pd.DataFrame, side: str) -> pd.DataFrame | None:
@@ -8427,18 +8429,19 @@ def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
         gaze_reason = ""
     gaze_modes = {
         "current": "Current point",
-        "trail": "Trail (ms)",
+        "trail": "Trail",
         "all": "Full history",
     }
     form.group("Raw gaze", "playback_gaze")
-    mode_col, trail_col = form.row(
+    mode_col, trail_label, trail_col = form.row(
         "Show",
         gaze_reason
         + "Show the latest measured point, a moving time window, or all points "
-        "reached so far. The box sets the length of the **Trail** in milliseconds "
+        "reached so far. **Trail (ms)** sets the window's length in milliseconds "
         "of recording time; playback speed and frame spacing do not change it.",
-        split=_ANIM_PAIR_W,
+        split=_ANIM_CAPTIONED_W,
     )
+    row_label(trail_label, "Trail (ms)", muted=True)
     gaze_mode = ModelMenu().draw(
         mode_col.selectbox,
         "Gaze history",
@@ -8507,7 +8510,7 @@ def _playback_start_time_row(form: Form, facts: _PlaybackFacts) -> None:
         "between two estimated fixations when the data has no start times to "
         "place them by; 0 plays them back to back." + reason,
         label="Estimate missing",
-        split=(_ANIM_PAIR_W[0], 0.2, _ANIM_PAIR_W[1] - 0.2),
+        split=_ANIM_CAPTIONED_W,
         key="global_estimate_onsets",
         editor=ModelMenu(),
         disabled=not facts.lacks_onsets

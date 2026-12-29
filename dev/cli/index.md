@@ -1117,7 +1117,7 @@ scanpath-studio cache --clear    # delete the recovery cache
 | `--json`  | switch | —       | Print the status as JSON.        |
 | `--clear` | switch | —       | Delete the recovery cache.       |
 
-Open **Data Management → Saved work → Your session** to see the same information. A running app writes a new copy at its next change, so clear the cache with the app closed.
+Open **Data Management → Dataset library** to see the same information. A running app writes a new copy at its next change, so clear the cache with the app closed.
 
 | To                                       | Use                            |
 | ---------------------------------------- | ------------------------------ |

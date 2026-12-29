@@ -2875,8 +2875,7 @@ then matches both IDs.</p>
   the bottom of the screen, so it is also turned over. When the dataset also has word boxes
   in pixels, give the real resolution so the two line up. In code, pass
   <code>screen_size=(1920, 1080)</code> to <code>load_scanpath_data</code> or <code>load_raw_gaze</code> (or
-  <code>screen_size</code> in the column mapping); on the command line, <code>--screen-size
-  1920x1080</code> (<code>render</code> also reads <code>--canvas</code>).</li>
+  <code>screen_size</code> in the column mapping); on the command line, <code>--screen-size 1920x1080</code> (<code>render</code> also reads <code>--canvas</code>).</li>
 <li>Times in milliseconds. A time column whose header names its unit, such as
   <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted, and the field says so under the
   column. For a column whose header doesn't, pick its unit under the table's
@@ -3311,9 +3310,11 @@ back. A script can read and write them too; see
 <p>To switch datasets, open <strong>Dataset library</strong>. Search by name or filter by
 source, then click a dataset to open its overview. <strong>Select dataset</strong> lists the
 datasets on this computer; the library also lists the
-<a href="public-datasets/">public datasets</a> not downloaded yet. <strong>Saved work</strong> shows what
-will reopen next time. On a local install, <strong>Dataset downloads</strong> lists the
-public datasets on disk and lets you choose where future downloads go.</p>
+<a href="public-datasets/">public datasets</a> not downloaded yet. On a local install,
+<strong>On disk</strong> shows the space each dataset takes, and <span class="sps-icon" data-icon="delete" aria-hidden="true"></span> deletes a
+public dataset's downloaded files. Below the table, the library says whether your
+work is saved for next time, and <strong>Storage settings</strong> sets where future downloads
+go.</p>
 <p>Use <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> to change its name, column mapping,
 recording setup or metadata, then click <span class="sps-icon" data-icon="check" aria-hidden="true"></span> <strong>Save changes</strong>.
 To reuse another imported dataset's mapping, open the dataset you want to

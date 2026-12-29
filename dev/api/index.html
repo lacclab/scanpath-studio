@@ -5481,8 +5481,7 @@ against a Words table of text IDs. A <code>ValueError</code>.</p>
         <p>The <code>(words, fixations)</code> frames <code>load_scanpath_data</code> returns, with their names.</p>
 <p>It is a tuple, so <code>words, fixations = load_scanpath_data(…)</code> unpacks it, and
 <code>.words</code> / <code>.fixations</code> name the two frames. <code>column_names</code> holds the
-dataset's own name for every canonical column, per table: <code>{"words": ColumnNames,
-"fixations": ColumnNames}</code>.</p>
+dataset's own name for every canonical column, per table: <code>{"words": ColumnNames, "fixations": ColumnNames}</code>.</p>
 <p>With <code>names="source"</code> (the default) the frames' columns are the dataset's own
 names and each frame carries its map, so any API function takes it, sliced, filtered
 or copied. After a merge that drops frame metadata, pass
@@ -6329,8 +6328,7 @@ stimulus image. One more, QA, is the question and the answers as one screen: the
 question appeared first and the answers joined it. Its rows are the Questions and
 Answers rows again, so <code>combined_screen</code> is True on them: leave them out of
 anything that adds screens up. The answers' letters, a) to d), are only in the
-image, so draw an answer screen with <code>show_stimulus_image=True,
-show_text=False</code>. The frames carry the recording's screen (2560×1440),
+image, so draw an answer screen with <code>show_stimulus_image=True, show_text=False</code>. The frames carry the recording's screen (2560×1440),
 so <code>plot_scanpath</code> draws them on it without a <code>canvas_size</code>, as
 <code>scanpath-studio render --sample</code> does. The readings are a subset of OneStop
 Eye Movements (Berzak et al., 2025), the corpus to cite for them.</p>
@@ -11073,8 +11071,7 @@ are the data), or <code>"unknown"</code> for data a snippet can't name.</p>
 )
           –
           <div class="doc-md-description">
-            <p>That loader's arguments: <code>{"root": …}</code>, <code>{"words": [...],
-"fixations": [...]}</code> and so on. With <code>show_raw_gaze=True</code>, <code>"raw_gaze"</code>
+            <p>That loader's arguments: <code>{"root": …}</code>, <code>{"words": [...], "fixations": [...]}</code> and so on. With <code>show_raw_gaze=True</code>, <code>"raw_gaze"</code>
 (and an optional <code>"raw_gaze_schema"</code>) names the raw-gaze files; the
 sample data uses its own.</p>
           </div>
@@ -11217,8 +11214,7 @@ named <code>"Dataset B"</code>, as <code>render</code> names it.</p>
           –
           <div class="doc-md-description">
             <p>Scanpaths C and D (at most two), drawn or co-animated after B
-(<code>extra_scanpaths=</code>, <code>--compare-extra</code>). Each is a <code>(participant,
-trial)</code> pair, or a dict with that pair under <code>"trial"</code> and any of
+(<code>extra_scanpaths=</code>, <code>--compare-extra</code>). Each is a <code>(participant, trial)</code> pair, or a dict with that pair under <code>"trial"</code> and any of
 <code>"screen"</code>, <code>"label"</code>, <code>"style"</code>, <code>"fixation_index_range"</code> and
 <code>"fixation_flags"</code>, as
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
@@ -12334,8 +12330,7 @@ differ from the defaults.</p>
 )
           –
           <div class="doc-md-description">
-            <p>The metadata tables' files, by kind: <code>{"participant": path,
-"trial": path, "text": path}</code>.</p>
+            <p>The metadata tables' files, by kind: <code>{"participant": path, "trial": path, "text": path}</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -14428,7 +14423,7 @@ the files a dataset was added from, where it keeps one), column mappings, view
 settings, saved designs, metadata tables and annotations under your cache folder, so
 a refresh or a restart resumes where it left off. A hosted deployment, such as the
 online demo, keeps none. The same information is on the app's <strong>Data Management</strong>
-page under <em>Saved work</em>, and in <code>scanpath-studio cache</code>.</p>
+page under <em>Dataset library</em>, and in <code>scanpath-studio cache</code>.</p>
 <table>
 <thead>
 <tr>
@@ -14502,8 +14497,7 @@ page under <em>Saved work</em>, and in <code>scanpath-studio cache</code>.</p>
         <p>Delete the recovery cache.</p>
 <p>Removes only the files the app wrote (<code>manifest.json</code> and the datasets' Parquet
 files); anything else in the folder is left alone. A <em>running</em> local app writes its
-session back out at its next change, so start it with <code>scanpath-studio run
---no-persist</code> or <code>SCANPATH_STUDIO_PERSIST=0</code> to stop that.</p>
+session back out at its next change, so start it with <code>scanpath-studio run --no-persist</code> or <code>SCANPATH_STUDIO_PERSIST=0</code> to stop that.</p>
 
 
 <p><span class="doc-section-title">Returns:</span></p>

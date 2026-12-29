@@ -281,7 +281,7 @@ def render(
 
 def render_saved() -> None:
     """**Saved figures**: the ones kept in this browser, from the Scanpath View
-    and Corpus Analysis alike, and a figure file to open. It needs no reading."""
+    and Corpus Analysis alike, and a figure file to open. It needs no dataset."""
     group = st.expander("Saved figures", key="saved_figures", on_change="rerun")
     if group.open:
         with group:

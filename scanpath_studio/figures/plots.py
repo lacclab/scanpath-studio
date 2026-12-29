@@ -3298,8 +3298,35 @@ def _snap_fixations_to_lines(
 # direction arrow — their heading is sub-pixel noise (refixations on one word).
 _ARROW_MIN_LEN_FRAC = 0.005
 
-# Bézier parameter at which the arrowhead sits on an arched saccade.
+# Bézier parameter at which a mid-saccade arrowhead sits on an arched saccade.
 _ARROW_ARCH_T = 0.5
+
+
+class _ArrowHeads(NamedTuple):
+    """Direction arrowheads: each tip's point, its heading in Plotly's
+    ``marker.angle`` degrees, and the px it stands back from the point along
+    that heading (``None``: every tip is on its point)."""
+
+    x: list[Any]
+    y: list[Any]
+    angle: list[Any]
+    standoff: list[float] | None = None
+
+
+class _EndArrows(NamedTuple):
+    """How arrowheads at the saccades' ends meet the fixation markers:
+    ``radii``, the px radius of the marker each saccade lands on, by the index
+    of the fixation it leaves; the arrowheads' ``length`` in px; and the
+    figure's ``scale``, in px per data unit."""
+
+    radii: dict[Any, float]
+    length: float
+    scale: float = 1.0
+
+    def reach(self, index: object) -> float:
+        """How far back from its end, in data units, the arrowhead of the
+        saccade leaving fixation ``index`` stretches."""
+        return (self.radii.get(index, 0.0) + self.length) / self.scale
 
 
 def _arch_point_and_tangent(
@@ -3332,22 +3359,81 @@ def _arch_point_and_tangent(
     return px, py, tx, ty
 
 
+def _arch_end_heading(
+    ends: tuple[float, float, float, float], frac: float, reach: float
+) -> tuple[float, float]:
+    """The heading of an arrowhead at an arch's end: along the chord of the
+    arch's last ``reach`` data units, which it covers. The tangent at the end
+    point would lift the arrowhead off a short, strongly curved arch."""
+    x1, y1 = ends[2:]
+    xs, ys = _arch_points(*ends, frac)
+    back = [(x1 - x, y1 - y) for x, y in zip(xs, ys, strict=True)]
+    second_half = back[len(back) // 2 : -1]
+    return next(
+        (d for d in reversed(second_half) if np.hypot(*d) >= reach), second_half[0]
+    )
+
+
+def _arrow_tip(
+    ends: tuple[float, float, float, float],
+    arch_frac: float | None,
+    reach: float | None,
+) -> tuple[float, float, float]:
+    """One arrowhead's ``(x, y, angle)`` on the saccade from ``ends[:2]`` to
+    ``ends[2:]`` as it is drawn: at its middle, or with a ``reach``
+    (`_EndArrows.reach`) at its end."""
+    x0, y0, x1, y1 = ends
+    dx, dy = x1 - x0, y1 - y0
+    if reach is not None:
+        x, y = x1, y1
+        if arch_frac is not None:
+            dx, dy = _arch_end_heading(ends, arch_frac, reach)
+    elif arch_frac is None:
+        x, y = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    else:
+        x, y, dx, dy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
+    # marker.angle is clockwise from up; screen-up is decreasing data y
+    # (the y-axis is drawn reversed), so negate the heading's dy.
+    return x, y, float(np.degrees(np.arctan2(dx, -dy)))
+
+
+def _landing_radii(
+    fixations: pd.DataFrame,
+    shown: pd.DataFrame,
+    sizes: np.ndarray,
+    outline: float,
+) -> dict[Any, float]:
+    """The px radius of the marker each saccade between ``fixations`` lands
+    on, by the index of the fixation it leaves. ``sizes`` are the ``shown``
+    fixations' marker diameters and ``outline`` their line's width, half of
+    which lies outside the marker; a saccade landing on a fixation that isn't
+    shown has 0."""
+    reach = (np.asarray(sizes, dtype=float) + outline) / 2.0
+    radii = dict(zip(shown.index, reach.tolist(), strict=True))
+    return {
+        leaves: radii.get(lands, 0.0)
+        for leaves, lands in itertools.pairwise(in_fixation_order(fixations).index)
+    }
+
+
 def _saccade_arrow_rows(
     fix_df: pd.DataFrame,
     x_col: str,
     y_col: str,
     arch_frac: float | None = None,
-) -> tuple[list[Any], list[Any], list[Any], list[Any]]:
-    """:func:`_saccade_arrow_markers` plus each arrowhead's saccade index.
+    at_end: _EndArrows | None = None,
+) -> tuple[_ArrowHeads, list[int]]:
+    """The saccades' arrowheads plus each one's saccade index.
 
-    Returns ``(mid_x, mid_y, angle_deg, segment_index)``. Arrowheads are dropped
+    They sit at the saccades' middles or, with ``at_end``, at their ends,
+    touching the fixation markers. Arrowheads are dropped
     for micro/degenerate saccades, so the arrays are shorter than the saccade
     count and the position alone doesn't say which saccade an arrow belongs to —
     ``segment_index[j]`` is the index of the departing fixation, which is what
     lets the animated replay reveal each arrow with its own saccade.
     """
     if len(fix_df) < 2:
-        return [], [], [], []
+        return _ArrowHeads([], [], []), []
     ordered = in_fixation_order(fix_df)
     xv = pd.to_numeric(ordered[x_col], errors="coerce").to_numpy()
     yv = pd.to_numeric(ordered[y_col], errors="coerce").to_numpy()
@@ -3362,29 +3448,27 @@ def _saccade_arrow_rows(
         min_len = np.hypot(x_ext, y_ext) * _ARROW_MIN_LEN_FRAC
     else:
         min_len = 0.0
-    mid_x: list[Any] = []
-    mid_y: list[Any] = []
+    tip_x: list[Any] = []
+    tip_y: list[Any] = []
     angles: list[Any] = []
-    seg_index: list[Any] = []
+    seg_index: list[int] = []
     for i in range(len(ordered) - 1):
         x0, y0, x1, y1 = xv[i], yv[i], xv[i + 1], yv[i + 1]
         if not np.isfinite((x0, y0, x1, y1)).all():
             continue
-        dx, dy = x1 - x0, y1 - y0
-        seg_len = float(np.hypot(dx, dy))
+        seg_len = float(np.hypot(x1 - x0, y1 - y0))
         if seg_len == 0.0 or seg_len < min_len:
             continue
-        if arch_frac is None:
-            mx, my, hx, hy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, dx, dy
-        else:
-            mx, my, hx, hy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
-        mid_x.append(mx)
-        mid_y.append(my)
-        # marker.angle is clockwise from up; screen-up is decreasing data y
-        # (the y-axis is drawn reversed), so negate the heading's dy.
-        angles.append(float(np.degrees(np.arctan2(hx, -hy))))
+        reach = None if at_end is None else at_end.reach(ordered.index[i])
+        x, y, angle = _arrow_tip((x0, y0, x1, y1), arch_frac, reach)
+        tip_x.append(x)
+        tip_y.append(y)
+        angles.append(angle)
         seg_index.append(i)
-    return mid_x, mid_y, angles, seg_index
+    standoff = None
+    if at_end is not None:
+        standoff = [at_end.radii.get(ordered.index[i], 0.0) for i in seg_index]
+    return _ArrowHeads(tip_x, tip_y, angles, standoff), seg_index
 
 
 def _saccade_arrow_markers(
@@ -3407,8 +3491,8 @@ def _saccade_arrow_markers(
     midpoint. ``None`` (the default everywhere) keeps the straight-chord
     placement.
     """
-    mid_x, mid_y, angles, _ = _saccade_arrow_rows(fix_df, x_col, y_col, arch_frac)
-    return mid_x, mid_y, angles
+    heads, _ = _saccade_arrow_rows(fix_df, x_col, y_col, arch_frac)
+    return heads.x, heads.y, heads.angle
 
 
 _RGB_FUNCTION = re.compile(
@@ -4989,6 +5073,13 @@ def _add_saccade_layer(
     """
     if not (view.spatial and settings.show_saccades and len(view.fixations) > 1):
         return False
+    # The classes and the arrowheads look fixations up by index, which a table
+    # joined from several can repeat.
+    view = replace(
+        view,
+        fixations=view.fixations.reset_index(drop=True),
+        drawn=view.drawn.reset_index(drop=True),
+    )
     by_class = settings.saccade_color_mode in ("By type", "Forward / regression")
     keep = _visible_saccade_types(settings.saccade_types)
     classes = None
@@ -5023,18 +5114,19 @@ def _add_saccade_layer(
                 )
             )
     if settings.show_saccade_arrows:
-        amx, amy, aang = (
-            _saccade_arrows(view.drawn, arch_frac, classes, keep)
+        at_end = _static_end_arrows(view, settings)
+        heads = (
+            _saccade_arrows(view.drawn, arch_frac, classes, keep, at_end)
             if recorded is None
-            else _recorded_arrows(recorded, arch_frac, classes, keep)
+            else _recorded_arrows(recorded, arch_frac, classes, keep, at_end)
         )
-        if amx:
+        if heads.x:
             fig.add_trace(
                 go.Scatter(
-                    x=amx,
-                    y=amy,
+                    x=heads.x,
+                    y=heads.y,
                     mode="markers",
-                    marker=_arrow_marker(aang, settings.saccade_color, settings),
+                    marker=_arrow_marker(heads, settings.saccade_color, settings),
                     opacity=settings.saccade_opacity,
                     hoverinfo="skip",
                     showlegend=False,
@@ -5144,40 +5236,57 @@ def _ends_by_class(
     return out
 
 
+def _static_end_arrows(
+    view: _StaticView, settings: FigureSettings
+) -> _EndArrows | None:
+    """How the static figure's arrowheads meet its markers, or ``None`` while
+    they sit at the saccades' middles."""
+    if settings.saccade_arrow_position != "End":
+        return None
+    radii: dict[Any, float] = {}
+    if settings.show_fixations:
+        rows = _shown_fixations(view, settings).rows
+        sizes = _fixation_sizes(rows, settings)
+        outline = _outline_width(settings, hollow=settings.hollow_fixations)
+        radii = _landing_radii(view.drawn, rows, sizes, outline)
+    return _EndArrows(radii, settings.saccade_arrow_size, view.scale)
+
+
 def _recorded_arrows(
     ends: pd.DataFrame,
     arch_frac: float | None,
     classes: pd.Series | None,
     keep: set[str] | None,
-) -> tuple[list[float], list[float], list[float]]:
+    at_end: _EndArrows | None = None,
+) -> _ArrowHeads:
     """The arrowheads of recorded saccades, as `_saccade_arrows` places them on
     derived ones: none on a saccade too short to have a direction, nor on one
     of the classes ``keep`` leaves out."""
     if ends.empty:
-        return [], [], []
+        return _ArrowHeads([], [], [])
     points = ends[["x0", "x1"]].to_numpy(), ends[["y0", "y1"]].to_numpy()
     extent = np.hypot(np.ptp(points[0]), np.ptp(points[1]))
     min_len = extent * _ARROW_MIN_LEN_FRAC
-    mid_x: list[float] = []
-    mid_y: list[float] = []
+    tip_x: list[float] = []
+    tip_y: list[float] = []
     angles: list[float] = []
+    standoff: list[float] = []
     for index, x0, y0, x1, y1 in ends.itertuples(name=None):
         if keep is not None and classes is not None:
             c = classes.get(index)
             if ("other" if pd.isna(c) else c) not in keep:
                 continue
-        dx, dy = x1 - x0, y1 - y0
-        length = float(np.hypot(dx, dy))
+        length = float(np.hypot(x1 - x0, y1 - y0))
         if length == 0.0 or length < min_len:
             continue
-        if arch_frac is None:
-            mx, my, hx, hy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, dx, dy
-        else:
-            mx, my, hx, hy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
-        mid_x.append(mx)
-        mid_y.append(my)
-        angles.append(float(np.degrees(np.arctan2(hx, -hy))))
-    return mid_x, mid_y, angles
+        reach = None if at_end is None else at_end.reach(index)
+        x, y, angle = _arrow_tip((x0, y0, x1, y1), arch_frac, reach)
+        tip_x.append(x)
+        tip_y.append(y)
+        angles.append(angle)
+        if at_end is not None:
+            standoff.append(at_end.radii.get(index, 0.0))
+    return _ArrowHeads(tip_x, tip_y, angles, None if at_end is None else standoff)
 
 
 def _saccade_line(color: str, settings: FigureSettings) -> dict[str, Any]:
@@ -5255,31 +5364,40 @@ def _saccade_arrows(
     arch_frac: float | None,
     classes: pd.Series | None,
     keep: set[str] | None,
-) -> tuple[list[Any], list[Any], list[Any]]:
-    """Each saccade's arrowhead on screen axes, ``(x, y, angle)``: on the
+    at_end: _EndArrows | None = None,
+) -> _ArrowHeads:
+    """Each saccade's arrowhead on screen axes (`_saccade_arrow_rows`): on the
     drawn line (``arch_frac`` as the segments), without the arrows of the
     classes ``keep`` leaves out."""
-    amx, amy, aang, aseg = _saccade_arrow_rows(fixations, "x", "y", arch_frac)
-    if amx and classes is not None and keep is not None:
-        mask = _arrow_class_mask(fixations, classes, keep, aseg)
-        amx = [v for v, m in zip(amx, mask) if m]
-        amy = [v for v, m in zip(amy, mask) if m]
-        aang = [v for v, m in zip(aang, mask) if m]
-    return amx, amy, aang
+    heads, segments = _saccade_arrow_rows(fixations, "x", "y", arch_frac, at_end)
+    if segments and classes is not None and keep is not None:
+        mask = _arrow_class_mask(fixations, classes, keep, segments)
+
+        def kept(values: list[Any]) -> list[Any]:
+            return list(itertools.compress(values, mask))
+
+        standoff = None if heads.standoff is None else kept(heads.standoff)
+        heads = _ArrowHeads(kept(heads.x), kept(heads.y), kept(heads.angle), standoff)
+    return heads
 
 
 def _arrow_marker(
-    angles: list[Any], color: str, settings: FigureSettings
+    heads: _ArrowHeads, color: str, settings: FigureSettings
 ) -> dict[str, Any]:
-    """The direction arrowheads' marker: ``color``, at the figure's arrow size."""
-    return dict(
+    """The direction arrowheads' marker: ``color``, at the figure's arrow size.
+    The standoff is in px, as the fixation markers are, so arrows at the
+    saccades' ends keep touching the markers at every zoom."""
+    marker = dict(
         symbol="arrow",
         size=settings.saccade_arrow_size,
-        angle=angles,
+        angle=heads.angle,
         angleref="up",
         color=color,
         line=dict(width=0),
     )
+    if heads.standoff is not None:
+        marker["standoff"] = heads.standoff
+    return marker
 
 
 def _sample_value(coordinate: str, field: str) -> str:
@@ -6152,6 +6270,25 @@ def _styled_fixation_marker(
     return _make_hollow(marker) if hollow else marker
 
 
+def _outline_width(
+    settings: FigureSettings, *, hollow: bool, side_color: str | None = None
+) -> float:
+    """The px width of the line `_styled_fixation_marker` draws round a marker."""
+    marker = _styled_fixation_marker(
+        settings, [], None, opacity=None, hollow=hollow, side_color=side_color
+    )
+    return float(marker["line"]["width"])
+
+
+def _fixation_sizes(rows: pd.DataFrame, settings: FigureSettings) -> np.ndarray:
+    """The marker diameters (px) of the fixations a static figure draws."""
+    return compute_marker_sizes(
+        rows["duration_ms"],
+        settings.marker_size_range,
+        **_settings_size_scale(settings),
+    )
+
+
 def _fixation_marker(
     rows: pd.DataFrame, color: _FixationColor, settings: FigureSettings
 ) -> tuple[dict[str, Any], list[Any]]:
@@ -6166,11 +6303,7 @@ def _fixation_marker(
             settings, settings.color_by, color_by_line=settings.color_by_line
         ),
     )
-    sizes = compute_marker_sizes(
-        rows["duration_ms"],
-        settings.marker_size_range,
-        **_settings_size_scale(settings),
-    )
+    sizes = _fixation_sizes(rows, settings)
     bar = (
         _colorbar_style(settings, "fixation")
         if color.numeric and settings.show_fixation_colorbar
@@ -8579,12 +8712,21 @@ def _add_replay_track(
             **common,
         )
         if settings.show_saccade_arrows:
-            ax, ay, angles, spec["arrow_seg"] = _saccade_arrow_rows(ordered, "x", "y")
-            if ax:
+            at_end = None
+            if settings.saccade_arrow_position == "End":
+                radii: dict[Any, float] = {}
+                if settings.show_fixations:
+                    outline = spec["marker"]["line"]["width"]
+                    radii = _landing_radii(ordered, ordered, spec["sizes"], outline)
+                at_end = _EndArrows(radii, settings.saccade_arrow_size)
+            heads, spec["arrow_seg"] = _saccade_arrow_rows(
+                ordered, "x", "y", at_end=at_end
+            )
+            if heads.x:
                 spec["idx_arrow"] = layers.add(
-                    dict(x=ax, y=ay, mode="markers"),
+                    dict(x=heads.x, y=heads.y, mode="markers"),
                     visible=0,
-                    marker=_arrow_marker(angles, color, settings),
+                    marker=_arrow_marker(heads, color, settings),
                     name="saccade direction",
                     showlegend=False,
                     **common,
@@ -9984,7 +10126,7 @@ def _add_comparison_fixation_trace(
     fields = (settings.x_field, settings.y_field)
     show_fixations = settings.show_fixations
     spatial = fields == ("x", "y")
-    _add_comparison_saccades(fig, track, settings, cell)
+    _add_comparison_saccades(fig, track, settings, scales, cell)
 
     if spatial and not show_fixations:
         return
@@ -10065,8 +10207,42 @@ def _comparison_saccade_segments(
     return sx, sy
 
 
+def _track_sizes(track: Track, scales: TrackScales) -> np.ndarray:
+    """The marker diameters (px) of the fixations a comparison track draws."""
+    return compute_marker_sizes(
+        track.shown_fixations["duration_ms"],
+        track.style.marker_size_range,
+        **scales.duration,
+    )
+
+
+def _track_end_arrows(
+    track: Track, settings: FigureSettings, scales: TrackScales
+) -> _EndArrows | None:
+    """`_static_end_arrows` of a comparison track, whose saccades are straight."""
+    if settings.saccade_arrow_position != "End":
+        return None
+    radii: dict[Any, float] = {}
+    if settings.show_fixations:
+        sizes = _track_sizes(track, scales)
+        colored = track.category_colors is not None or _numeric_color_column(
+            track.shown_fixations, settings.color_by
+        )
+        outline = _outline_width(
+            settings,
+            hollow=track.style.hollow_fixations,
+            side_color=track.style.fixation_color if colored else None,
+        )
+        radii = _landing_radii(track.fixations, track.shown_fixations, sizes, outline)
+    return _EndArrows(radii, settings.saccade_arrow_size)
+
+
 def _add_comparison_saccades(
-    fig: go.Figure, track: Track, settings: FigureSettings, cell: _Cell
+    fig: go.Figure,
+    track: Track,
+    settings: FigureSettings,
+    scales: TrackScales,
+    cell: _Cell,
 ) -> None:
     """Add a spatial comparison track's saccade line and direction arrows."""
     trial_fix = track.fixations
@@ -10105,18 +10281,19 @@ def _add_comparison_saccades(
                 col=cell.col,
             )
     if spatial and settings.show_saccade_arrows and len(trial_fix) > 1:
-        amx, amy, aang = (
-            _saccade_arrows(trial_fix, arch_frac, class_series, keep)
+        at_end = _track_end_arrows(track, settings, scales)
+        heads = (
+            _saccade_arrows(trial_fix, arch_frac, class_series, keep, at_end)
             if recorded is None
-            else _recorded_arrows(recorded, arch_frac, class_series, keep)
+            else _recorded_arrows(recorded, arch_frac, class_series, keep, at_end)
         )
-        if amx:
+        if heads.x:
             fig.add_trace(
                 go.Scatter(
-                    x=amx,
-                    y=amy,
+                    x=heads.x,
+                    y=heads.y,
                     mode="markers",
-                    marker=_arrow_marker(aang, style.saccade_color, settings),
+                    marker=_arrow_marker(heads, style.saccade_color, settings),
                     opacity=settings.saccade_opacity,
                     meta="saccades",
                     legendgroup=display_name,
@@ -10169,9 +10346,7 @@ def _comparison_fixation_look(
     trial_fix = track.shown_fixations
     style, fixation_color = track.style, track.style.fixation_color
     spatial = (settings.x_field, settings.y_field) == ("x", "y")
-    sizes = compute_marker_sizes(
-        trial_fix["duration_ms"], style.marker_size_range, **scales.duration
-    )
+    sizes = _track_sizes(track, scales)
     # Metric colouring ("Color fixations by") when a numeric column is chosen:
     # colour the FILL by the metric (shared colorscale/range across both
     # scanpaths) and keep the per-scanpath flat colour as the marker OUTLINE so

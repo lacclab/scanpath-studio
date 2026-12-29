@@ -1693,6 +1693,7 @@ _PLAIN_SECTIONS = {
     "heatmap_metric show_fixation_colorbar show_heatmap_colorbar "
     "show_raw_gaze_colorbar saccade_color "
     "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
+    "saccade_arrow_position "
     "fixation_snap_to_line fixation_snap_position saccade_color_mode "
     "show_saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
     "fixation_color hollow_fixations fixation_opacity stimulus_image_opacity "
@@ -1731,6 +1732,7 @@ _SKIP_LABELS: dict[str, str] = {
     "saccade_style": "saccade line style",
     "saccade_width": "saccade line width",
     "saccade_render_mode": "saccade line shape",
+    "saccade_arrow_position": "arrow position",
     "fixation_snap_position": "snap position",
     "fixation_symbol": "fixation marker shape",
     "stimulus_image_opacity": "stimulus image opacity",

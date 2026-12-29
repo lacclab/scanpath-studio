@@ -252,7 +252,8 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 | **Source** | Shown when the fixations carry the tracker's recorded saccades (EyeLink Data Viewer's `NEXT_SAC_START_X` / `_Y`, `NEXT_SAC_END_X` / `_Y` columns). **Derived**, the default, draws each saccade from one fixation to the next. **Recorded** draws the tracker's own saccades, from their recorded start to their recorded end point, in the type of the fixation they leave; a reading without recorded saccades keeps the derived ones. Link: `saccade_source=Recorded`; command line: `--saccade-source recorded`; Python: `saccade_source="Recorded"`. |
 | **Line and arrow appearance** → **Shape** | Choose the saccade shape. **Straight** draws lines. **Arc** draws arcs over the text, a schematic labeled *Illustration*. |
 | **Direction arrows** → **Show** | Show saccade direction arrows: an arrowhead on each saccade, pointing where the eye went. |
-| **Line and arrow appearance** → **Arrow size** | Set the saccade arrowhead size. |
+| **Line and arrow appearance** → **Arrows** → **Position** | Place each direction arrow at the **Middle** of its saccade, the default, or at its **End**, touching the fixation the saccade lands on. Link: `saccade_arrow_position=End`; command line: `--saccade-arrow-position end`; Python: `saccade_arrow_position="End"`. |
+| **Line and arrow appearance** → **Arrows** → **Size** | Set the saccade arrowhead size. |
 
 ### :material/article: Stimulus
 

@@ -3236,7 +3236,7 @@ way, with its annotations and metadata tables, as its <strong>Remove</strong> on
 Management page does.</p>
 <h3 id="annotations-from-a-script">Annotations from a script<a class="headerlink" href="#annotations-from-a-script" title="Permanent link">&para;</a></h3>
 <p>A script can also read and write the annotations on a dataset you added:
-favorites, tags and notes on trials, and flags and tags on fixations and words.
+stars, tags and notes on trials, and flags and tags on fixations and words.
 A quality-control script can tag the readings it flags, and
 reviewers find them in the app with the tag filter. An analysis can read back
 what the reviewers marked.</p>
@@ -3267,13 +3267,13 @@ what the reviewers marked.</p>
 </div>
 </div>
 <p>The table has one row per reading: <code>participant_id</code>, <code>trial_id</code>, <code>screen_id</code>
-for one screen of a trial recorded over several, and any of <code>favorite</code>, <code>tags</code>
+for one screen of a trial recorded over several, and any of <code>star</code>, <code>tags</code>
 and <code>note</code>. A table with a <code>fixation_id</code> column (and <code>eye</code>) or a <code>word_id</code>
 column has one row per fixation or word instead, with <code>flagged</code> and <code>tags</code>. In a CSV file, separate tags with <code>;</code>. The app's exported
 <code>annotations.json</code> works too. If the file uses a newer format, the import preview
 shows a notice and scripts issue a warning. Both read the annotation fields they recognize.
 Writing adds a reading's tags to the ones it
-has, and a favorite or note you give replaces its own. Pass <code>mode="replace"</code>
+has, and a star or note you give replaces its own. Pass <code>mode="replace"</code>
 (<code>--replace</code>) to make the dataset's annotations exactly the ones given: a table
 of fixations or words replaces only those. It is refused when nothing given is in
 the dataset. A reading, fixation or word the dataset does not have is left out
@@ -3302,7 +3302,7 @@ question after it. <code>scanpath-studio texts</code> and
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>texts.csv
 </code></pre></div>
 <p><strong>Annotations</strong> lists the dataset’s annotations in three tables: <strong>Trials</strong>
-(favorites, tags and notes), <strong>Fixations</strong> and <strong>Words</strong> (flags and tags; to add
+(stars, tags and notes), <strong>Fixations</strong> and <strong>Words</strong> (flags and tags; to add
 one, right-click a fixation or word in the figure). <strong>Export</strong> saves all of them
 as one JSON file, or a table as CSV, and <strong>Import</strong> reads each of these files
 back. A script can read and write them too; see

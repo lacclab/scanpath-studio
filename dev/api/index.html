@@ -2956,10 +2956,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#animate" class="md-nav__link">
+  <a href="#replay" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Animate
+        Replay
       
     </span>
   </a>
@@ -4148,10 +4148,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#animate" class="md-nav__link">
+  <a href="#replay" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Animate
+        Replay
       
     </span>
   </a>
@@ -7860,7 +7860,7 @@ to outline each assigned word during its fixation. Keep the word labels
 visible. With both dots and lines off the words alone can carry the replay.
 Set <code>gaze_spotlight=True</code> to shade the screen except a circle around the
 current gaze.</p>
-<p><strong>Two scanpaths.</strong> <code>trial_b</code> co-animates a second trial, like the app's Animate +
+<p><strong>Two scanpaths.</strong> <code>trial_b</code> co-animates a second trial, like the app's Replay +
 Compare. Both readings are drawn in A's coordinates, so a co-animation is an
 overlay, and a trial from another dataset has to share A's screen. Name that dataset
 with <code>dataset_b</code> (or give its <code>setup_b</code>), and the pair is checked the way
@@ -9803,7 +9803,7 @@ default and matching CLI <code>render</code> flag, under the section names of th
 its row names them, and the first table gathers those options by view.
 <strong>Single plot</strong> and <strong>Single replay</strong> show one scanpath.
 <strong>Compare</strong> shows two scanpaths together or in separate panels, and
-<strong>Compare + Animate</strong> replays two scanpaths.</p>
+<strong>Compare + Replay</strong> replays two scanpaths.</p>
 <p>For options with a fixed set of values, case, spaces, <code>-</code> and <code>_</code> are ignored;
 other values raise a <code>ValueError</code>. A <code>--no-…</code> flag turns off an option that is
 on by default.</p>
@@ -9932,7 +9932,7 @@ subset), or <code>"comparison"</code> for
 </thead>
 <tbody>
 <tr>
-<td>Single plot, Single replay, Compare + Animate</td>
+<td>Single plot, Single replay, Compare + Replay</td>
 <td><code>word_box_color</code></td>
 </tr>
 <tr>
@@ -9944,11 +9944,11 @@ subset), or <code>"comparison"</code> for
 <td><code>saccade_source</code>, <code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_color_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>saccade_types</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>x_axis_title</code>, <code>x_tick_step</code>, <code>x_tick_suffix</code>, <code>chart_x_range</code>, <code>y_axis_title</code>, <code>y_axis_title_position</code>, <code>y_tick_step</code>, <code>y_tick_suffix</code>, <code>chart_y_range</code>, <code>illustration_reasons</code></td>
 </tr>
 <tr>
-<td>Single replay, Compare + Animate</td>
+<td>Single replay, Compare + Replay</td>
 <td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>, <code>gaze_spotlight</code>, <code>spotlight_size</code>, <code>spotlight_shade</code>, <code>estimate_onsets</code>, <code>fixation_gap_ms</code></td>
 </tr>
 <tr>
-<td>Compare, Compare + Animate</td>
+<td>Compare, Compare + Replay</td>
 <td><code>label_a</code>, <code>label_b</code>, <code>style_a</code>, <code>style_b</code>, <code>show_legend</code>, <code>compare_stimulus</code>, <code>words_b</code>, <code>fixations_b</code>, <code>fixation_flags_b</code></td>
 </tr>
 <tr>
@@ -10308,7 +10308,7 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>word_box_color</code><br><code>--word-box-color</code></td>
 <td><code>'#6c757d'</code></td>
-<td>Word-box outline color. In a comparison, each scanpath's boxes are outlined in its color instead.<br><em>Single plot, Single replay, Compare + Animate.</em></td>
+<td>Word-box outline color. In a comparison, each scanpath's boxes are outlined in its color instead.<br><em>Single plot, Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>word_box_line_opacity</code><br><code>--word-box-line-opacity</code></td>
@@ -10790,7 +10790,7 @@ subset), or <code>"comparison"</code> for
 </tbody>
 </table>
 </div>
-<h3 id="animate">Animate<a class="headerlink" href="#animate" title="Permanent link">&para;</a></h3>
+<h3 id="replay">Replay<a class="headerlink" href="#replay" title="Permanent link">&para;</a></h3>
 <div class="sps-reference-table sps-option-table">
 <table>
 <thead>
@@ -10804,92 +10804,92 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>highlight_current_word</code><br><code>--no-highlight-current-word</code><br><code>--highlight-current-word</code></td>
 <td><code>False</code></td>
-<td>Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends.<br><em>Single replay, Compare + Animate.</em></td>
+<td>Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>anim_grid_step_ms</code><br><code>--anim-grid-step-ms</code></td>
 <td><code>None</code></td>
-<td>With <code>--animate</code>: one frame per MS of reading time. A smaller step is smoother and makes a larger file.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: one frame per MS of reading time. A smaller step is smoother and makes a larger file.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>anim_max_frames</code><br><code>--anim-max-frames</code></td>
 <td><code>None</code></td>
-<td>With <code>--animate</code>: at most N frames. A trial too long for that many at <code>--anim-grid-step-ms</code> gets a wider step.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: at most N frames. A trial too long for that many at <code>--anim-grid-step-ms</code> gets a wider step.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>gaze_history</code><br><code>--gaze-history</code></td>
 <td><code>'current'</code></td>
-<td>Raw gaze during replay: current point, timed trail, or all samples so far. One of <code>'current'</code>, <code>'trail'</code>, <code>'all'</code>.<br><em>Single replay, Compare + Animate.</em></td>
+<td>Raw gaze during replay: current point, timed trail, or all samples so far. One of <code>'current'</code>, <code>'trail'</code>, <code>'all'</code>.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>gaze_trail_ms</code><br><code>--gaze-trail-ms</code></td>
 <td><code>250</code></td>
-<td>Length of the raw gaze trail in milliseconds of recording time.<br><em>Single replay, Compare + Animate.</em></td>
+<td>Length of the raw gaze trail in milliseconds of recording time.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>gaze_hold</code><br><code>--no-gaze-hold</code><br><code>--gaze-hold</code></td>
 <td><code>False</code></td>
-<td>Hold the last current gaze point through missing samples.<br><em>Single replay, Compare + Animate.</em></td>
+<td>Hold the last current gaze point through missing samples.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>gaze_fade</code><br><code>--no-gaze-fade</code><br><code>--gaze-fade</code></td>
 <td><code>False</code></td>
-<td>Fade older raw gaze samples in a trail or full history.<br><em>Single replay, Compare + Animate.</em></td>
+<td>Fade older raw gaze samples in a trail or full history.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>grow_fixations</code><br><code>--no-grow-fixations</code><br><code>--grow-fixations</code></td>
 <td><code>False</code></td>
-<td>With <code>--animate</code>: the current fixation starts small and reaches its full size when its duration has passed.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: the current fixation starts small and reaches its full size when its duration has passed.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>fade_fixations</code><br><code>--no-fade-fixations</code><br><code>--fade-fixations</code></td>
 <td><code>False</code></td>
-<td>With <code>--animate</code>: draw the fixations before the current one, their numbers and the saccades faded.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: draw the fixations before the current one, their numbers and the saccades faded.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>grow_start</code><br><code>--grow-start</code></td>
 <td><code>0.15</code></td>
-<td>With <code>--grow-fixations</code>: the share of its full size a fixation starts at, 0.05–1.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--grow-fixations</code>: the share of its full size a fixation starts at, 0.05–1.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>fade_opacity</code><br><code>--fade-opacity</code></td>
 <td><code>0.3</code></td>
-<td>With <code>--fade-fixations</code>: the share of its opacity what has faded keeps, 0–1.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--fade-fixations</code>: the share of its opacity what has faded keeps, 0–1.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>trail_fixations</code><br><code>--no-trail-fixations</code><br><code>--trail-fixations</code></td>
 <td><code>False</code></td>
-<td>With <code>--animate</code>: keep only the last <code>--trail-length</code> fixations before the current one, with their numbers and saccades; older ones disappear.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: keep only the last <code>--trail-length</code> fixations before the current one, with their numbers and saccades; older ones disappear.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>trail_length</code><br><code>--trail-length</code></td>
 <td><code>3</code></td>
-<td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>gaze_spotlight</code><br><code>--no-gaze-spotlight</code><br><code>--gaze-spotlight</code></td>
 <td><code>False</code></td>
-<td>With <code>--animate</code>: shade the screen except a circle around the current gaze (the raw gaze point with <code>--raw-gaze</code>, else the current fixation).<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: shade the screen except a circle around the current gaze (the raw gaze point with <code>--raw-gaze</code>, else the current fixation).<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>spotlight_size</code><br><code>--spotlight-size</code></td>
 <td><code>0.15</code></td>
-<td>With <code>--gaze-spotlight</code>: the circle's width as a share of the screen's, 0.02–1.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--gaze-spotlight</code>: the circle's width as a share of the screen's, 0.02–1.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>spotlight_shade</code><br><code>--spotlight-shade</code></td>
 <td><code>0.65</code></td>
-<td>With <code>--gaze-spotlight</code>: how dark the rest of the screen gets, 0–1.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--gaze-spotlight</code>: how dark the rest of the screen gets, 0–1.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>estimate_onsets</code><br><code>--no-estimate-onsets</code><br><code>--estimate-onsets</code></td>
 <td><code>False</code></td>
-<td>With <code>--animate</code>: play fixations that have no recorded start time at one estimated from the durations and the recorded start times. Without it, a reading that lacks any start time is not replayed.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--animate</code>: play fixations that have no recorded start time at one estimated from the durations and the recorded start times. Without it, a reading that lacks any start time is not replayed.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>fixation_gap_ms</code><br><code>--fixation-gap-ms</code></td>
 <td><code>0</code></td>
-<td>With <code>--estimate-onsets</code>: the pause between two fixations when the data has no start times to place them by, 0–1000 ms. Recorded start times stay as they are.<br><em>Single replay, Compare + Animate.</em></td>
+<td>With <code>--estimate-onsets</code>: the pause between two fixations when the data has no start times to place them by, 0–1000 ms. Recorded start times stay as they are.<br><em>Single replay, Compare + Replay.</em></td>
 </tr>
 </tbody>
 </table>
@@ -10908,47 +10908,47 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>label_a</code><br><code>--label-a</code></td>
 <td><code>'Scanpath A'</code></td>
-<td>Name of scanpath A in the legend and tooltips. Requires a comparison (<code>--compare-participant</code>/<code>--compare-trial</code>) and <code>--label-b</code>. In Python, pass <code>labels=(a, b)</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>Name of scanpath A in the legend and tooltips. Requires a comparison (<code>--compare-participant</code>/<code>--compare-trial</code>) and <code>--label-b</code>. In Python, pass <code>labels=(a, b)</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>label_b</code><br><code>--label-b</code></td>
 <td><code>'Scanpath B'</code></td>
-<td>Name of scanpath B in the legend and tooltips. Requires <code>--label-a</code>. In Python, pass <code>labels=(a, b)</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>Name of scanpath B in the legend and tooltips. Requires <code>--label-a</code>. In Python, pass <code>labels=(a, b)</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>style_a</code><br><code>--style-a</code></td>
 <td><code>None</code></td>
-<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fixation_color, saccade_color, word_box_color (word-box outline; default fixation_color), word_box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fixation_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), fixation_opacity (0–1), word_box_line_opacity / word_box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow_fixations (on|off). E.g. <code>--style-a</code> fixation_color=#D55E00,fixation_opacity=0.5. A replay uses the fixation and saccade styles.<br><em>Compare, Compare + Animate.</em></td>
+<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fixation_color, saccade_color, word_box_color (word-box outline; default fixation_color), word_box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fixation_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), fixation_opacity (0–1), word_box_line_opacity / word_box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow_fixations (on|off). E.g. <code>--style-a</code> fixation_color=#D55E00,fixation_opacity=0.5. A replay uses the fixation and saccade styles.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>style_b</code><br><code>--style-b</code></td>
 <td><code>None</code></td>
-<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fixation_color, saccade_color, word_box_color (word-box outline; default fixation_color), word_box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fixation_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), fixation_opacity (0–1), word_box_line_opacity / word_box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow_fixations (on|off). E.g. <code>--style-b</code> fixation_color=#D55E00,fixation_opacity=0.5. A replay uses the fixation and saccade styles.<br><em>Compare, Compare + Animate.</em></td>
+<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fixation_color, saccade_color, word_box_color (word-box outline; default fixation_color), word_box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fixation_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), fixation_opacity (0–1), word_box_line_opacity / word_box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow_fixations (on|off). E.g. <code>--style-b</code> fixation_color=#D55E00,fixation_opacity=0.5. A replay uses the fixation and saccade styles.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>show_legend</code><br><code>--no-show-legend</code><br><code>--show-legend</code></td>
 <td><code>True</code></td>
-<td>Draw the legend naming scanpaths A and B in a comparison or replay.<br><em>Compare, Compare + Animate.</em></td>
+<td>Draw the legend naming scanpaths A and B in a comparison or replay.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>compare_stimulus</code><br><code>--compare-stimulus</code></td>
 <td><code>'both'</code></td>
-<td>On an overlay, whose word boxes and text to draw. Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'. One of <code>'both'</code>, <code>'a'</code>, <code>'b'</code>, <code>'c'</code>, <code>'d'</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>On an overlay, whose word boxes and text to draw. Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'. One of <code>'both'</code>, <code>'a'</code>, <code>'b'</code>, <code>'c'</code>, <code>'d'</code>.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>words_b</code></td>
 <td><code>None</code></td>
-<td>Scanpath B's Words table when it comes from a second dataset.<br><em>Compare, Compare + Animate.</em></td>
+<td>Scanpath B's Words table when it comes from a second dataset.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>fixations_b</code></td>
 <td><code>None</code></td>
-<td>Scanpath B's Fixations table when it comes from a second dataset.<br><em>Compare, Compare + Animate.</em></td>
+<td>Scanpath B's Fixations table when it comes from a second dataset.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>fixation_flags_b</code><br><code>--fixation-flags-b</code></td>
 <td><code>None</code></td>
-<td>Filters &amp; highlights for scanpath B only. Repeatable. Same SPEC as <code>--fixation-flag</code>, e.g. <code>--compare-fixation-flag</code> short=hide,threshold_ms=80. Replaces <code>--fixation-flag</code> for B. In Python, pass <code>style_b={'fixation_flags': flags}</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Animate.</em></td>
+<td>Filters &amp; highlights for scanpath B only. Repeatable. Same SPEC as <code>--fixation-flag</code>, e.g. <code>--compare-fixation-flag</code> short=hide,threshold_ms=80. Replaces <code>--fixation-flag</code> for B. In Python, pass <code>style_b={'fixation_flags': flags}</code> to <code>compare_scanpaths</code>.<br><em>Compare, Compare + Replay.</em></td>
 </tr>
 <tr>
 <td><code>stimulus_image_b</code><br><code>--stimulus-image-b</code></td>
@@ -12105,7 +12105,7 @@ be named in the file and title patterns, as <code>{trials.condition}</code>.</p>
 )
           –
           <div class="doc-md-description">
-            <p>Favorites, tags and notes to write as <code>annotations.json</code>,
+            <p>Stars, tags and notes to write as <code>annotations.json</code>,
 in any form <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="#scanpath_studio.api.write_annotations"><code>write_annotations</code></a>
 takes. Passing annotations includes them when <code>options</code> is omitted.
 With explicit options, set <code>include_annotations=True</code> to write
@@ -13929,7 +13929,7 @@ version. Nothing is removed then.</p>
     </div>
 
 </div><p>A dataset's annotations can be read and written too, on a dataset you added and
-on a built-in or public one such as <code>"Sample data"</code>: favorites, tags and notes on
+on a built-in or public one such as <code>"Sample data"</code>: stars, tags and notes on
 its trials, and flags and tags on its fixations and words. <code>write_annotations</code>
 tags what a script finds, so reviewers find it in the app, and
 <code>read_annotations</code> gives back what they marked, one table for each of the three.</p>
@@ -13980,7 +13980,7 @@ data is also found by its token, <code>"Bundled demo"</code>.</p>
 )
           –
           <div class="doc-md-description">
-            <p><code>"trials"</code> (the default) for the favorites, tags and notes on
+            <p><code>"trials"</code> (the default) for the stars, tags and notes on
 readings, <code>"fixations"</code> or <code>"words"</code> for the flags and tags on
 single fixations or words.</p>
           </div>
@@ -13997,7 +13997,7 @@ single fixations or words.</p>
             <p>One row per annotated reading, fixation or word. Every table has
 <code>participant_id</code>, <code>trial_id</code> and, on a dataset recorded over
 several screens, <code>screen_id</code> (blank on an annotation of the whole
-trial). Trials add <code>favorite</code> (bool), <code>tags</code> (a list of text)
+trial). Trials add <code>star</code> (bool), <code>tags</code> (a list of text)
 and <code>note</code> (text, <code>""</code> when none). Fixations add
 <code>fixation_id</code>, <code>eye</code>, <code>flagged</code> (bool) and <code>tags</code>, then the
 fixation's <code>order_in_trial</code>, <code>timestamp_ms</code>, <code>duration_ms</code>,
@@ -14070,7 +14070,7 @@ one such as <code>"Sample data"</code>; the annotations are saved with it on thi
 computer, as the 🗂️ <strong>Data</strong> page's <strong>Annotations → Import</strong> saves an
 imported file.</p>
 <p>In <code>"merge"</code> mode the tags you give are added to the ones a reading,
-fixation or word has, and a favorite, note or flag replaces its own; what a
+fixation or word has, and a star, note or flag replaces its own; what a
 row leaves blank, an empty note included, stays as it was. This differs from the app's <strong>Import</strong>, which
 adds new annotations and keeps or swaps one that differs. <code>"replace"</code>
 makes the dataset's annotations exactly the ones given (a table replaces
@@ -14106,7 +14106,7 @@ data is also found by its token, <code>"Bundled demo"</code>.</p>
           <div class="doc-md-description">
             <p>A table with <code>participant_id</code>, <code>trial_id</code> (or
 <code>unique_trial_id</code>, which wins when there are both, as the trial
-picker lists it), optionally <code>screen_id</code>, and any of <code>favorite</code> (true/false), <code>tags</code> (a list,
+picker lists it), optionally <code>screen_id</code>, and any of <code>star</code> (true/false), <code>tags</code> (a list,
 or text with tags separated by <code>;</code>) and <code>note</code>. With a
 <code>fixation_id</code> column (and an optional <code>eye</code>), or else a
 <code>word_id</code> one, each row annotates that fixation or word instead,
@@ -14114,9 +14114,9 @@ with <code>flagged</code> (true/false) and <code>tags</code>. These are the tabl
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="#scanpath_studio.api.read_annotations"><code>read_annotations</code></a> returns.
 Rows on the same reading or item add their tags together. Or the app's
 exported <code>annotations.json</code>: its records, the parsed file, or the
-path to it, where two records on one reading must agree and
-<code>favorite</code> can stand for the file's <code>star</code>. A path
-ending in <code>.csv</code> is read as a table.</p>
+path to it, where two records on one reading must agree. <code>favorite</code>,
+an older name of <code>star</code>, is read too. A path ending in <code>.csv</code>
+is read as a table.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -14171,7 +14171,7 @@ this name. A <code>LookupError</code>.</p>
             –
           <div class="doc-md-description">
             <p><code>mode</code> is neither <code>"merge"</code> nor <code>"replace"</code>; the
-annotations are not in a form above (a missing id column, a favorite
+annotations are not in a form above (a missing id column, a star
 that is not true or false, two rows on one reading with different
 notes); <code>"replace"</code> names no reading the dataset has; or the saved
 work can't be read or was written by another version. Nothing is

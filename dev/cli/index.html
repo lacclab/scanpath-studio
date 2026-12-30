@@ -2652,10 +2652,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#flags-animate" class="md-nav__link">
+  <a href="#flags-replay" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Animate
+        Replay
       
     </span>
   </a>
@@ -3245,10 +3245,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#flags-animate" class="md-nav__link">
+  <a href="#flags-replay" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Animate
+        Replay
       
     </span>
   </a>
@@ -5467,7 +5467,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </tbody>
 </table>
 </div>
-<h3 id="flags-animate">Animate<a class="headerlink" href="#flags-animate" title="Permanent link">&para;</a></h3>
+<h3 id="flags-replay">Replay<a class="headerlink" href="#flags-replay" title="Permanent link">&para;</a></h3>
 <div class="sps-reference-table sps-flag-table">
 <table>
 <thead>
@@ -5483,7 +5483,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--playback-speed</code></td>
 <td><code>X</code></td>
 <td><code>1.0</code></td>
-<td>Animation speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
+<td>Replay speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
 </tr>
 <tr>
 <td><code>--autoplay</code><br><code>--no-autoplay</code></td>
@@ -7015,7 +7015,7 @@ mapping its recipe records. It takes one other dataset; a recipe that stacked se
 <td><code>--annotations</code></td>
 <td><code>ANNOTATIONS</code></td>
 <td>—</td>
-<td>Annotations JSON used for favorites or tag filters.</td>
+<td>Annotations JSON used for star or tag filters.</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>
@@ -7626,7 +7626,7 @@ In Python, use
 </table>
 </div>
 <h2 id="annotations">annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
-<p><code>annotations</code> reads and writes a dataset's annotations: favorites, tags and
+<p><code>annotations</code> reads and writes a dataset's annotations: stars, tags and
 notes on its trials, and flags and tags on its fixations and words. The dataset
 is one you added, or a built-in or public one such as <code>"Sample data"</code>.</p>
 <p><code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management → Annotations →
@@ -7635,12 +7635,12 @@ Export</strong>, or a CSV table with one row per annotated trial. With
 fixation or word instead: its IDs, <code>flagged</code>, <code>tags</code>, and the fixation's
 position, onset, duration and word, or the word's text.</p>
 <p><code>import</code> reads any of these files. A CSV needs <code>participant_id</code> and <code>trial_id</code>,
-and takes <code>screen_id</code>. To annotate trials, give any of <code>favorite</code>, <code>tags</code>
+and takes <code>screen_id</code>. To annotate trials, give any of <code>star</code>, <code>tags</code>
 (separated by <code>;</code>, so a tag can't contain one in a CSV) and <code>note</code>. To annotate
 fixations, add <code>fixation_id</code> (and <code>eye</code>) with <code>flagged</code> or <code>tags</code>; to annotate
 words, <code>word_id</code> with the same. A row that names no screen or eye is on every
 fixation or word with that ID in the trial.</p>
-<p>Importing adds the tags to the ones already there, and a favorite, note or flag
+<p>Importing adds the tags to the ones already there, and a star, note or flag
 in the file replaces the one there; a blank stays as it was. This differs from
 the app's <strong>Import</strong>, which keeps or swaps each annotation whole. <code>--replace</code>
 makes the dataset's annotations exactly the file's: all of them for a <code>.json</code>,

@@ -6006,7 +6006,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--overview-spread",
         choices=["range", "sd", "none"],
         help="Draw the observed range (lo and hi), mean ± one standard deviation "
-        "(sd), or the values alone (none), such as each text's number of words.",
+        "(sd), or the values alone (none), such as means without their spread or "
+        "each text's number of words.",
     )
     parser.add_argument(
         "-o",

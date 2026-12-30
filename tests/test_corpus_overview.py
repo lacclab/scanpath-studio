@@ -281,6 +281,9 @@ def _assert_overview_recipe_replays(captured, tmp_path, group, spread):
     if spread == "SD":
         np.testing.assert_allclose(fig.data[0].error_x.array, summary["sd"])
         np.testing.assert_allclose(fig.data[0].error_x.arrayminus, summary["sd"])
+    elif spread == "None":
+        assert fig.data[0].error_x.array is None
+        assert not {"lo", "hi", "sd"} & set(summary)
     else:
         assert {"lo", "hi"} <= set(summary)
     recipe["analysis"]["aggregation"] = "median"
@@ -289,7 +292,7 @@ def _assert_overview_recipe_replays(captured, tmp_path, group, spread):
 
 
 @pytest.mark.parametrize("group", ["Text", "Participant"])
-@pytest.mark.parametrize("spread", ["Range", "SD"])
+@pytest.mark.parametrize("spread", ["Range", "SD", "None"])
 def test_filtered_overview_replays_and_opens_selected_profile(
     group, spread, tmp_path, monkeypatch
 ):

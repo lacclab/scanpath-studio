@@ -1092,8 +1092,9 @@ REGISTER: tuple[Computation, ...] = (
         formula=(
             "Average the word values within each reading. For a participant, summarize "
             "those reading means. For a text, first average each participant’s readings "
-            "of that text, then summarize the participant means. Show the mean with "
-            "either the observed minimum and maximum or ±1 sample standard deviation (n − 1)."
+            "of that text, then summarize the participant means. Show the mean "
+            "alone, or with either the observed minimum and maximum or ±1 sample standard "
+            "deviation (n − 1)."
         ),
         code="scanpath_studio/analysis/aggregation.py:corpus_overview",
         unit="same as the measure",
@@ -1143,7 +1144,7 @@ REGISTER: tuple[Computation, ...] = (
             "`SD` → ±1 sample std (ddof=1) · `SEM` → ±std/√n · `IQR` → the 25th "
             "and 75th percentiles · `Bootstrap CI` → `agg.bootstrap_ci`. With "
             "`agg='sum'`, SD/SEM/IQR fall back to the bootstrap: the spread of "
-            "individual observations does not bracket a total."
+            "individual observations does not bracket a total. `None` draws no band."
         ),
         code="scanpath_studio/analysis/aggregation.py:spread_bounds",
         missing="Empty input or NaN center ⇒ a zero-width band.",

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, TypeVar, cast
 import streamlit as st
 
 from ..analysis.aggregation import MEASURES, Measure
+from ..analysis.analysis_recipe import OVERVIEW_VIEWS
 from ..dataio.dataset_overview import N_WORDS
 from ..shared.constants import sentence_analysis_enabled
 from ..shared.session_keys import (
@@ -256,7 +257,7 @@ def render_chooser(
     if selected not in measures:
         remembered = MEASURES.get(state.get(CORPUS_MEASURE))
         selected = remembered if remembered in measures else measures[0]
-    spread = "SD" if spread == "SD" else "Range"
+    spread = spread if spread in OVERVIEW_VIEWS else "Range"
     show = "All" if show == "All" else "List"
     # The section's own picker drops one these words don't have.
     characteristic = characteristic or N_WORDS
@@ -301,7 +302,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
         if section == CorpusSection.OVERVIEW and group == "Participant" and has_text
         else None,
         selected.key if selected != measures[0] else None,
-        spread if section == CorpusSection.OVERVIEW and spread == "SD" else None,
+        spread if section == CorpusSection.OVERVIEW and spread != "Range" else None,
         show if section in _SUMMARIES and show == "All" else None,
         characteristic
         if section == CorpusSection.TEXT_CHARACTERISTICS and characteristic != N_WORDS

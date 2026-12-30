@@ -95,9 +95,10 @@ def make_trend_figure(
     x_label: str | None = None,
     break_gaps: bool = False,
 ) -> go.Figure:
-    """Line+marker trend of ``value`` vs ``x_col`` with a ±SEM shaded band.
+    """Line+marker trend of ``value`` vs ``x_col``, with a ±SEM shaded band
+    where ``df`` has a ``sem`` column.
 
-    ``df`` has columns ``[x_col, "value", "sem"]`` (see
+    ``df`` has columns ``[x_col, "value"]`` and optionally ``"sem"`` (see
     ``aggregation.metric_by_trial_index``). Used by the Per reader and Groups
     subtabs for the trial-index trend. ``x_label`` titles the x axis — the
     caller's name for what ``x_col`` holds (a frame may call it ``x``, which
@@ -118,31 +119,11 @@ def make_trend_figure(
         return fig
     xs = df[x_col].to_numpy()
     ys = df["value"].to_numpy()
-    sem = df["sem"].to_numpy() if "sem" in df.columns else np.zeros(len(xs))
-    runs = gap_runs(xs) if break_gaps else [slice(0, len(xs))]
-    # One closed band per unbroken run, `None`-separated.
-    band_x: list[Any] = []
-    band_y: list[Any] = []
-    for i, run in enumerate(runs):
-        if i:
-            band_x.append(None)
-            band_y.append(None)
-        band_x += [*xs[run], *xs[run][::-1]]
-        band_y += [*(ys[run] + sem[run]), *(ys[run] - sem[run])[::-1]]
+    if "sem" in df.columns:
+        # Drawn first so the line sits on top.
+        runs = gap_runs(xs) if break_gaps else [slice(0, len(xs))]
+        fig.add_trace(_sem_band(xs, ys, df["sem"].to_numpy(), runs))
     line_x, line_y = break_at_gaps(xs, ys) if break_gaps else (xs, ys)
-    # ±SEM band (drawn first so the line sits on top).
-    fig.add_trace(
-        go.Scatter(
-            x=band_x,
-            y=band_y,
-            fill="toself",
-            fillcolor="rgba(31,119,180,0.15)",
-            line=dict(width=0),
-            hoverinfo="skip",
-            showlegend=False,
-            name="±SEM",
-        )
-    )
     fig.add_trace(
         go.Scatter(
             x=line_x,
@@ -167,6 +148,31 @@ def make_trend_figure(
         showlegend=False,
     )
     return fig
+
+
+def _sem_band(
+    xs: np.ndarray, ys: np.ndarray, sem: np.ndarray, runs: list[slice]
+) -> go.Scatter:
+    """The ±SEM band of a trend: one closed shape per unbroken run,
+    ``None``-separated."""
+    band_x: list[Any] = []
+    band_y: list[Any] = []
+    for i, run in enumerate(runs):
+        if i:
+            band_x.append(None)
+            band_y.append(None)
+        band_x += [*xs[run], *xs[run][::-1]]
+        band_y += [*(ys[run] + sem[run]), *(ys[run] - sem[run])[::-1]]
+    return go.Scatter(
+        x=band_x,
+        y=band_y,
+        fill="toself",
+        fillcolor="rgba(31,119,180,0.15)",
+        line=dict(width=0),
+        hoverinfo="skip",
+        showlegend=False,
+        name="±SEM",
+    )
 
 
 def individual_rows(table: pd.DataFrame) -> pd.Series:
@@ -507,7 +513,11 @@ def make_word_profile_figure(
             )
         )
     band = f", {spread_label} band" if any(t.fill == "toself" for t in fig.data) else ""
-    if single and "n" in entries[0][1] and entries[0][1]["n"].max() == 1:
+    if (
+        single
+        and {"n", "lo", "hi"} <= set(entries[0][1].columns)
+        and entries[0][1]["n"].max() == 1
+    ):
         band = " · One reader per word · between-reader spread unavailable"
     title = (
         f"{html.escape(subject)}<br><sup>{aggregate.capitalize()} across participants{band}</sup>"

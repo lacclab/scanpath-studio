@@ -637,6 +637,7 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 | ------------------------------------- | --------------------------------------------------------- |
 | Save the figure or replay on screen   | **Export** → **Current figure**                           |
 | Prepare a figure for a paper or slide | **Export** → **Prepare figure for export**                |
+| Reopen a figure you saved             | **Export** → **Saved figures**                            |
 | Export many trials and their tables   | **Export** → **Export bundle**                            |
 | Get the code that exports many trials | **Export** → **Export bundle** → **Code for this bundle** |
 | Share a view or copy its code         | **Share** → **Link** or **Code**                          |
@@ -655,7 +656,7 @@ Open **Scanpath → Export → Prepare figure for export**. The preview shows th
 - For a replay, **Replay clip** lets you choose the interval, speed and poster frame. **Prepare MP4 and poster** produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.
 - When a journal specifies dimensions, open **Print settings** to set the width, resolution or minimum text size. In Full mode on the Scanpath View, **Use this size for batch export** prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.
 
-Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Dataset library → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
+Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, in **Saved figures** below, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
 
 ## Reproduce a coauthor's results
 
@@ -6448,6 +6449,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The Playback settings menu is grouped (current gaze, earlier fixations, raw gaze, timing), and each tick box shares its row with its amount, which is grayed while the box is off
 - Data Management has two tabs: the Dataset library now also shows the space each dataset takes on this computer, deletes a public dataset's download from its row (all of OneStop's at once, or one reading regime), and says under the table whether your work is saved, in place of the separate Saved work tab.
 - The import form's Fixations, Words and Raw gaze rows no longer explain what a row of the table is; until a file is in, they say only what the table needs.
+- Saved figures moved from Data Management to Scanpath View → Export, under Prepare figure for export; the list shows a figure as soon as you save it, and opens without a dataset too.
 - The Animation preset is now called Replay, and Favorite on a trial is now Star. Share links and settings files are unchanged. A saved replay's file name starts with `replay_` instead of `animation_`. An annotations table (`read_annotations`, a CSV export) names its column `star` instead of `favorite`; tables with a `favorite` column can still be imported.
 
 ## Release v0.55.1

@@ -105,9 +105,9 @@ class TestConvertedFields:
     def test_a_shortened_title_keeps_the_full_label_and_says_so_on_hover(self):
         """`display` shortens what is *drawn*, never the accessible name.
 
-        The favorite checkbox's label is a sentence, and the title column is one
-        ellipsized line — so the column carries "⭐ Favorite" and the widget
-        keeps "⭐ Favorite (star this trial)" for the store, for AppTest and for
+        The star checkbox's label is a sentence, and the title column is one
+        ellipsized line — so the column carries "⭐ Star" and the widget
+        keeps "⭐ Star this trial" for the store, for AppTest and for
         a screen reader.
         """
 
@@ -118,14 +118,14 @@ class TestConvertedFields:
 
         at = AppTest.from_function(app).run(timeout=30)
         star = at.checkbox(key="annotrial_star_" + _SLUG)
-        assert star.label == "Favorite (star this trial)"
+        assert star.label == "Star this trial"
         assert star.proto.label_visibility.value == COLLAPSED
 
-        (drawn,) = [label for label in _labels(at) if "Favorite" in label]
-        assert f">{ICONS['favorite']} Favorite</span>" in drawn
+        (drawn,) = [label for label in _labels(at) if "Star" in label]
+        assert f">{ICONS['favorite']} Star</span>" in drawn
         assert "data-tip" in drawn, "the shortened title must carry its help"
 
-    def test_favorite_marker_updates_in_the_same_rerun(self):
+    def test_star_marker_updates_in_the_same_rerun(self):
         """The picker is built before the annotation panel in the real app."""
 
         def app():

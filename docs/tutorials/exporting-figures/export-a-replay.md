@@ -10,7 +10,7 @@ Before you start, switch to **Full** at the top of the :material/route:
 **Scanpath View** ([Essentials and Full](../../guides/scanpath-visualization/index.md#essentials-and-full)).
 
 1. Pick a trial in the :material/route: **Scanpath View** and choose
-   :material/movie: **Animation**.
+   :material/movie: **Replay**.
 2. In **Playback settings**, set the **Speed**. Turn on the layers you
    want to show.
 3. Open the :material/file_export: **Export** tab. Under **Current figure**, set

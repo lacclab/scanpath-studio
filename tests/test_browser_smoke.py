@@ -584,7 +584,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo&animate=0")
     try:
         grid = page.locator(".st-key-tour_grp_views")
-        replay_tile = grid.get_by_role("button", name="Animation", exact=True)
+        replay_tile = grid.get_by_role("button", name="Replay", exact=True)
         tiles = [
             replay_tile,
             *(
@@ -623,7 +623,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         _assert_controls_hold_across_modes(page, positions, expected, tiles, contrast)
         _assert_rail_section_order(page, grid, palette)
         animation_switch = page.locator(".st-key-single_animate input")
-        # From Heatmap, Animation replays the Scanpath design, alone lit.
+        # From Heatmap, the Replay tile replays the Scanpath design, alone lit.
         replay_tile.click()
         _settle(page)
         assert animation_switch.is_checked()

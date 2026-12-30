@@ -136,7 +136,7 @@ _DESTINATIONS = {
         "plot_menu_animation",
         None,
     ),
-    "Animation speed, autoplay and smoothness": (None, "plot_menu_animation", None),
+    "Replay speed, autoplay and smoothness": (None, "plot_menu_animation", None),
     "Replay: gaze spotlight that shades the rest of the screen": (
         None,
         "plot_menu_animation",

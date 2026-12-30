@@ -10125,7 +10125,7 @@ class _AppRun:
 
         Narrow by participant, by condition (Hunting/Gathering, difficulty,
         first/repeated reading, correctness), and by annotation state
-        (favorites / tags) before anything downstream sees the data. The
+        (stars / tags) before anything downstream sees the data. The
         controls live in the views' filter panel
         (`analysis_pool.render_pool_filters` → render_trial_filters); here we
         just read the last selection from session_state so filtering stays

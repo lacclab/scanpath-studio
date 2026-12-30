@@ -338,13 +338,13 @@ def test_a_replay_cancelled_mid_build_caches_nothing_and_the_next_starts_afresh(
     monkeypatch.setattr(tabs, "build_scanpath_replay", build)
     tabs._cached_scanpath_animation.clear()
     try:
-        with progress.task(key, title="Building the animation") as cancelled:
+        with progress.task(key, title="Building the replay") as cancelled:
             with pytest.raises(progress.Cancelled):
                 replay()
         assert cancelled.cancelled
         assert frames == [0, 1, 2, 3]
         frames.clear()
-        with progress.task(key, title="Building the animation") as fresh:
+        with progress.task(key, title="Building the replay") as fresh:
             fig, _frame_step_ms = replay()
         assert fresh is not cancelled and not fresh.cancelled
         assert builds == [1, 2]  # a miss: the cancelled build cached nothing

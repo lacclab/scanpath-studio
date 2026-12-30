@@ -27,5 +27,5 @@ does not exclude the trial.
   <source src="../../../assets/workflows/favorites.mp4" type="video/mp4">
 </video>
 
-*The recording shows favorites and tags. For the selection above, use the
+*The recording shows stars and tags. For the selection above, use the
 `exclude` tag and **Excluding tags**.*

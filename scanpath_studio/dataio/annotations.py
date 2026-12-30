@@ -1,4 +1,4 @@
-"""Researcher annotations: favorites (stars), tags and free notes on trials, and
+"""Researcher annotations: stars, tags and free notes on trials, and
 a review flag and tags on single fixations and words.
 
 Annotations are keyed by ``(participant_id, trial_id)`` and live in Streamlit
@@ -80,7 +80,7 @@ _FORMAT = documents.DocumentFormat(
     not_this="Invalid annotations format number",
     missing=SCHEMA_VERSION,
     newer_note="This annotations file uses a newer format. Scanpath Studio can read "
-    "the favorites, tags, notes, and fixation and word annotations it recognizes. "
+    "the stars, tags, notes, and fixation and word annotations it recognizes. "
     "Other fields may be missing.",
 )
 
@@ -484,7 +484,7 @@ FRAME_COLUMNS = (
     "participant_id",
     "trial_id",
     "screen_id",
-    "favorite",
+    "star",
     "tags",
     "note",
 )
@@ -520,14 +520,14 @@ def store_to_frame(store: dict[Key, Entry], *, screens: bool = False) -> pd.Data
             "participant_id": record["participant_id"],
             "trial_id": record["trial_id"],
             "screen_id": record.get("screen_id"),
-            "favorite": record["star"],
+            "star": record["star"],
             "tags": list(record["tags"]),
             "note": record["note"],
         }
         for record in records
     ]
     frame = pd.DataFrame(rows, columns=columns)
-    return frame.astype({"favorite": bool}) if not frame.empty else frame
+    return frame.astype({"star": bool}) if not frame.empty else frame
 
 
 def frame_csv(frame: pd.DataFrame) -> str:
@@ -538,7 +538,7 @@ def frame_csv(frame: pd.DataFrame) -> str:
     return frame.to_csv(index=False, lineterminator="\n")
 
 
-def _given_bool(value: object, where: str, what: str = "favorite") -> bool | None:
+def _given_bool(value: object, where: str, what: str = "star") -> bool | None:
     if is_missing(value):
         return None
     if isinstance(value, (bool, int, float)) and value in (0, 1):
@@ -578,18 +578,25 @@ def _given_tags(value: object, where: str) -> list[str]:
     return sorted({str(t).strip() for t in parts if str(t).strip()})
 
 
+def _star_cell(star: object, favorite: object) -> object:
+    """The star a row or record states, under either name: ``favorite``, its
+    older one, unless that is blank (a table joined from both has both)."""
+    blank = is_missing(favorite) or not str(favorite).strip()
+    return star if blank else favorite
+
+
 def _given_entry(star: object, tags: object, note: object, where: str) -> Given:
     given: Given = {"tags": _given_tags(tags, where)}
-    favorite = _given_bool(star, where)
-    if favorite is not None:
-        given["star"] = favorite
+    starred = _given_bool(star, where)
+    if starred is not None:
+        given["star"] = starred
     if not is_missing(note) and str(note).strip():
         given["note"] = str(note).strip()
     return given
 
 
 def _combine(entries: dict[Key, Given], key: Key, given: Given, where: str) -> None:
-    """Add ``given`` to ``entries``: tags join, a favorite or note must agree."""
+    """Add ``given`` to ``entries``: tags join, a star or note must agree."""
     if key not in entries:
         entries[key] = given
         return
@@ -597,7 +604,7 @@ def _combine(entries: dict[Key, Given], key: Key, given: Given, where: str) -> N
     for field in ("star", "note"):
         if field in first and field in given and first[field] != given[field]:
             raise AnnotationsFileError(
-                f"{where} gives {' / '.join(key)} another {'favorite' if field == 'star' else 'note'}"
+                f"{where} gives {' / '.join(key)} another {field}"
             )
     entries[key] = {
         **first,
@@ -646,12 +653,12 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
     ``participant_id`` and ``trial_id`` name the reading — ``unique_trial_id``
     in place of ``trial_id`` when the table has one, as the trial picker lists
     it — and an optional ``screen_id`` one screen of it. On a trial, the table
-    gives ``favorite`` (or the file's ``star``), ``tags`` (a list, or text
+    gives ``star`` (or ``favorite``, its older name), ``tags`` (a list, or text
     split at :data:`TAG_SEPARATOR`) and ``note``, each optional. With a
     ``fixation_id`` column (and an optional ``eye``), or else a ``word_id``
     one, each row is on that fixation or word instead, and gives ``flagged``
     and ``tags``. A blank cell states nothing. Rows on the same reading or
-    item join their tags; their favorites, notes and flags must agree. Other
+    item join their tags; their stars, notes and flags must agree. Other
     columns are ignored.
     """
     if not isinstance(frame, pd.DataFrame):
@@ -670,12 +677,11 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
             "participant_id and trial_id to name each reading"
         )
     part = table_part(frame.columns)
-    favorite_column = "favorite" if "favorite" in frame.columns else "star"
     if part != TRIALS:
         _check_item_columns(frame, part)
-    elif not {favorite_column, "tags", "note"} & set(frame.columns):
+    elif not {"star", "favorite", "tags", "note"} & set(frame.columns):
         raise AnnotationsFileError(
-            "the table has no favorite, tags or note column, so it annotates nothing"
+            "the table has no star, tags or note column, so it annotates nothing"
         )
     if frame.empty:
         return {}
@@ -687,7 +693,10 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
         where = f"row {position + 1}"
         row = frame.loc[position]
         given = _given_entry(
-            row.get(favorite_column), row.get("tags"), row.get("note"), where
+            _star_cell(row.get("star"), row.get("favorite")),
+            row.get("tags"),
+            row.get("note"),
+            where,
         )
         _combine(entries, key, given, where)
     return entries
@@ -717,7 +726,7 @@ def _item_entries(frame: pd.DataFrame, kind: str, keys: list[Key]) -> dict[Key, 
 
 def _check_item_columns(frame: pd.DataFrame, kind: str) -> None:
     """Raise unless ``frame`` can annotate fixations (or words): they take a
-    flag and tags, not a trial's favorite or note."""
+    flag and tags, not a trial's star or note."""
     column = ID_COLUMNS[kind]
     if not {"flagged", "tags"} & set(frame.columns):
         raise AnnotationsFileError(
@@ -821,8 +830,8 @@ def _stated(given: Given) -> tuple[Entry, list[object]]:
 
 def record_entries(document: object) -> dict[Key, Given]:
     """The readings a list of file records annotates, with the fields each
-    record states (a record without ``star``, or ``favorite`` as a table names
-    it, leaves the favorite as it is).
+    record states (a record without ``star``, or its older name ``favorite``,
+    leaves the star as it is).
 
     Two records on one reading must agree, as :func:`deserialize` requires.
     """
@@ -830,9 +839,8 @@ def record_entries(document: object) -> dict[Key, Given]:
     first: dict[Key, int] = {}
     for index, record in enumerate(document_records(document)):
         key = _record_key(record)
-        favorite = record.get("favorite")
         given = _given_entry(
-            record.get("star") if is_missing(favorite) else favorite,
+            _star_cell(record.get("star"), record.get("favorite")),
             record.get("tags"),
             record.get("note"),
             f"entry {index + 1}",
@@ -860,7 +868,7 @@ def apply_entries(
     """``store`` with ``incoming`` written over it; a new store.
 
     Merging, tags join the ones a reading, fixation or word has, and a stated
-    favorite, note or flag replaces its own; what a row leaves out stays. The
+    star, note or flag replaces its own; what a row leaves out stays. The
     :data:`PARTS` in ``replace`` start from nothing instead: those annotations
     become exactly ``incoming``'s. An entry left with nothing on it is dropped.
     """

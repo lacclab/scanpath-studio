@@ -127,7 +127,7 @@ class TestARerunShowsTheCachedView:
         tabs.render_true_scale_chart(
             finished[0],
             key="single_anim",
-            download_name="animation_p1__t1_frame",
+            download_name="replay_p1__t1_frame",
             # The Scanpath view's replay is fitted to the window, like its
             # static and comparison figures.
             fit_window=True,

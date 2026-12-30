@@ -2007,7 +2007,7 @@ def _render_clip(
     replay: _ReplayView, clip: _ClipRender, slot: DeltaGenerator
 ) -> dict[str, Any] | None:
     """Render and cache the clip, returning None if the export failed."""
-    slot.status("Preparing animation export…")
+    slot.status("Preparing replay export…")
     progress = export_ui.ExportIndicator(slot, _clip_progress_caption)
     fmt = clip.fmt
     try:
@@ -3920,7 +3920,7 @@ def _render_extra_trial_picker(
                 (
                     f"Scanpath {letter}'s reading. {SAME_TEXT_MARKER} the same "
                     f"text as the selected trial · {SAME_PARTICIPANT_MARKER} the "
-                    "same participant. ★ favorite · 🏷️ tagged · 📝 has notes.",
+                    "same participant. ★ starred · 🏷️ tagged · 📝 has notes.",
                     trial_id_help(id_part_names),
                 ),
             )
@@ -4611,7 +4611,7 @@ def _render_compare_trial_select(
                 (
                     f"{SAME_TEXT_MARKER} the same text as the selected trial · "
                     f"{SAME_PARTICIPANT_MARKER} the same participant. "
-                    "★ favorite · 🏷️ tagged · 📝 has notes.",
+                    "★ starred · 🏷️ tagged · 📝 has notes.",
                     trial_id_help(lab.id_part_names),
                 ),
             )
@@ -6394,7 +6394,7 @@ def _render_anim_info(
     fixation_gap_ms: float = 0,
     show_events: bool = True,
 ) -> float:
-    """Write the replay's timing and frame count into the Animate popover.
+    """Write the replay's timing and frame count into the Playback settings.
 
     The duration sits beside the playback controls. The frame count and
     effective interval follow the smoothness preset.
@@ -6475,7 +6475,7 @@ def _estimated_span_note(part: dict[str, Any]) -> str:
 
 
 def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
-    """The Animate popover's Duration row, before its playback time, from one
+    """The Playback settings' Duration row, before its playback time, from one
     `animation_timeline_summary` per scanpath keyed by its label — ``{"": s}``
     for one replay, ``{"A": a, "B": b}`` for a co-animation — each span named
     for what it measured."""
@@ -7224,7 +7224,7 @@ def _plan_replay(
         *(extra.fixations for extra in extras),
     )
     uses_gap = any(_replay_uses_gap(f) for f in replayed)
-    # The reading-time / playback info renders in the rail's Animate popover
+    # The reading-time / playback info renders in the rail's Playback settings
     # (see `_render_anim_info`), not here.
     animation_settings = settings.with_overrides(
         playback_speed=playback_speed,
@@ -7425,7 +7425,7 @@ def _build_and_render_animation(
             f"{compare_participant}__{compare_trial}"
         )
         file_stem = (
-            f"animation_{_safe_filename(selected_participant)}__"
+            f"replay_{_safe_filename(selected_participant)}__"
             f"{_safe_filename(selected_trial)}__vs__"
             f"{_safe_filename(compare_participant)}__"
             f"{_safe_filename(compare_trial)}"
@@ -7433,7 +7433,7 @@ def _build_and_render_animation(
     else:
         save_slug = f"{selected_participant}__{selected_trial}"
         file_stem = (
-            f"animation_{_safe_filename(selected_participant)}__"
+            f"replay_{_safe_filename(selected_participant)}__"
             f"{_safe_filename(selected_trial)}"
         )
     plot_key = "single_anim"
@@ -8588,7 +8588,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
     quality_key = shadow_widget_key("anim_quality", quality, seed=False)
     form.field(
         "selectbox",
-        "Animation smoothness",
+        "Replay smoothness",
         display="Smoothness",
         options=quality_options,
         index=quality_options.index(quality),
@@ -8681,7 +8681,7 @@ def _render_compare_mode(
             key=SINGLE_COMPARE_TOGGLE,
             wrap=True,
             disabled=compare_unavailable,
-            help="Choose Scanpath, Animation or Heatmap to compare trials."
+            help="Choose Scanpath, Replay or Heatmap to compare trials."
             if compare_unavailable
             else "Add a second scanpath to the figure, overlaid or in a separate panel.",
         )
@@ -8759,7 +8759,7 @@ def _render_compare_mode(
             stored_layout = st.session_state.get(SINGLE_COMPARE_LAYOUT)
             if animate and stored_layout != "Overlay":
                 st.caption(
-                    "Overlaid in **Animation**. Your layout "
+                    "Overlaid in **Replay**. Your layout "
                     "comes back when you turn it off."
                 )
             # Overlay pools both trials into one axis range, so
@@ -9171,7 +9171,7 @@ def _render_replay(
     with loading.card(
         view.loading_slot,
         key="single_anim",
-        title="Building the animation",
+        title="Building the replay",
         steps=("Building frames", "Preparing the player"),
         size=loading.plot_size(
             "single_anim", canvas_width, canvas_height, animation=True
@@ -12503,7 +12503,7 @@ def _render_view_export(
     def save() -> None:
         if ctx.compare.animate and drawn.replay is not None:
             _render_animation_export(
-                drawn.replay, file_stem=drawn.file_stem or "animation"
+                drawn.replay, file_stem=drawn.file_stem or "replay"
             )
         elif fig is not None:
             _render_save_plot_button(

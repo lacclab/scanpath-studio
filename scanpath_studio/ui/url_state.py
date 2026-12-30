@@ -1750,8 +1750,8 @@ _SKIP_LABELS: dict[str, str] = {
     "base_font_size": "figure font size",
     "gaze_trail_ms": "gaze trail",
     "fixation_gap_ms": "fixation gap",
-    "anim_grid_step_ms": "animation frame step",
-    "anim_max_frames": "animation frame cap",
+    "anim_grid_step_ms": "replay frame step",
+    "anim_max_frames": "replay frame cap",
     "export_dpi": "DPI",
     "highlight_style": "text highlighting",
 }

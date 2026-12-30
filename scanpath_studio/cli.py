@@ -2012,7 +2012,7 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
-        help="Animation speed multiplier for --animate (default: 1.0 = real time).",
+        help="Replay speed multiplier for --animate (default: 1.0 = real time).",
     )
     _add_switch(
         viz, "autoplay", "Start the replay when its HTML file opens.", default=True
@@ -5730,7 +5730,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
             help=f"The {grain} metadata table used by the recipe's filters.",
         )
     parser.add_argument(
-        "--annotations", help="Annotations JSON used for favorites or tag filters."
+        "--annotations", help="Annotations JSON used for star or tag filters."
     )
     parser.add_argument(
         "-o", "--output", required=True, help="Where to write the reproduced CSV."
@@ -7706,7 +7706,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
-        description="Read or write the favorites, tags, notes and flagged "
+        description="Read or write the stars, tags, notes and flagged "
         "fixations and words saved on a "
         "dataset, one you added or a built-in or public one such as 'Sample "
         "data', without opening the app. Same as "
@@ -7746,10 +7746,10 @@ def _annotations_parser() -> argparse.ArgumentParser:
         help="save annotations from a file on a dataset",
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
-        "screen_id, and any of favorite, tags (separated by ';') and note. A "
+        "screen_id, and any of star, tags (separated by ';') and note. A "
         ".csv with a fixation_id column (and optional eye), or else a word_id "
         "one, annotates those fixations or words, with flagged and tags. Tags are "
-        "added to the ones already there, and a favorite, note or flag given "
+        "added to the ones already there, and a star, note or flag given "
         "replaces its own. What the dataset does not have is listed and "
         "left out. An app already open shows them once its tab is reloaded.",
     )
@@ -8501,7 +8501,7 @@ _COMMANDS: tuple[_Command, ...] = (
         run=lambda argv: annotations(argv),
         usage="""\
   scanpath-studio annotations export|import NAME …
-                                   read or write a dataset's favorites, tags
+                                   read or write a dataset's stars, tags
                                    and notes""",
     ),
     _Command(

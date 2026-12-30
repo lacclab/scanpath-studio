@@ -552,7 +552,7 @@ def _iter_png_frames(
 
     n_frames = _frame_count(fig)
     if not n_frames:
-        raise AnimationExportError("This animation has no frames to export.")
+        raise AnimationExportError("This replay has no frames to export.")
 
     indices = frame_indices if frame_indices is not None else list(range(n_frames))
     base = _static_base(fig)
@@ -872,7 +872,7 @@ def export_animation(
     emit_status(
         status_callback,
         ExportStage.PREPARING,
-        f"Preparing {len(indices)} animation frames…",
+        f"Preparing {len(indices)} replay frames…",
         started_at=started,
     )
     try:
@@ -941,14 +941,14 @@ def export_animation(
         emit_status(
             status_callback,
             ExportStage.FINALIZING,
-            "Finishing the animation…",
+            "Finishing the replay…",
             started_at=started,
         )
         result = bytes(result)
         emit_status(
             status_callback,
             ExportStage.READY,
-            "Animation is ready to download.",
+            "Replay is ready to download.",
             started_at=started,
             completed=len(indices),
             total=len(indices),
@@ -958,7 +958,7 @@ def export_animation(
         emit_status(
             status_callback,
             ExportStage.ERROR,
-            "Animation export failed.",
+            "Replay export failed.",
             started_at=started,
             error=str(exc),
         )

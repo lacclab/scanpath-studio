@@ -410,7 +410,7 @@ def safe_summary(series: pd.Series) -> dict[str, Any]:
 
 # Markers shown beside comparison-trial options.
 SAME_TEXT_MARKER = (
-    "📄"  # same stimulus text as the primary trial (★ is the favorite marker)
+    "📄"  # same stimulus text as the primary trial (★ marks a starred trial)
 )
 SAME_PARTICIPANT_MARKER = "👤"  # same participant as the primary trial
 

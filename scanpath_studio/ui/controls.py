@@ -584,7 +584,7 @@ def _mode_gate(
     the user guessing."""
     modes = []
     if mode.animates and not in_animation:
-        modes.append("**Animation**")
+        modes.append("**Replay**")
     if mode.compares and not in_compare:
         modes.append("**Compare**")
     if not modes:
@@ -2283,7 +2283,7 @@ def _active_quick_view() -> str:
     return _applied_design_highlight(str(selected))
 
 
-#: The static presets, after the Animation tile.
+#: The static presets, after the Replay tile.
 _VIEW_TILES = {
     "scanpath": (
         "Scanpath",
@@ -2340,7 +2340,7 @@ def static_plot_view(*, comparing: bool = False) -> str | None:
 
 
 def clear_replay_layer_restore() -> None:
-    """Keep the newly chosen layers when leaving Animation."""
+    """Keep the newly chosen layers when leaving the replay."""
     st.session_state.pop(AUTO_REPLAY_FIXATIONS, None)
 
 
@@ -2365,7 +2365,7 @@ def on_animation_change() -> None:
 
 
 #: Designs the replay can't draw (a heatmap, snapped arcs, a time axis): the
-#: Animation tile replays the Scanpath design instead.
+#: Replay tile replays the Scanpath design instead.
 _STILL_ONLY_VIEWS = frozenset({"heatmap", "illustration", "gaze_over_time"})
 
 
@@ -2374,8 +2374,8 @@ def _choose_animation(design: str | None) -> None:
     otherwise (Scanpath, Custom, a saved preset) as it is, whatever its layers.
 
     A saved design has no tile of its own in the grid, so while it replays the
-    lit Animation tile is the way back to its still figure. Any other lit
-    Animation tile stays on: a static tile ends the replay."""
+    lit Replay tile is the way back to its still figure. Any other lit
+    Replay tile stays on: a static tile ends the replay."""
     if st.session_state.get(SINGLE_ANIMATE):
         if selected_design_name() is not None:
             leave_animation()
@@ -2387,7 +2387,7 @@ def _choose_animation(design: str | None) -> None:
 
 
 def start_animation() -> None:
-    """Replay the figure on screen, as the Animation tile does; a replay
+    """Replay the figure on screen, as the Replay tile does; a replay
     already on stays on."""
     if not st.session_state.get(SINGLE_ANIMATE):
         _choose_animation(static_plot_view())
@@ -2445,7 +2445,7 @@ def _palette_keys() -> frozenset[str]:
 def _draw_view_grid(
     grid: DeltaGenerator, *, design: str | None, has_time: bool, comparing: bool
 ) -> None:
-    """Draw the preset tiles, one of them lit: Animation while the replay is on,
+    """Draw the preset tiles, one of them lit: Replay while the replay is on,
     otherwise the static design."""
     replay_on = bool(st.session_state.get(SINGLE_ANIMATE))
     current = None if replay_on else design
@@ -2454,7 +2454,7 @@ def _draw_view_grid(
     saved = selected_design_name()
     row = grid.columns(2, gap="small", wrap=False)
     row[0].button(
-        "Animation",
+        "Replay",
         icon=ICONS["animate"],
         key="viz_view_animation",
         type="primary" if replay_on else "secondary",
@@ -2561,11 +2561,11 @@ def _tile_menu(
 
 
 def _animation_tile_menu() -> context_menu.Menu:
-    """The Animation tile's right-click menu: its Playback settings (speed,
+    """The Replay tile's right-click menu: its Playback settings (speed,
     trail), and the replay's video export."""
     return context_menu.Menu(
         "viz_view_animation",
-        "Animation",
+        "Replay",
         [
             context_menu.settings_item("settings", "Playback settings…", "animation"),
             context_menu.Item("export", "Export video…", _export_video),
@@ -2788,7 +2788,7 @@ def rail_section(
 
 def _folded_preset_label(design: str | None) -> str:
     """What the folded Presets line names: a saved preset by its own name, a
-    built-in tile by its label, and *Animation* while the replay is on (with
+    built-in tile by its label, and *Replay* while the replay is on (with
     the design's name when it isn't the Scanpath one)."""
     label = (
         selected_design_name()
@@ -2796,7 +2796,7 @@ def _folded_preset_label(design: str | None) -> str:
     )
     if not st.session_state.get(SINGLE_ANIMATE):
         return label
-    return "Animation" if design == "scanpath" else f"{label} + Animation"
+    return "Replay" if design == "scanpath" else f"{label} + Replay"
 
 
 def modes_summary() -> str:
@@ -8482,7 +8482,7 @@ def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) 
     with axes:
         axis_disabled, axis_help = current_form().grey(
             facts.mode.animates,
-            "Animation uses screen coordinates. Choose a static view to edit the axes."
+            "A replay uses screen coordinates. Choose a static view to edit the axes."
             if facts.mode.animates
             else "Choose screen X and Y for the stimulus view, or select two numeric fields.",
         )
@@ -8676,7 +8676,7 @@ def _draw_axis_text_popover(menu: PopoverContainer, facts: _RailFacts) -> None:
         return
     disabled = facts.mode.animates or not facts.chart_axes
     reason = (
-        "Animation uses screen coordinates. Choose a static view to edit the axes."
+        "A replay uses screen coordinates. Choose a static view to edit the axes."
         if facts.mode.animates
         else "The screen view has no axis titles or ticks. Choose a chart under "
         "**Axis layout** to set them."

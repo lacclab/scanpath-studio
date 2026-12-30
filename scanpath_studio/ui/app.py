@@ -1470,9 +1470,7 @@ def _render_session_folder(host: DeltaGenerator, status: Mapping[str, Any]) -> N
 
 def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
     """What the Dataset library's rows don't say, under them: whether the
-    session reopens next time, the folders, and the figures saved in the browser."""
-    from . import publication_ui
-
+    session reopens next time, and the folders."""
     status = cache_status(url=app_url)
     _announce_download_deleted()
     saving = status["enabled"]
@@ -1482,8 +1480,6 @@ def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
         _render_saving_state(section, status)
     else:
         _render_saving_off(section, status)
-    with section:
-        publication_ui.render(key="saved")
     if saving or local_filesystem_enabled():
         settings = section.expander("Storage settings", key="storage_settings")
         _render_download_folder_section(settings)

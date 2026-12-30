@@ -296,6 +296,8 @@ def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, br
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/data")
+        # The first run loads the sample data, longer than an `expect` waits.
+        _settle(page)
         library = page.get_by_role("tab", name="Dataset library", exact=True)
         library.click()
         saved = page.locator(".st-key-storage_session")
@@ -2090,6 +2092,33 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         assert (
             editor.get_by_label("Caption", exact=True).input_value() == "Close reading"
         )
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_a_figure_saved_in_the_editor_joins_the_open_saved_figures(app_url, browser):
+    """Saving lists the figure under Export → Saved figures at once, and a press
+    there opens it."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1")
+    try:
+        frames = 'iframe[title="Publication figure workspace"]'
+        editor = page.frame_locator(f".st-key-prepare_figure_scanpath {frames}")
+        editor.locator("#sheet > svg").wait_for()
+        page.locator(".st-key-saved_figures summary").click()
+        saved = page.frame_locator(f".st-key-saved_figures {frames}")
+        saved.get_by_text(
+            "Figures you save on this device will appear here."
+        ).wait_for()
+
+        editor.get_by_role("button", name="Save or open", exact=True).click()
+        editor.get_by_label("Figure name", exact=True).fill("Canal draft")
+        editor.get_by_label("Figure name", exact=True).press("Tab")
+        editor.get_by_role("button", name="Save on this device", exact=True).click()
+
+        saved.get_by_role("button", name="Canal draft").click()
+        saved.locator("#figure-name").filter(has_text="Canal draft").wait_for()
+        saved.locator("#sheet > svg").wait_for()
         assert not page.errors
     finally:
         page.context.close()

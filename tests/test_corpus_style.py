@@ -459,8 +459,9 @@ _LAYOUT = {
 }
 
 
+@pytest.mark.parametrize("spread", ["SD", "None"])
 def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
-    example, tmp_path, monkeypatch
+    spread, example, tmp_path, monkeypatch
 ):
     from scanpath_studio import api, cli
     from scanpath_studio.ui import corpus_tab
@@ -493,6 +494,7 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
     at.session_state["words"], at.session_state["fix"] = example
     at.session_state["cmp_view"] = "Overlaid word profiles"
     at.session_state["cmp_text"] = "bees"
+    at.session_state["cmp23_spread"] = spread
     for key, value in _LAYOUT.items():
         at.session_state[key] = value
     at.run(timeout=90)
@@ -500,6 +502,8 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
     recipe = json.loads(captures["recipe"]())
     figure = recipe["figure"]
     assert figure["kind"] == "profile"
+    bands = [t for t in captures["figure"].data if t.fill == "toself"]
+    assert bool(bands) is (spread == "SD")
     assert figure["colors"] == [GREEN, ORANGE]
     assert figure["x_range"] == [1.0, 25.0]
     assert figure["chart_title"] == ""

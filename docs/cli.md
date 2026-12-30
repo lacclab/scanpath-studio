@@ -403,7 +403,8 @@ scanpath-studio corpus --input profile.csv --kind profile --output profile.svg
 ```
 
 For a per-trial trend, use `--kind trend` with `trial_index` and `value`
-columns. The optional `sem` column supplies the shaded band. For a group
+columns. The optional `sem` column supplies the shaded band, as `lo` and `hi` do
+for a profile. Without them, the chart has no band. For a group
 trend with individual lines, leave `participant_id` blank on the summary
 rows and fill it on each participant's rows.
 
@@ -427,9 +428,9 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
 The default range uses the `lo` and `hi` columns. For an overview exported
 with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the
 mean ± one sample standard deviation from the `sd` column. A blank SD leaves
-the mean visible without an error bar. For a table with one value per group,
-such as the word counts `texts` writes, `--overview-spread none` draws the dots
-alone and needs neither:
+the mean visible without an error bar. For an overview exported with **Spread**
+set to **None**, or a table with one value per group, such as the word counts
+`texts` writes, `--overview-spread none` draws the dots alone and needs neither:
 
 ```bash
 scanpath-studio texts --sample -o texts.csv

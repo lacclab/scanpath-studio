@@ -2496,8 +2496,8 @@ def plot_corpus_figure(
         overview_spread: ``"range"`` draws the observed minimum to maximum.
             ``"sd"`` draws mean ± one standard deviation from the ``sd`` column.
             Leave SD blank for a single observation. ``"none"`` draws the values
-            alone, for a table with one value per group, such as the number of
-            words in each text.
+            alone, such as means without their spread or the number of words in
+            each text.
         colors: The series' colors, in order. Left out, the app's palette.
         canvas_width: The figure's width in px.
         base_font_size: The base font size in px, for tick labels, titles and legend.

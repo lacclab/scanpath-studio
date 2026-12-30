@@ -170,7 +170,7 @@ the sample data and your own tables; a public dataset has Python code only. To s
 
 ## Replay export { #replays-as-gif-or-mp4 }
 
-With :material/movie: **Animation** selected, **Export** → **Current figure** saves the
+With :material/movie: **Replay** selected, **Export** → **Current figure** saves the
 replay as HTML, GIF or MP4. HTML preserves the player, including sample and fixation stepping. Choose the step source beside the arrows to inspect a gaze sample’s coordinates and recorded timestamp, a tracking-loss row, or a fixation’s duration and assigned word.
 
 GIF and MP4 capture the gaze display selected in Playback settings. A frame contains the current point, the chosen trail, or all samples reached by its recording time. A frame cap can skip short-lived positions between frames. **Sampled preview** affects only interactive drawing. Movies use every visible sample at each exported time, and a saved HTML replay opens at full detail. The raw gaze table in a bundle retains the recorded rows, including tracking loss.

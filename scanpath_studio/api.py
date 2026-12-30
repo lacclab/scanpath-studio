@@ -3930,7 +3930,7 @@ def animate_scanpath(
     Set ``gaze_spotlight=True`` to shade the screen except a circle around the
     current gaze.
 
-    **Two scanpaths.** ``trial_b`` co-animates a second trial, like the app's Animate +
+    **Two scanpaths.** ``trial_b`` co-animates a second trial, like the app's Replay +
     Compare. Both readings are drawn in A's coordinates, so a co-animation is an
     overlay, and a trial from another dataset has to share A's screen. Name that dataset
     with ``dataset_b`` (or give its ``setup_b``), and the pair is checked the way
@@ -6525,7 +6525,7 @@ def export_bundle(
             per kind. Each is written under ``metadata/`` (narrowed by
             ``options.metadata_fields`` and its siblings), and their fields can
             be named in the file and title patterns, as ``{trials.condition}``.
-        annotations: Favorites, tags and notes to write as ``annotations.json``,
+        annotations: Stars, tags and notes to write as ``annotations.json``,
             in any form [`write_annotations`][scanpath_studio.api.write_annotations]
             takes. Passing annotations includes them when ``options`` is omitted.
             With explicit options, set ``include_annotations=True`` to write
@@ -8243,7 +8243,7 @@ def read_annotations(dataset: str, table: str = "trials") -> pd.DataFrame:
     Args:
         dataset: The name the dataset list shows, ignoring case. The sample
             data is also found by its token, ``"Bundled demo"``.
-        table: ``"trials"`` (the default) for the favorites, tags and notes on
+        table: ``"trials"`` (the default) for the stars, tags and notes on
             readings, ``"fixations"`` or ``"words"`` for the flags and tags on
             single fixations or words.
 
@@ -8251,7 +8251,7 @@ def read_annotations(dataset: str, table: str = "trials") -> pd.DataFrame:
         One row per annotated reading, fixation or word. Every table has
             ``participant_id``, ``trial_id`` and, on a dataset recorded over
             several screens, ``screen_id`` (blank on an annotation of the whole
-            trial). Trials add ``favorite`` (bool), ``tags`` (a list of text)
+            trial). Trials add ``star`` (bool), ``tags`` (a list of text)
             and ``note`` (text, ``""`` when none). Fixations add
             ``fixation_id``, ``eye``, ``flagged`` (bool) and ``tags``, then the
             fixation's ``order_in_trial``, ``timestamp_ms``, ``duration_ms``,
@@ -8309,7 +8309,7 @@ def write_annotations(
     imported file.
 
     In ``"merge"`` mode the tags you give are added to the ones a reading,
-    fixation or word has, and a favorite, note or flag replaces its own; what a
+    fixation or word has, and a star, note or flag replaces its own; what a
     row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which
     adds new annotations and keeps or swaps one that differs. ``"replace"``
     makes the dataset's annotations exactly the ones given (a table replaces
@@ -8332,7 +8332,7 @@ def write_annotations(
             data is also found by its token, ``"Bundled demo"``.
         annotations: A table with ``participant_id``, ``trial_id`` (or
             ``unique_trial_id``, which wins when there are both, as the trial
-            picker lists it), optionally ``screen_id``, and any of ``favorite`` (true/false), ``tags`` (a list,
+            picker lists it), optionally ``screen_id``, and any of ``star`` (true/false), ``tags`` (a list,
             or text with tags separated by ``;``) and ``note``. With a
             ``fixation_id`` column (and an optional ``eye``), or else a
             ``word_id`` one, each row annotates that fixation or word instead,
@@ -8340,9 +8340,9 @@ def write_annotations(
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
             Rows on the same reading or item add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the
-            path to it, where two records on one reading must agree and
-            ``favorite`` can stand for the file's ``star``. A path
-            ending in ``.csv`` is read as a table.
+            path to it, where two records on one reading must agree. ``favorite``,
+            an older name of ``star``, is read too. A path ending in ``.csv``
+            is read as a table.
         mode: ``"merge"`` (the default) or ``"replace"``.
 
     Returns:
@@ -8354,7 +8354,7 @@ def write_annotations(
         StoredDatasetNotFoundError: No saved, built-in or public dataset has
             this name. A ``LookupError``.
         ValueError: ``mode`` is neither ``"merge"`` nor ``"replace"``; the
-            annotations are not in a form above (a missing id column, a favorite
+            annotations are not in a form above (a missing id column, a star
             that is not true or false, two rows on one reading with different
             notes); ``"replace"`` names no reading the dataset has; or the saved
             work can't be read or was written by another version. Nothing is

@@ -76,13 +76,13 @@ def test_a_dataset_without_annotations_reads_as_an_empty_table(pilot):
     assert list(frame.columns) == [
         "participant_id",
         "trial_id",
-        "favorite",
+        "star",
         "tags",
         "note",
     ]
 
 
-def test_merging_joins_tags_and_a_given_favorite_or_note_wins(pilot):
+def test_merging_joins_tags_and_a_given_star_or_note_wins(pilot):
     (p, t), (p2, t2) = pilot[0], pilot[1]
     sps.write_annotations(
         "Pilot",
@@ -100,8 +100,8 @@ def test_merging_joins_tags_and_a_given_favorite_or_note_wins(pilot):
                 # Two rows on one reading add their tags together.
                 "tags": ["Few fixations", ["Long"], None],
                 "note": [None, "Short", None],
-                # A blank favorite leaves the reading's own.
-                "favorite": [None, None, False],
+                # A blank star leaves the reading's own.
+                "star": [None, None, False],
             }
         ),
     )
@@ -111,14 +111,14 @@ def test_merging_joins_tags_and_a_given_favorite_or_note_wins(pilot):
         {
             "participant_id": p,
             "trial_id": t,
-            "favorite": True,
+            "star": True,
             "tags": ["Few fixations", "Long", "Review"],
             "note": "Short",
         },
         {
             "participant_id": p2,
             "trial_id": t2,
-            "favorite": False,
+            "star": False,
             "tags": [],
             "note": "Keep",
         },
@@ -127,10 +127,10 @@ def test_merging_joins_tags_and_a_given_favorite_or_note_wins(pilot):
 
 def test_the_table_read_back_can_be_written_as_records(pilot):
     p, t = pilot[0]
-    given = [{"participant_id": p, "trial_id": t, "favorite": True, "tags": ["A"]}]
+    given = [{"participant_id": p, "trial_id": t, "star": True, "tags": ["A"]}]
     sps.write_annotations("Pilot", given)
     first = sps.read_annotations("Pilot")
-    assert first["favorite"].tolist() == [True]
+    assert first["star"].tolist() == [True]
     sps.write_annotations("Pilot", first.to_dict("records"), mode="replace")
     pd.testing.assert_frame_equal(sps.read_annotations("Pilot"), first)
 
@@ -148,7 +148,7 @@ def test_replace_makes_the_annotations_exactly_the_ones_given(pilot):
         {
             "participant_id": p2,
             "trial_id": t2,
-            "favorite": False,
+            "star": False,
             "tags": ["A", "B"],
             "note": "",
         }
@@ -253,7 +253,7 @@ def test_a_frame_under_the_datasets_own_names_is_read(pilot, sample):
         (pd.DataFrame({"trial_id": ["t"], "tags": ["x"]}), "participant_id"),
         (pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]}), "annotates"),
         (
-            pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"], "favorite": [3]}),
+            pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"], "star": [3]}),
             "true or false",
         ),
         (
@@ -299,16 +299,29 @@ def test_a_name_no_dataset_has_is_not_found(pilot):
 
 
 @pytest.mark.parametrize(
-    ("given", "favorite"),
+    ("given", "starred"),
     [
         ({"star": True}, True),
         ({"favorite": None, "star": True}, True),
         ({"favorite": False, "star": True}, False),
     ],
 )
-def test_a_records_favorite_wins_unless_it_is_blank(given, favorite):
+def test_a_records_older_favorite_wins_unless_it_is_blank(given, starred):
     record = {"participant_id": "p", "trial_id": "t", **given}
-    assert ann.record_entries([record])["p", "t"]["star"] is favorite
+    assert ann.record_entries([record])["p", "t"]["star"] is starred
+
+
+def test_a_table_joined_from_old_and_new_exports_keeps_every_star():
+    ids = {"participant_id": ["p"], "trial_id": ["t1"]}
+    joined = pd.concat(
+        [
+            pd.DataFrame({**ids, "favorite": [True]}),
+            pd.DataFrame({**ids, "trial_id": ["t2"], "star": [True]}),
+            pd.DataFrame({**ids, "trial_id": ["t3"], "favorite": [""], "star": [True]}),
+        ]
+    )
+    entries = ann.frame_entries(joined)
+    assert [entries["p", t]["star"] for t in ("t1", "t2", "t3")] == [True] * 3
 
 
 class TestBuiltinDatasets:
@@ -379,9 +392,9 @@ class TestBuiltinDatasets:
         )
         owners = _manifest(cache_dir)["annotations"]["datasets"]
         assert set(owners) == {"builtin:manual_sample_he"}
-        assert sps.read_annotations("builtin:manual_sample_he")[
-            "favorite"
-        ].tolist() == [True]
+        assert sps.read_annotations("builtin:manual_sample_he")["star"].tolist() == [
+            True
+        ]
 
     def test_a_saved_datasets_annotations_are_left_as_they_were(self, pilot):
         p, t = pilot[0]
@@ -476,6 +489,7 @@ def test_the_app_files_written_by_a_path_import(pilot, tmp_path):
     )
     sps.write_annotations("Pilot", exported)
     table = tmp_path / "flags.csv"
+    # `favorite` is the older name of the `star` column.
     table.write_text(
         f"participant_id,trial_id,favorite,tags,note\n{p2},{t2},yes,A;B,\n",
         encoding="utf-8",
@@ -485,14 +499,14 @@ def test_the_app_files_written_by_a_path_import(pilot, tmp_path):
         {
             "participant_id": p,
             "trial_id": t,
-            "favorite": True,
+            "star": True,
             "tags": ["Review"],
             "note": "n",
         },
         {
             "participant_id": p2,
             "trial_id": t2,
-            "favorite": True,
+            "star": True,
             "tags": ["A", "B"],
             "note": "",
         },
@@ -599,7 +613,7 @@ class TestCli:
             {
                 "participant_id": p,
                 "trial_id": t,
-                "favorite": False,
+                "star": False,
                 "tags": "Long; Review",
                 "note": "Check",
             }

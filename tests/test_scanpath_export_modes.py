@@ -176,7 +176,7 @@ def test_clip_progress_replaces_the_spinner_until_encoding():
             report(ExportStatus(ExportStage.RASTERIZING, "Drawing", 4, 4, 5.1))
             report(ExportStatus(ExportStage.ENCODING_WRITING, "Encoding GIF…"))
         if stage == "failed":
-            report(ExportStatus(ExportStage.ERROR, "Animation export failed."))
+            report(ExportStatus(ExportStage.ERROR, "Replay export failed."))
 
     drawing = AppTest.from_function(app, args=("drawing",)).run(timeout=30)
     assert not drawing.exception

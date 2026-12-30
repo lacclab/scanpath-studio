@@ -35,7 +35,7 @@ Essentials shows:
 
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
-- the **Animation** tile, five static views and the **Palette** tiles;
+- the **Replay** tile, five static views and the **Palette** tiles;
 - **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
@@ -109,13 +109,13 @@ a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis
 layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is
 drawn on the word whose box it falls in, and so is each fixation your data gives
 no Word ID. Those outside every word box are not drawn, and a note under the
-figure counts them. Choose **Animation** to replay the
+figure counts them. Choose **Replay** to replay the
 reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings
 back your last hand-edited figure.
 
 | Section | What it controls |
 | --- | --- |
-| **Presets** | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **Presets** | choose one: **Replay**, **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
 | :material/palette: **My presets** | save a named preset, apply it to another reading, or share it |
 | **Palette** | choose **Colorblind-safe**, **Grayscale**, or **High contrast** |
 | :material/compare: **Compare trials** | add a second reading over this one, beside it, or below it |

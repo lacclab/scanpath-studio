@@ -1040,7 +1040,7 @@ def test_stepping_to_another_trial_cancels_the_replay_built_for_the_last(at):
     interleave two frame loops' counts on one card while the obsolete build
     ran on."""
     stale = ("anim", "a-superseded-run", "another reader", "another trial")
-    task = progress.begin(stale, title="Building the animation")
+    task = progress.begin(stale, title="Building the replay")
     at.session_state[ANIM_TASK] = stale
     at.session_state["single_animate"] = True
     at.run()
@@ -1064,7 +1064,7 @@ def test_the_same_trial_joins_the_replay_being_built(at, monkeypatch):
         str(shown["trial_id"]),
         shown.get("screen_id"),  # None: a single-screen trial
     )
-    task = progress.begin(key, title="Building the animation")  # still building
+    task = progress.begin(key, title="Building the replay")  # still building
     begun = _hold_every_task(monkeypatch)
     at.run()
     assert not task.cancelled
@@ -1078,7 +1078,7 @@ def _a_replay_left_building(at, monkeypatch) -> tuple[tuple, progress.Task]:
     at.run()
     assert not at.exception, at.exception
     building = tuple(at.session_state[ANIM_TASK])
-    return building, progress.begin(building, title="Building the animation")
+    return building, progress.begin(building, title="Building the replay")
 
 
 def test_a_setting_that_changes_the_frames_cancels_the_replay_being_built(
@@ -1140,7 +1140,7 @@ def test_stepping_to_another_screen_cancels_the_replay_built_for_the_last(
     at.run()
     assert not at.exception, at.exception
     first_screen = tuple(at.session_state[ANIM_TASK])
-    task = progress.begin(first_screen, title="Building the animation")  # building
+    task = progress.begin(first_screen, title="Building the replay")  # building
     at.button(key="single_screen_next").click().run()
     assert not at.exception, at.exception
     assert at.session_state["single_screen_id"] == "question"
@@ -1186,7 +1186,7 @@ def test_a_run_that_builds_no_replay_stops_the_one_left_building(at):
     card, so nothing else would cancel the build an earlier run left running
     — it would run on beside this run's static figure."""
     stale = ("anim", "an-earlier-run", "p", "t")
-    task = progress.begin(stale, title="Building the animation")  # held: stays live
+    task = progress.begin(stale, title="Building the replay")  # held: stays live
     at.session_state[tabs.ANIM_TASK_KEY] = stale
     at.run()  # Animate is off by default
     assert not at.exception, at.exception
@@ -1211,7 +1211,7 @@ def test_animate_on_a_trial_with_no_fixations_stops_the_replay_left_building():
     }
     at.session_state["data_source_choice"] = "Words only"
     stale = ("anim", "an-earlier-run", "p", "t", None)
-    task = progress.begin(stale, title="Building the animation")  # held: stays live
+    task = progress.begin(stale, title="Building the replay")  # held: stays live
     at.session_state[tabs.ANIM_TASK_KEY] = stale
     at.session_state["single_animate"] = True
     at.run()

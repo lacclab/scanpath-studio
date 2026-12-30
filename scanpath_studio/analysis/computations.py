@@ -1659,7 +1659,7 @@ REGISTER: tuple[Computation, ...] = (
     ),
     Computation(
         id="disp.animation_timing",
-        name="Animation timing",
+        name="Replay timing",
         category=CATEGORY_DISPLAY,
         summary="How recorded time maps to playback time.",
         formula=(

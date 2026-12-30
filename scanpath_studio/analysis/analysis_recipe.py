@@ -7,7 +7,7 @@ screen, measure, aggregation, normalization, spread, minimum readers, group
 definitions) and the counts behind the result.
 
 It **references** the dataset by name and never embeds it: no table rows, and
-no annotation notes (a *Favorites only* or tag filter is recorded as the filter
+no annotation notes (a *Starred trials only* or tag filter is recorded as the filter
 it is, not as the annotations behind it). A view that draws its table as a
 chart also records the chart (``figure``: its kind, colors, fonts and the
 *Chart layout* style), so the recipe redraws the figure as well as the table.

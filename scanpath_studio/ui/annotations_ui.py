@@ -401,10 +401,12 @@ def render_trial_annotations(
         star = panel_field(
             st,
             "checkbox",
-            f"{ICONS['favorite']} Favorite (star this {unit})",
-            display=f"{ICONS['favorite']} Favorite",
+            f"{ICONS['favorite']} Star this {unit}",
+            display=f"{ICONS['favorite']} Star",
             key=star_key,
-            help="Star this trial (with scope *This screen*, this screen only).",
+            help="Find it again with **Starred trials only** in the trial filter."
+            if scoped_screen is None
+            else "Marks this screen only. The trial filter uses whole-trial stars.",
             on_change=_save_entry_callback,
             args=save_args,
         )
@@ -778,7 +780,7 @@ def _annotations_frame(
                 shown.get(str(r["trial_id"]), str(r["trial_id"])) for r in records
             ],
             "Screen": [r.get("screen_id", "") for r in records],
-            "Favorite": [r["star"] for r in records],
+            "Star": [r["star"] for r in records],
             "Tags": [r["tags"] for r in records],
             "Note": [r["note"] for r in records],
             "In dataset": [
@@ -923,7 +925,7 @@ def _render_export(
 
 
 _CSV_HELP = {
-    TRIALS: "One row per trial with a favorite, tags or a note.",
+    TRIALS: "One row per trial with a star, tags or a note.",
     FIXATIONS: "One row per annotated fixation, with its IDs, flag and tags, and "
     "its position, onset, duration and word.",
     WORDS: "One row per annotated word, with its IDs, flag, tags and text.",
@@ -931,7 +933,7 @@ _CSV_HELP = {
 
 
 _NONE_YET = {
-    TRIALS: "No trial has a favorite, tag or note yet.",
+    TRIALS: "No trial has a star, tag or note yet.",
     FIXATIONS: "No fixation is annotated yet. Right-click one in the figure to "
     "flag or tag it.",
     WORDS: "No word is annotated yet. Right-click one in the figure to flag or tag it.",
@@ -993,7 +995,7 @@ def render_dataset_annotations(
 ) -> None:
     """🗂️ Data → **Annotations**: every annotation the open dataset holds.
 
-    A table each for the annotated trials (favorite, tags, note), fixations
+    A table each for the annotated trials (star, tags, note), fixations
     and words (flag, tags), with **Export** (all of them as JSON, or a table
     as CSV), **Import** (any of those files, or the ``annotations.json`` of an
     Export bundle: entries on trials, fixations and words the dataset has are
@@ -1150,7 +1152,7 @@ def _render_annotations_table(
         key=_dataset_widget_key("table" + subset),
         column_config={
             **column_config,
-            "Favorite": st.column_config.CheckboxColumn("Favorite", width="small"),
+            "Star": st.column_config.CheckboxColumn("Star", width="small"),
             "Flagged": st.column_config.CheckboxColumn("Flagged", width="small"),
             "Tags": st.column_config.ListColumn("Tags"),
             "Note": st.column_config.TextColumn("Note", width="large"),

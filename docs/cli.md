@@ -623,7 +623,7 @@ print(cli_reference("open"))
 
 ## annotations
 
-`annotations` reads and writes a dataset's annotations: favorites, tags and
+`annotations` reads and writes a dataset's annotations: stars, tags and
 notes on its trials, and flags and tags on its fixations and words. The dataset
 is one you added, or a built-in or public one such as `"Sample data"`.
 
@@ -634,13 +634,13 @@ fixation or word instead: its IDs, `flagged`, `tags`, and the fixation's
 position, onset, duration and word, or the word's text.
 
 `import` reads any of these files. A CSV needs `participant_id` and `trial_id`,
-and takes `screen_id`. To annotate trials, give any of `favorite`, `tags`
+and takes `screen_id`. To annotate trials, give any of `star`, `tags`
 (separated by `;`, so a tag can't contain one in a CSV) and `note`. To annotate
 fixations, add `fixation_id` (and `eye`) with `flagged` or `tags`; to annotate
 words, `word_id` with the same. A row that names no screen or eye is on every
 fixation or word with that ID in the trial.
 
-Importing adds the tags to the ones already there, and a favorite, note or flag
+Importing adds the tags to the ones already there, and a star, note or flag
 in the file replaces the one there; a blank stays as it was. This differs from
 the app's **Import**, which keeps or swaps each annotation whole. `--replace`
 makes the dataset's annotations exactly the file's: all of them for a `.json`,

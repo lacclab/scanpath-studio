@@ -6,7 +6,7 @@ Update its notes in the same PR as such a change; `tests/test_mode_parity.py`
 checks the code side.
 
 The scanpath rail (`controls.render_plot_controls`) is **one** control set
-feeding **three** figure builders, picked by the Animation and Compare trials switches (`single_animate` / `single_compare_toggle`, resolved in `tabs.py`):
+feeding **three** figure builders, picked by the Playback and Compare trials switches (`single_animate` / `single_compare_toggle`, resolved in `tabs.py`):
 
 | mode | builder | thread |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ feeding **three** figure builders, picked by the Animation and Compare trials sw
 ## Which views each option changes
 
 Each field's `views` in `figure_fields.FIELDS` is the one statement of which of
-the four views (single plot, single replay, Compare, Compare + Animate) a figure
+the four views (single plot, single replay, Compare, Compare + Replay) a figure
 option changes; nothing here repeats it. The docs build turns it into the
 [figure options reference](https://lacclab.github.io/scanpath-studio/api/#figure-options)
 (`docs_support.option_views_reference` gathers the options that skip a view,
@@ -62,7 +62,7 @@ views above. A setting that is not a figure option says where it applies.
 | `redact_text` | `plots.redact_word_text` masks the words at each builder's entry; the blocks take the text / highlight colour |
 | `word_hover_measure` | The measure appears when the word hover includes it. |
 | colour bars (`{fixation,heatmap,raw_gaze}_colorbar_*`) | Through `plots._colorbar_dict` |
-| `x_field` / `y_field` | Index and elapsed-time presets set these same two fields. Saccades join the fixations in reading order on any chart; on a position chart, elapsed seconds show fixation durations. Sample charts can show position, timestamp, sample number, pupil area, pupil diameter and the number of the word whose box the sample falls in (`word_id`); fixations without a Word ID are put on words the same way. Static comparisons overlay both readings on one pair of axes or use paired panels with shared numeric ranges, with a separate elapsed-time origin per reading; across screens of different sizes only an axis in screen pixels refuses the overlay. Animation uses screen `x` / `y` |
+| `x_field` / `y_field` | Index and elapsed-time presets set these same two fields. Saccades join the fixations in reading order on any chart; on a position chart, elapsed seconds show fixation durations. Sample charts can show position, timestamp, sample number, pupil area, pupil diameter and the number of the word whose box the sample falls in (`word_id`); fixations without a Word ID are put on words the same way. Static comparisons overlay both readings on one pair of axes or use paired panels with shared numeric ranges, with a separate elapsed-time origin per reading; across screens of different sizes only an axis in screen pixels refuses the overlay. A replay uses screen `x` / `y` |
 | `reverse_x_axis` / `reverse_y_axis` | Chart axes only: each flips its axis from the usual direction (screen Y already runs top to bottom). The screen view and the replay keep the stimulus as shown |
 | `x_axis_title`, `y_axis_title`, `y_axis_title_position`, `{x,y}_tick_step`, `{x,y}_tick_suffix`, `chart_{x,y}_range` | Axes → Titles and ticks. Chart axes only (static and Compare): `plots._style_chart_axes` hands them to `axis_style.style_axes` after the builder titles and ranges the axes, so each default leaves the builder's own. A title is `None` (the field's name) or `""` (hidden); the rail keeps the typed text and a show switch (`global_show_{x,y}_axis_title`), which a link and the settings file carry too. *Above* draws the y title as an annotation over each panel's tick labels, raised over a split comparison's panel names. A step or range is absent while Auto |
 | `font_color` | Axes → Titles and ticks (live on every view). The layout font colour in `plots._figure_font` (every builder), written only when it differs from the white template's own, or light on a dark `background_color` while it is unset; legends and the size and highlight keys take it through `plots._legend_text_color`, black while none is written, and the panel behind a legend follows it (`plots._legend_panel`) |

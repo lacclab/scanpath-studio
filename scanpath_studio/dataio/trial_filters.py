@@ -250,11 +250,11 @@ def _annotation_scoped(
     annotations: dict[Key, Entry],
     prefix: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """The three tables narrowed by the annotation filters (favorites, tags).
+    """The three tables narrowed by the annotation filters (stars, tags).
 
     The raw-gaze samples table has to travel through the same annotation
     filter as words + fixations, or a sample row for an unstarred trial
-    survives "⭐ Favorites only" — which would also keep the all-three-empty
+    survives "Starred trials only" — which would also keep the all-three-empty
     guard from ever firing, leaving the empty-pool panel unreachable.
     """
     raw_gaze_scoped = raw_gaze_df

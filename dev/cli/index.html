@@ -6504,7 +6504,8 @@ and the command exits with an error that names it.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profile.csv<span class="w"> </span>--kind<span class="w"> </span>profile<span class="w"> </span>--output<span class="w"> </span>profile.svg
 </code></pre></div>
 <p>For a per-trial trend, use <code>--kind trend</code> with <code>trial_index</code> and <code>value</code>
-columns. The optional <code>sem</code> column supplies the shaded band. For a group
+columns. The optional <code>sem</code> column supplies the shaded band, as <code>lo</code> and <code>hi</code> do
+for a profile. Without them, the chart has no band. For a group
 trend with individual lines, leave <code>participant_id</code> blank on the summary
 rows and fill it on each participant's rows.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>trend.parquet<span class="w"> </span>--kind<span class="w"> </span>trend<span class="w"> </span><span class="se">\</span>
@@ -6521,9 +6522,9 @@ whose ID column is named <code>reader</code>.</p>
 <p>The default range uses the <code>lo</code> and <code>hi</code> columns. For an overview exported
 with <strong>Spread</strong> set to <strong>SD</strong>, add <code>--overview-spread sd</code>. The chart draws the
 mean ± one sample standard deviation from the <code>sd</code> column. A blank SD leaves
-the mean visible without an error bar. For a table with one value per group,
-such as the word counts <code>texts</code> writes, <code>--overview-spread none</code> draws the dots
-alone and needs neither:</p>
+the mean visible without an error bar. For an overview exported with <strong>Spread</strong>
+set to <strong>None</strong>, or a table with one value per group, such as the word counts
+<code>texts</code> writes, <code>--overview-spread none</code> draws the dots alone and needs neither:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>texts.csv
 <a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>texts.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--overview-spread<span class="w"> </span>none<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span>--series-col<span class="w"> </span><span class="s2">"Text ID"</span><span class="w"> </span>--value-col<span class="w"> </span><span class="s2">"# Words"</span><span class="w"> </span>--measure-label<span class="w"> </span><span class="s2">"Number of words"</span><span class="w"> </span><span class="se">\</span>
@@ -6581,7 +6582,7 @@ flag given changes that figure.</p>
 <td><code>--overview-spread</code></td>
 <td><code>range</code>, <code>sd</code>, <code>none</code></td>
 <td>—</td>
-<td>Draw the observed range (lo and hi), mean ± one standard deviation (sd), or the values alone (none), such as each text's number of words.</td>
+<td>Draw the observed range (lo and hi), mean ± one standard deviation (sd), or the values alone (none), such as means without their spread or each text's number of words.</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>

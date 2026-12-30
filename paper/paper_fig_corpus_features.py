@@ -48,7 +48,7 @@ STYLE: dict[str, Any] = {
     "canvas_width": round((PANEL_W - LETTER_W) * PX),
     "height": round(PANEL_H * PX),
 }
-TIME = "Reading time (ms)"
+TIME = "TF (ms)"
 TIME_SIZE = 8.6  # pt
 PLOT_MIDDLE = 48  # pt, the middle of a chart's y axis below the panel's top
 
@@ -85,8 +85,9 @@ def _chart(table: pd.DataFrame, kind: str, **options: object) -> go.Figure:
 
 def _experiment(words: pd.DataFrame) -> go.Figure:
     """Groups → Group trend, for all participants."""
+    trend = aggregation.metric_by_trial_index(words, MEASURE.column)
     return _chart(
-        aggregation.metric_by_trial_index(words, MEASURE.column),
+        trend.drop(columns="sem"),
         "trend",
         x_axis_title="Trial number",
         x_tick_step=10,
@@ -101,36 +102,32 @@ def _groups(words: pd.DataFrame) -> go.Figure:
     for label, value in GROUPS.items():
         readers = words[words["question_preview"] == value]
         means = pd.Series(aggregation.reader_means(readers, MEASURE))
-        rows.append({"series": label, "value": means.mean(), "error": means.sem()})
+        rows.append({"series": label, "value": means.mean()})
     table = pd.DataFrame(rows)
     print(table.to_string(index=False))
     return _chart(
         table,
         "means",
-        spread_label="SEM",
         colors=[BLUE, RED],
         y_range=(0, 230),
         y_tick_step=50,
-        error_bar_thickness=3,
-        error_bar_width=10,
     )
 
 
 def _ranked(words: pd.DataFrame, by: str, top: int, step: int) -> go.Figure:
-    """Texts or Participants, with Show set to All and Spread to SD."""
-    table = aggregation.corpus_overview(words, MEASURE, by, spread="SD")
+    """Texts or Participants, with Show set to All, drawn without spread lines."""
+    table = aggregation.corpus_overview(words, MEASURE, by)
     return _chart(
         table,
         "ranked",
         series_col=table.columns[0],
-        overview_spread="sd",
+        overview_spread="none",
         x_axis_title=f"{by.capitalize()}s (sorted)",
         colors=[BLUE],
         marker_size=7,
         x_tick_step=100,
         y_range=(0, top),
         y_tick_step=step,
-        error_bar_thickness=1.6,
     )
 
 
@@ -146,11 +143,10 @@ def _by_word(
         table,
         "feature",
         feature_label=axis,
-        feature_line="mean",
+        feature_line="none",
         colors=[BLUE],
         marker_size=4,
         marker_opacity=0.1,
-        trend_line_width=3,
         y_range=(0, 1200),
         y_tick_step=200,
         **options,
@@ -161,8 +157,8 @@ def _panels(words: pd.DataFrame) -> list[go.Figure]:
     return [
         _experiment(words),
         _groups(words),
-        _ranked(words, "text", 450, 100),
-        _ranked(words, "participant", 790, 200),
+        _ranked(words, "text", 330, 100),
+        _ranked(words, "participant", 620, 200),
         _by_word(
             words,
             "word_letters",

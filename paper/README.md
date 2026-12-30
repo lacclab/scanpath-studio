@@ -49,7 +49,8 @@ uv run --with pymupdf --with matplotlib python paper/paper_fig_corpus_features.p
 It reads two reports, from `data/OneStop/` or the directory that `ONESTOP_ROOT`
 names: `ia_Paragraph_ordinary.csv.zip` and
 `ia_Paragraph_information_seeking.csv.zip`. Every panel is a Corpus Analysis
-chart of all first readings of the 324 passages. The script converts OneStop's
+chart of all first readings of the 324 passages. Panels (a) to (d) leave out the
+shaded band and the error bars that the app draws. The script converts OneStop's
 word frequencies to the Zipf scale, and leaves out the words that wordfreq
 doesn't know from the frequency panel.
 

@@ -12,28 +12,41 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.dataio import meco, rda
+from scanpath_studio.dataio import corpora, meco, rda
 
-#: One text on two lines, by the y of each line's middle, and the letter of its
-#: line each word starts at. A word broken at a hyphen is two, with no blank
-#: between them.
+WAVE_1 = meco.MECO_RELEASES["l2_wave1"]
+WAVE_2 = meco.MECO_RELEASES["l2_wave2"]
+
+#: One text on two lines, by the y of each line's middle. A word broken at a
+#: hyphen is two, with no blank between them.
 LINES = {101.0: ["The", "wood-", "based"], 150.0: ["It", "was"]}
-FIRST_LETTERS = {"The": 1, "wood-": 5, "based": 10, "It": 1, "was": 4}
 
 
-def _report(lab: str, reader: str, *, letter: int = 15) -> pd.DataFrame:
-    """One reader's fixations: on the second letter of every word, then on the
-    blank before "was"."""
+def _placed(lines: dict[float, list[str]]) -> list[tuple[float, str, int]]:
+    """Each word with its line's y and the letter of the line it starts at."""
+    placed = []
+    for y, row in lines.items():
+        first = 1
+        for word in row:
+            placed.append((y, word, first))
+            first += len(word) + (not word.endswith("-"))
+    return placed
+
+
+def _report(
+    lab: str,
+    reader: str,
+    *,
+    letter: int = 15,
+    lines: dict[float, list[str]] = LINES,
+) -> pd.DataFrame:
+    """One reader's fixations: on the second letter of every word, or its
+    only one, then on the blank before the last word."""
     rows = []
-    placed = [
-        (number, y, word)
-        for number, (y, word) in enumerate(
-            ((y, word) for y, row in LINES.items() for word in row), start=1
-        )
-    ]
-    for fixid, (number, y, word) in enumerate([*placed, placed[-1]], start=1):
-        land = 0 if fixid > len(placed) else 2
-        on_line = FIRST_LETTERS[word] + land - 1
+    placed = list(enumerate(_placed(lines), start=1))
+    for fixid, (number, (y, word, first)) in enumerate([*placed, placed[-1]], start=1):
+        land = 0 if fixid > len(placed) else min(2, len(word))
+        on_line = first + land - 1
         rows.append(
             {
                 "uniform_id": reader,
@@ -90,11 +103,16 @@ def word_report() -> pd.DataFrame:
 @pytest.fixture
 def meco_root(tmp_path, monkeypatch, report, word_report):
     """A folder holding the two reports, read as the frames above."""
-    frames = {meco._MECO_FIXATIONS: report, meco._MECO_WORDS: word_report}
+    return _save(tmp_path, monkeypatch, WAVE_1, report, word_report)
+
+
+def _save(root, monkeypatch, wave, fixations, words):
+    """``root``, holding ``wave``'s two reports, read as the given frames."""
+    frames = {wave.fixations: fixations, wave.words: words}
     for name in frames:
-        (tmp_path / name).write_bytes(b"")
+        (root / name).write_bytes(b"")
     monkeypatch.setattr(rda, "read_rda", lambda path: {"df": frames[path.name].copy()})
-    return tmp_path
+    return root
 
 
 def _boxes(words: pd.DataFrame, trial: str) -> dict[str, tuple[float, ...]]:
@@ -129,8 +147,70 @@ class TestWordBoxes:
 
     def test_a_report_that_places_a_word_twice_is_refused(self, meco_root, report):
         report.loc[report["ia"] == "The", "line.let"] += [0, 0, 0, 1]
-        with pytest.raises(ValueError, match="more than one position"):
+        with pytest.raises(ValueError, match="more than one spot"):
             meco.meco_raw_frames(meco_root)
+
+
+class TestWave2:
+    """What wave 2's reports hold and wave 1's do not."""
+
+    @pytest.fixture
+    def load(self, tmp_path, monkeypatch, word_report):
+        """Load a report made of the given readers' fixations as wave 2."""
+
+        def load(*readers: pd.DataFrame):
+            report = pd.concat(readers, ignore_index=True)
+            _save(tmp_path, monkeypatch, WAVE_2, report, word_report)
+            return meco.meco_raw_frames(tmp_path, release="l2_wave2")
+
+        return load
+
+    def test_a_word_no_reader_of_a_lab_fixated_goes_between_its_neighbors(self, load):
+        """Another lab's readers fixated it, which names it."""
+        lines = {101.0: ["Such", "a", "tree"], 150.0: ["fell"]}
+        every = _report("bp", "bp_1", lines=lines)
+        all_but_one = _report("tr", "tr_1", lines=lines).query("ia != 'a'")
+        words, _ = load(every, all_but_one)
+        assert _boxes(words, "tr_1-3") == _boxes(words, "bp_1-3")
+        assert _boxes(words, "tr_1-3")["a"][:2] == (175, 190)
+
+    def test_a_word_that_does_not_fit_between_its_neighbors_is_refused(self, load):
+        unread = _report("tr", "tr_1")
+        unread = unread[unread["ia"] != "wood-"]
+        with pytest.raises(ValueError, match="without a position"):
+            load(_report("bp", "bp_1"), unread)
+
+    def test_the_serbian_labs_letters_have_widths_of_their_own(self, load):
+        words, _ = load(_report("se", "se_1"))
+        boxes = _boxes(words, "se_1-3")
+        the = 16 + 15 + 15
+        wood = 19 + 15 + 15 + 15 + 9
+        assert boxes["The"][:2] == (100, 100 + the)
+        assert boxes["wood-"][:2] == (100 + the + 8, 100 + the + 8 + wood)
+        assert boxes["based"][0] == boxes["wood-"][1]
+        assert boxes["was"][0] == 100 + 8 + 8 + 8
+
+    def test_readings_without_letters_keep_their_fixations_alone(self, load):
+        beijing = _report("ch_s", "ch_s_1")
+        beijing[["line", "line.let", "word.land", "ym"]] = float("nan")
+        words, fixations = load(_report("bp", "bp_1"), beijing)
+        assert set(words["trial"]) == {"bp_1-3"}
+        assert (fixations["trial"] == "ch_s_1-3").sum() == 6
+        loaded = meco.normalize_meco(words, fixations, names="source")
+        figure = sps.plot_scanpath(*loaded, "ch_s_1", "ch_s_1-3")
+        drawn = next(trace for trace in figure.data if trace.name == "Fixations")
+        assert len(drawn.x) == 6
+
+    def test_a_fixation_off_the_text_has_no_word(self, load):
+        off = _report("bp", "bp_1")
+        off.loc[5, ["line.let", "ianum", "ia", "word.land"]] = None
+        _, fixations = load(off)
+        assert fixations["ianum"].isna().tolist() == [False] * 5 + [True]
+
+    def test_recordings_without_a_reader_id_are_left_out(self, load):
+        pilot = _report("da", "da_1").assign(uniform_id=None)
+        _, fixations = load(_report("da", "da_1"), pilot)
+        assert set(fixations["trial"]) == {"da_1-3"}
 
 
 class TestMeasures:
@@ -194,9 +274,9 @@ class TestReadings:
 
 class TestFiles:
     def test_a_missing_report_says_how_to_get_it(self, tmp_path):
-        (tmp_path / meco._MECO_FIXATIONS).write_bytes(b"")
+        (tmp_path / WAVE_1.fixations).write_bytes(b"")
         assert not meco.meco_present(tmp_path)
-        assert meco.meco_files(tmp_path) == [tmp_path / meco._MECO_FIXATIONS]
+        assert meco.meco_files(tmp_path) == [tmp_path / WAVE_1.fixations]
         with pytest.raises(FileNotFoundError, match="download=True"):
             meco.load_meco(tmp_path)
 
@@ -213,3 +293,19 @@ class TestFiles:
             meco.download_meco(root)
         assert [size for _, size in fetched] == [32_816_760, 6_352_908]
         assert meco.meco_present(root)
+        assert not meco.meco_present(root, release="l2_wave2")
+        meco.download_meco(root, release="l2_wave2")
+        assert [size for _, size in fetched[2:]] == [38_399_136, 7_358_216]
+        assert meco.meco_present(root, release="l2_wave2")
+
+    def test_an_unknown_release_lists_the_ones_there_are(self, tmp_path):
+        with pytest.raises(ValueError, match="l2_wave1, l2_wave2"):
+            meco.load_meco(tmp_path, release="l3")
+
+    def test_each_wave_cites_its_own_paper(self):
+        first, second = (dataset.choice for dataset in meco.MECO.datasets)
+        assert corpora.citation_key(first) == "meco"
+        assert corpora.citation_key(second) == "meco_l2_wave2"
+        assert corpora.in_text_citation([first, second]) == (
+            "Kuperman et al., 2023; Kuperman et al., 2025"
+        )

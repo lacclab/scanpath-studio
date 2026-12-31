@@ -109,7 +109,7 @@ scanpath-studio render --authoring readings.json -p P02 -t authored-2 -o second.
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \
   --onestop-regime ordinary --onestop-part Paragraph --list-trials
-scanpath-studio render --meco ./meco --list-trials
+scanpath-studio render --meco ./meco --meco-release l2_wave2 --list-trials
 
 ```
 

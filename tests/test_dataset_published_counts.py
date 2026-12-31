@@ -484,5 +484,6 @@ class TestWhatTheDataPageSays:
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
             "MECO — L2 · Wave 1",
+            "MECO — L2 · Wave 2",
             DEMO_CHOICE,
         }

@@ -192,6 +192,33 @@ def test_datasets_of_the_same_files_are_one_download(monkeypatch, tmp_path):
     assert not folder.exists()
 
 
+def test_any_dataset_of_a_download_names_it(monkeypatch, tmp_path):
+    """A report first noticed under one of its later languages is still deleted
+    when the deletion's own look finds an earlier one."""
+    from scanpath_studio.dataio import meco
+
+    _fresh_folder_state(monkeypatch, tmp_path)
+    monkeypatch.delitem(app.st.session_state, "meco_dir", raising=False)
+    folder = tmp_path / "MECO"
+    registry = dataset_registry.public_dataset_registry()
+    for choice, dataset in registry.items():
+        dataset_registry.dataset_files_present(choice, dataset)
+    spec = meco.MECO_RELEASES["l1_wave1"]
+    _write(folder / spec.fixations_file, 10)
+    later = [
+        dataset.choice
+        for dataset in meco.MECO.datasets
+        if dataset.options["release"] == "l1_wave1"
+    ][-1]
+    dataset_registry._remember_files_present(later, str(folder), present=True)
+
+    (row,) = app.downloaded_public_datasets()
+    assert row.choices == (later,)
+    app._delete_downloads(row.name, {row.choice})
+    assert app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY) == (row.name, 10, "")
+    assert not folder.exists()
+
+
 def test_nothing_downloaded_lists_nothing(monkeypatch, tmp_path):
     _fresh_folder_state(monkeypatch, tmp_path)
     assert app.downloaded_public_datasets() == []

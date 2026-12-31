@@ -524,7 +524,7 @@ class TestCompareOffersWhatIsHere:
         assert seeking in self._options(at)
 
         row = app.DownloadedDataset(
-            choice=SEEKING, name=SEEKING, folder=fetched[0], files={}
+            choices=(SEEKING,), name=SEEKING, folder=fetched[0], files={}
         )
         monkeypatch.setattr(app, "downloaded_public_datasets", lambda: [row])
         monkeypatch.setattr(

@@ -1134,12 +1134,17 @@ def render_cache_recovery_notice(
 class DownloadedDataset:
     """The download of one or more public datasets on this computer."""
 
-    choice: str  # the registry label of its dataset, the first where several read it
+    choices: tuple[str, ...]  # the registry labels of the datasets that read it
     name: str  # its ``download_name``, else its dataset's as the picker shows it
     folder: str
     #: The files its download wrote, with their sizes in bytes; another
     #: download may use some of them too.
     files: Mapping[Path, int]
+
+    @property
+    def choice(self) -> str:
+        """The dataset that stands for the download: the first that reads it."""
+        return self.choices[0]
 
 
 def _file_size(path: Path) -> int:
@@ -1178,29 +1183,28 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
     known = st.session_state.get(DOWNLOADS_KEY)
     if isinstance(known, tuple) and known[0] == here:
         return cast("list[DownloadedDataset]", known[1])
-    rows = []
-    listed = set()
+    rows: dict[tuple[str, frozenset[Path]], DownloadedDataset] = {}
     for choice, folder in here:
         try:
             files = {p: _file_size(p) for p in registry[choice]["download_files"]()}
         except MANIFEST_ERRORS:
             continue
-        if (download := (folder, frozenset(files))) in listed:
+        download = (folder, frozenset(files))
+        if (row := rows.get(download)) is not None:
+            rows[download] = replace(row, choices=(*row.choices, choice))
             continue
-        listed.add(download)
-        rows.append(
-            DownloadedDataset(
-                choice=choice,
-                name=str(
-                    registry[choice].get("download_name")
-                    or picker_name_for(choice, registry)
-                ),
-                folder=folder,
-                files=files,
-            )
+        rows[download] = DownloadedDataset(
+            choices=(choice,),
+            name=str(
+                registry[choice].get("download_name")
+                or picker_name_for(choice, registry)
+            ),
+            folder=folder,
+            files=files,
         )
-    st.session_state[DOWNLOADS_KEY] = (here, rows)
-    return rows
+    downloads = list(rows.values())
+    st.session_state[DOWNLOADS_KEY] = (here, downloads)
+    return downloads
 
 
 def _all_files(rows: Iterable[DownloadedDataset]) -> dict[Path, int]:
@@ -1218,12 +1222,13 @@ def _delete_downloads(name: str, choices: Collection[str]) -> None:
     wrote, except those a download that stays uses too.
 
     The files are looked up again rather than taken from the dialog's run, so
-    one that another download has come to share since is kept."""
+    one that another download has come to share since is kept. Looking again can
+    also find more datasets that read a download, so any of them names it."""
     from scanpath_studio.dataio import datasets
 
     forget_files_present()
     rows = downloaded_public_datasets()
-    going = [row for row in rows if row.choice in choices]
+    going = [row for row in rows if not set(choices).isdisjoint(row.choices)]
     if not going:
         st.session_state[DOWNLOAD_DELETED_KEY] = (name, 0, "it is not here")
         return
@@ -1285,7 +1290,7 @@ def _delete_download_dialog(token: str) -> None:
         st.markdown("This dataset is no longer on this computer.")
         return
     corpus = _library_corpus(token)
-    name = corpus.short if corpus is not None else rows[0].name
+    name = corpus.short if corpus is not None and len(rows) > 1 else rows[0].name
     names = {row.choice: row.name for row in rows}
     going = rows
     if len(rows) > 1:

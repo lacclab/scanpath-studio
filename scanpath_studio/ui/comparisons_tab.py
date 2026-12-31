@@ -72,13 +72,14 @@ from scanpath_studio.shared.session_keys import (
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
     MULTI_N_COLS,
+    MULTI_SHOW_SELECTED,
     MULTI_VIEW,
     MULTI_VIEW_GRID,
     MULTI_VIEW_OVERLAY,
     PARAM_MATCH,
 )
 from scanpath_studio.ui import loading
-from scanpath_studio.ui.fields import LABEL_GAP, PANEL_LABEL_W, panel_field, row_label
+from scanpath_studio.ui.fields import panel_field, row_label, switch
 from scanpath_studio.ui.tabs import (
     ChipReading,
     figure_alt,
@@ -92,6 +93,7 @@ from scanpath_studio.ui.widget_model import ModelMenu, dataset_owner, edit_model
 if TYPE_CHECKING:
     import plotly.graph_objects as go
     from pandas.io.formats.style import Styler
+    from streamlit.delta_generator import DeltaGenerator
 
     from scanpath_studio.analysis.similarity import ScanpathMetric
 
@@ -463,9 +465,10 @@ _GEN_COL_EXCLUDE = {
     "fixation_id",
 }
 #: The grid draws one page of matches at a time, and every match is a
-#: figure, so a page is also the most figures the subtab builds in one run —
-#: the hard bound, whatever the match count. 12 fills whole rows at 1–4
-#: columns. The pager reaches the rest.
+#: figure, so a page (and the selected trial's own panel, when it is shown)
+#: is also the most figures the subtab builds in one run — the hard bound,
+#: whatever the match count. 12 matches alone fill whole rows at 1–4 columns.
+#: The pager reaches the rest.
 _GEN_PAGE_SIZE = 12
 #: The pager above the grid and the one below it; either moves both.
 _GEN_PAGE_KEY = "multi_gen_page"
@@ -1184,6 +1187,11 @@ def _comparison_refusal(reading: SelectedReading, *, on_chart: bool) -> str | No
     return None
 
 
+#: The widths of the *Match field* menu and the *Columns* slider, in px.
+_MATCH_FIELD_PX = 250
+_COLUMNS_SLIDER_PX = 110
+
+
 class _MatchRow(NamedTuple):
     """The Comparisons subtab's top row, as the user set it."""
 
@@ -1191,10 +1199,14 @@ class _MatchRow(NamedTuple):
     labels: dict[str, str]
     overlay_chosen: bool
     n_cols: int
+    #: The row's last place, for *Show selected trial* once it is known whether
+    #: the page is an overlay (`_render_show_selected`).
+    show_selected_host: DeltaGenerator
 
 
 def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow:
-    """The *Match field*, *View* and *Columns* row; publishes the field to Share."""
+    """The *Match field*, *View* and *Columns* row, with a place at its end for
+    *Show selected trial*; publishes the field to Share."""
     match_labels = {
         **names.option_labels(match_options, roles=True),
         **_MATCH_LABELS,
@@ -1204,20 +1216,23 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     if st.session_state.get("multi_gen_col") not in match_options:
         st.session_state.pop("multi_gen_col", None)
 
-    # One `label | field` row whose first label sits in the subtabs' own
-    # label column (`PANEL_LABEL_W`); what *Match field* does is its hover help,
-    # not a caption beside it repeating the same thing.
-    match_label_col, match_col, view_label_col, view_col, cols_label_col, cols_col = (
-        st.columns(
-            [PANEL_LABEL_W, 0.3, 0.06, 0.16, 0.08, 0.2],
-            gap=LABEL_GAP,
-            vertical_alignment="center",
+    # What *Match field* does is its hover help, not a caption beside it
+    # repeating the same thing. The menu and the slider have fixed widths and
+    # the rest fit their content, so in a narrow window the last settings wrap
+    # onto the next line instead of losing part of their labels.
+    settings = st.container(horizontal=True, vertical_alignment="center", gap="medium")
+
+    def _setting() -> DeltaGenerator:
+        """A place in the row for one label and its widget, kept together."""
+        return settings.container(
+            horizontal=True, vertical_alignment="center", width="content", gap="small"
         )
-    )
+
+    match_host = _setting()
     match_help = "Shows the other trials that share the selected trial's value here."
-    row_label(match_label_col, "Match field", match_help)
+    row_label(match_host, "Match field", match_help)
     choice = ModelMenu(owner=dataset_owner).draw(
-        match_col.selectbox,
+        match_host.selectbox,
         "Match field",
         vocabulary=tuple((value, match_labels[value]) for value in match_options),
         options=match_options,
@@ -1225,6 +1240,7 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         key="multi_gen_col",
         help=match_help,
         label_visibility="collapsed",
+        width=_MATCH_FIELD_PX,
     )
     # A required selectbox always has a choice from this nonempty list.
     if choice is None:
@@ -1236,12 +1252,13 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         "Grid draws each match in its own panel. Overlay draws the selected "
         "trial and the page's matches on one figure, each in its own colour."
     )
-    row_label(view_label_col, "View", view_help)
+    view_host = _setting()
+    row_label(view_host, "View", view_help)
     # A deselected segment (or no choice yet) is the grid.
     if st.session_state.get(MULTI_VIEW) not in _COMPARISON_VIEWS:
         st.session_state[MULTI_VIEW] = _VIEW_GRID
     edit_model(
-        view_col.segmented_control,
+        view_host.segmented_control,
         "View",
         options=list(_COMPARISON_VIEWS),
         key=MULTI_VIEW,
@@ -1250,9 +1267,10 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     )
     overlay_chosen = st.session_state.get(MULTI_VIEW) == _VIEW_OVERLAY
     cols_help = "Panels per row, in the grid."
-    row_label(cols_label_col, "Columns", cols_help)
+    cols_host = _setting()
+    row_label(cols_host, "Columns", cols_help)
     n_cols = edit_model(
-        cols_col.slider,
+        cols_host.slider,
         "Columns",
         min_value=MATCH_COLUMN_BOUNDS[0],
         max_value=MATCH_COLUMN_BOUNDS[1],
@@ -1260,8 +1278,27 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         key=MULTI_N_COLS,
         help=cols_help,
         label_visibility="collapsed",
+        width=_COLUMNS_SLIDER_PX,
     )
-    return _MatchRow(choice, match_labels, overlay_chosen, n_cols)
+    return _MatchRow(choice, match_labels, overlay_chosen, n_cols, _setting())
+
+
+def _render_show_selected(row: _MatchRow, *, overlay_drawn: bool) -> bool:
+    """*Show selected trial*: whether the grid opens with the selected trial's
+    own panel. Grey under an overlay, which always draws that trial, but not
+    under the grid that stands in for a refused one."""
+    return bool(
+        switch(
+            row.show_selected_host,
+            "checkbox",
+            "Show selected trial",
+            editor=ModelMenu(),
+            key=MULTI_SHOW_SELECTED,
+            disabled=overlay_drawn,
+            help="Draws the selected trial as the grid's first panel, before its "
+            "matches. The overlay always draws it.",
+        )
+    )
 
 
 def _comparison_matches(
@@ -1510,9 +1547,10 @@ def _panel_height(fig: go.Figure, width_px: int) -> int:
 
 
 def _render_match_grid(
-    panels: _ComparisonPanels, page: _MatchPage, n_cols: int
+    panels: _ComparisonPanels, page: _MatchPage, n_cols: int, *, show_selected: bool
 ) -> None:
-    """The page's matches, one true-scale panel each, ``n_cols`` to a row."""
+    """The page's matches, one true-scale panel each, ``n_cols`` to a row,
+    after the selected trial's own when ``show_selected``."""
     on_chart = panels.axes != ("x", "y")
     # On chart axes the page's panels share one X range, so a longer
     # scanpath reads as longer rather than as the same width squeezed. Not
@@ -1541,15 +1579,26 @@ def _render_match_grid(
     ):
         st.caption("Named by participant.")
 
-    for start in range(0, 0 if page.overlay else len(page.names), n_cols):
-        row_names = page.names[start : start + n_cols]
-        figures = [
-            panels.figure(page.words[name], page.candidates[name], page_x_range)
-            for name in row_names
-        ]
+    if page.overlay:
+        return
+    selected = page.selected
+    # Each panel's reading, tables and iframe key. A match's key is its place on
+    # the page (dict order is stable), so two labels differing only by spaces
+    # can't collide.
+    shown = [
+        (name, page.words[name], page.candidates[name], f"multi_gen_{index}")
+        for index, name in enumerate(page.names)
+    ]
+    if show_selected:
+        shown.insert(
+            0,
+            (selected.key, selected.words, selected.fixations, "multi_gen_selected"),
+        )
+    for start in range(0, len(shown), n_cols):
+        row = shown[start : start + n_cols]
+        figures = [panels.figure(words, fix, page_x_range) for _, words, fix, _ in row]
         cell_h = max(_panel_height(fig, col_px) for fig in figures)
-        grid_cols = st.columns(n_cols)
-        for offset, (cell, name, fig) in enumerate(zip(grid_cols, row_names, figures)):
+        for cell, (name, _, _, key), fig in zip(st.columns(n_cols), row, figures):
             with cell:
                 nld = page.nld_by_gen.get(name)
                 trial_label = page.captions[name]
@@ -1557,13 +1606,7 @@ def _render_match_grid(
                     st.caption(f"**{trial_label}** · NLD {nld:.2f}")
                 else:
                     st.caption(f"**{trial_label}**")
-                # Key on the absolute panel index (dict order is stable), so two
-                # labels differing only by spaces can't collide on the iframe key.
-                render_true_scale_chart(
-                    fig,
-                    key=f"multi_gen_{start + offset}",
-                    max_height=cell_h,
-                )
+                render_true_scale_chart(fig, key=key, max_height=cell_h)
 
 
 def _render_convergence_chart(
@@ -1729,6 +1772,7 @@ def render_multiple_comparison_tab(
     gen_col, differ_col = _resolve_match(row.choice, pool.fixations)
     candidates = _comparison_matches(reading, pool.fixations, gen_col, differ_col)
     if not candidates:
+        _render_show_selected(row, overlay_drawn=False)
         st.info(f"No other trial in the filters matches **{row.labels[row.choice]}**.")
         return
 
@@ -1807,6 +1851,7 @@ def render_multiple_comparison_tab(
             scored.nld_by_gen,
             row.overlay_chosen and overlay_refusal is None,
         )
+        show_selected = _render_show_selected(row, overlay_drawn=page.overlay)
         _render_match_chips(page, pool.raw_gaze)
         if page.overlay:
             _render_comparison_overlay(
@@ -1815,7 +1860,7 @@ def render_multiple_comparison_tab(
                 options=panels.options(axes),
                 text_col=scored.text_col,
             )
-        _render_match_grid(panels, page, row.n_cols)
+        _render_match_grid(panels, page, row.n_cols, show_selected=show_selected)
         _render_gen_pager(scored.ranked, top=False)
 
         # The scoring half of this panel — the similarity table (three of its

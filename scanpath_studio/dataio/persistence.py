@@ -115,6 +115,7 @@ from ..shared.session_keys import (
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
     MULTI_N_COLS,
+    MULTI_SHOW_SELECTED,
     ORIGINAL_SCREEN_SHOWN,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
@@ -316,12 +317,13 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     EXPORT_FIGURE_DPI,
     # View preferences a link carries: whether the trial summary shows above
     # the plot and its fields, the data panel beside it, the Comparisons
-    # grid's columns, "keep this fixation range across trials", and the eye a
-    # binocular recording is read with.
+    # grid's columns and its selected trial, "keep this fixation range across
+    # trials", and the eye a binocular recording is read with.
     SINGLE_SHOW_CHIPS,
     TRIAL_SUMMARY_FIELDS,
     SINGLE_DATA_PANEL,
     MULTI_N_COLS,
+    MULTI_SHOW_SELECTED,
     "single_fix_range_all_trials",
     "single_eye",
     # The descriptions the user wrote: their own words, like the design

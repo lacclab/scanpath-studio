@@ -205,9 +205,11 @@ from ..shared.session_keys import (
     LINK_STATE_KEYS,
     MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
+    MATCH_SELECTED_PARAM,
     MATCH_SHARE_STATE_KEY,
     MATCH_VIEW_LINK_VALUES,
     MULTI_N_COLS,
+    MULTI_SHOW_SELECTED,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
     ORIGINAL_SCREEN_SHOWN,
@@ -3008,7 +3010,12 @@ def link_protected_keys() -> frozenset[str]:
             return original_screen.SETTINGS | {ORIGINAL_SCREEN_SHOWN}
         return frozenset()
     shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
-    shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
+    shown -= {
+        *EXPORT_PARAMS.values(),
+        MULTI_N_COLS,
+        MULTI_SHOW_SELECTED,
+        SINGLE_DATA_PANEL,
+    }
     if COMPARE_PARAM not in params:
         shown -= {key for key in shown if str(key).startswith("cmp")}
     return shown | _SAVED_MODE_KEYS | {ORIGINAL_SCREEN_SHOWN}
@@ -3389,9 +3396,10 @@ def _link_notes(data_choice: str, params: dict[str, str], caveats: list[Any]) ->
         if st.session_state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
             params[PARAM_MATCH_VIEW] = "overlay"
     else:
-        # The grid's columns lay out the Comparisons subtab, which only a
-        # `match=` opens.
+        # The grid's columns and its selected trial lay out the Comparisons
+        # subtab, which only a `match=` opens.
         params.pop(MATCH_COLUMNS_PARAM, None)
+        params.pop(MATCH_SELECTED_PARAM, None)
 
 
 def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> None:
@@ -4178,6 +4186,9 @@ def _app_code_page(*, explicit: bool) -> dict[str, object]:
             page["match_view"] = "overlay"
         if columns := state.get(MULTI_N_COLS):
             page["match_columns"] = int(columns)
+        shown = bool(state.get(MULTI_SHOW_SELECTED))
+        if explicit or shown:
+            page["match_selected"] = shown
     return page
 
 

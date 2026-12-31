@@ -572,13 +572,20 @@ def _match_params(match: str | None, match_view: str | None) -> dict[str, str]:
 
 
 def _view_chrome(
+    *,
     match: str | None,
     match_columns: int | None,
+    match_selected: bool | None,
     trial_summary_fields: Sequence[str] | None,
 ) -> dict[str, object]:
     """The session keys a link sets for the page around the figure: the
-    Comparisons grid's columns and the trial summary's fields."""
-    from ..shared.session_keys import MULTI_N_COLS, TRIAL_SUMMARY_FIELDS
+    Comparisons grid's columns and its selected trial, and the trial summary's
+    fields."""
+    from ..shared.session_keys import (
+        MULTI_N_COLS,
+        MULTI_SHOW_SELECTED,
+        TRIAL_SUMMARY_FIELDS,
+    )
 
     chrome: dict[str, object] = {}
     if match_columns is not None:
@@ -587,6 +594,12 @@ def _view_chrome(
         if match is None:
             raise ValueError("match_columns= lays out a match=: pass match= too.")
         chrome[MULTI_N_COLS] = match_columns
+    if match_selected is not None:
+        if not isinstance(match_selected, bool):
+            raise TypeError("match_selected is True or False.")
+        if match is None:
+            raise ValueError("match_selected= lays out a match=: pass match= too.")
+        chrome[MULTI_SHOW_SELECTED] = match_selected
     if trial_summary_fields is not None:
         if isinstance(trial_summary_fields, str) or not all(
             isinstance(name, str) for name in trial_summary_fields
@@ -603,6 +616,7 @@ def link_query(
     match: str | None = None,
     match_view: str | None = None,
     match_columns: int | None = None,
+    match_selected: bool | None = None,
     trial_summary_fields: Sequence[str] | None = None,
     aliases: Mapping[str, str] | None = None,
 ) -> str:
@@ -614,8 +628,8 @@ def link_query(
     dataset by name (with its share ID and the digest of its tables, when
     given; a dataset the app has itself by its ``?source=``, see
     `builtin_source_params`), the reading, the Comparisons subtab's *Match
-    field* when ``match`` names one (and the grid's ``match_columns``), the
-    trial summary's fields, then the figure settings.
+    field* when ``match`` names one (and the grid's ``match_columns`` and
+    ``match_selected``), the trial summary's fields, then the figure settings.
     """
 
     params = source.params(aliases)
@@ -628,7 +642,12 @@ def link_query(
             raise ValueError("A screen belongs to a trial: pass trial= with screen=.")
         params["screen"] = view.screen
     params.update(_match_params(match, match_view))
-    chrome = _view_chrome(match, match_columns, trial_summary_fields)
+    chrome = _view_chrome(
+        match=match,
+        match_columns=match_columns,
+        match_selected=match_selected,
+        trial_summary_fields=trial_summary_fields,
+    )
     settings = {
         **settings_params(chrome),
         **settings_params(options_state(view.settings)),

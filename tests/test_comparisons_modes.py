@@ -19,7 +19,11 @@ from scanpath_studio.shared.constants import (
     SUBTAB_COMPARISONS,
     SUBTAB_LINE_ASSIGNMENT,
 )
-from scanpath_studio.shared.session_keys import MULTI_VIEW, MULTI_VIEW_OVERLAY
+from scanpath_studio.shared.session_keys import (
+    MULTI_SHOW_SELECTED,
+    MULTI_VIEW,
+    MULTI_VIEW_OVERLAY,
+)
 from tests import made_up_study
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY
 from tests.element_tree import snapshot, write_snapshot
@@ -44,6 +48,7 @@ class Case(NamedTuple):
 CASES: dict[str, Case] = {
     "grid": Case(SUBTAB_COMPARISONS, {}),
     "grid_three_columns": Case(SUBTAB_COMPARISONS, {"multi_n_cols": 3}),
+    "grid_with_selected": Case(SUBTAB_COMPARISONS, {MULTI_SHOW_SELECTED: True}),
     "overlay": Case(SUBTAB_COMPARISONS, {MULTI_VIEW: MULTI_VIEW_OVERLAY}),
     "chart_grid": Case(SUBTAB_COMPARISONS, CHART_AXES),
     "chart_overlay": Case(
@@ -165,6 +170,74 @@ def test_grid_cells_take_the_height_of_the_cropped_panels(monkeypatch):
     assert full == 600 * 9 // 16 + 24
     assert cropped < 600 * 370 / 1520 + 24 + 60
     assert cropped < full * 0.6
+
+
+def _drawn_panels(monkeypatch, **query: str) -> tuple[AppTest, list[tuple[str, str]]]:
+    """The app on a Comparisons link, and each panel it draws, in order: its
+    caption's name and its key."""
+    from scanpath_studio.ui import comparisons_tab
+
+    drawn: list[tuple[str, str]] = []
+    said: list[str] = []
+    caption = comparisons_tab.st.caption
+
+    def record_caption(body, **kwargs):
+        said.append(str(body))
+        return caption(body, **kwargs)
+
+    def record(_fig, *, key, **_kwargs):
+        drawn.append((said[-1].strip("*"), key))
+
+    monkeypatch.setattr(comparisons_tab.st, "caption", record_caption)
+    monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", record)
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=240)
+    made_up_study.open_in(at)
+    for param, value in {
+        "participant": "p04",
+        "trial_id": "bees",
+        "screen": "passage",
+        "match": "same_text",
+        **query,
+    }.items():
+        at.query_params[param] = value
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at, drawn
+
+
+def test_the_selected_trial_joins_the_grid_as_its_first_panel(monkeypatch):
+    """Off, the grid is the matches alone. On, the selected trial comes first,
+    marked as in the table, and every match keeps its place and key."""
+    _, matches = _drawn_panels(monkeypatch)
+    assert matches
+    assert all("(selected)" not in name for name, _ in matches)
+    _, shown = _drawn_panels(monkeypatch, match_selected="1")
+    assert shown == [("p04 (selected)", "multi_gen_selected"), *matches]
+
+
+def test_the_overlay_draws_the_selected_trial_once(monkeypatch):
+    """The overlay always holds the selected trial, so the tick is grey there
+    and adds no panel."""
+    at, drawn = _drawn_panels(monkeypatch, match_selected="1", match_view="overlay")
+    assert [key for _, key in drawn] == ["multi_overlay"]
+    tick = next(c for c in at.checkbox if c.label == "Show selected trial")
+    assert tick.disabled and tick.value
+
+
+def test_the_tick_works_on_the_grid_a_refused_overlay_falls_back_to(monkeypatch):
+    """Readings of other texts can't be overlaid on the screen, so the grid
+    stands in for the overlay, and the tick has its effect there."""
+    at, drawn = _drawn_panels(
+        monkeypatch,
+        match="same_participant",
+        match_view="overlay",
+        match_selected="1",
+    )
+    keys = [key for _, key in drawn]
+    assert keys[0] == "multi_gen_selected"
+    assert "multi_gen_0" in keys and "multi_overlay" not in keys
+    tick = next(c for c in at.checkbox if c.label == "Show selected trial")
+    assert not tick.disabled
 
 
 def test_a_panel_s_cap_follows_its_own_aspect():

@@ -130,6 +130,8 @@ _NOT_GLOBAL = {
     "trial_summary_fields": "trial_chip_fields",
     # Panels per row in the Comparisons grid, read beside a `match=`.
     "match_columns": "multi_n_cols",
+    # And whether that grid opens with the selected trial's own panel.
+    "match_selected": "multi_show_selected",
     # A window belongs to its reading, so the recovery cache leaves it out.
     "fixation_index_range": "single_fix_range",
     "fixation_index_range_b": "single_compare_fix_range",

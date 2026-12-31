@@ -664,9 +664,23 @@ def test_the_link_lays_out_the_match_grid(capsys):
     assert capsys.readouterr().out.strip() == url
 
 
+@pytest.mark.parametrize("shown", [True, False])
+def test_the_link_puts_the_selected_trial_in_the_match_grid(shown, capsys):
+    """`match_selected=` rides beside `match=`; `open --match-selected` writes
+    the same, and neither says anything unless it is given."""
+    url = sps.app_link("Pilot 3", match="same_text", match_selected=shown)
+    assert _query(url)["match_selected"] == ("1" if shown else "0")
+    flag = "--match-selected" if shown else "--no-match-selected"
+    cli.main(["open", "Pilot 3", "--match", "same_text", flag, "--print"])
+    assert capsys.readouterr().out.strip() == url
+    assert "match_selected" not in _query(sps.app_link("Pilot 3", match="same_text"))
+
+
 @pytest.mark.parametrize(
     ("kwargs", "error"),
     [
+        ({"match_selected": True}, ValueError),
+        ({"match": "same_text", "match_selected": 1}, TypeError),
         ({"match_columns": 3}, ValueError),
         ({"match": "same_text", "match_columns": 7}, ValueError),
         ({"trial_summary_fields": "participant_id"}, TypeError),
@@ -753,6 +767,7 @@ def test_the_code_opens_the_same_link_in_python_and_on_the_cli(by_type, capsys):
         eye="L",
     )
     match = {"match": "same_text", "match_view": "grid", "match_columns": 3}
+    match["match_selected"] = not by_type
     code = code_snippet.app_code("Pilot 3", view, match)
     link = sps.app_link(
         "Pilot 3", "-p 1", "it's", screen="intro", animate=True, eye="L",
@@ -869,6 +884,7 @@ def test_every_setting_of_a_link_is_written_named_or_page_chrome():
         "single_eye",
         "trial_chip_fields",
         "multi_n_cols",
+        "multi_show_selected",
     }
     noted = {key for keys in url_state.APP_CODE_LEFT_OUT.values() for key in keys}
     chrome = {"single_show_chips", "single_data_panel"}
@@ -1050,10 +1066,24 @@ def test_the_window_is_named_only_once_it_was_cut():
 def test_a_comparisons_view_is_named_by_its_match():
     view = ViewRequest(participant="p1", trial="t1")
     at, _ = _app_code_panel(
-        "Bundled demo", view, _match_share="same_text", multi_n_cols=3
+        "Bundled demo",
+        view,
+        _match_share="same_text",
+        multi_n_cols=3,
+        multi_show_selected=True,
     )
     assert "match='same_text'" in at.code[0].value
     assert "match_columns=3" in at.code[0].value
+    assert "match_selected=True" in at.code[0].value
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_show_every_option_says_the_selected_trial_is_left_out(explicit, monkeypatch):
+    """The compact code names *Show selected trial* only while it is on."""
+    state = {"_match_share": "same_text", "multi_show_selected": False}
+    monkeypatch.setattr(url_state.st, "session_state", state)
+    page = url_state._app_code_page(explicit=explicit)
+    assert page.get("match_selected") is (False if explicit else None)
 
 
 def test_an_unsaved_drawing_has_no_name_to_open():

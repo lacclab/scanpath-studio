@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.1</strong>
+      <strong>Stable documentation &middot; v0.55.2</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2688,7 +2688,8 @@ total that needs that duration stays blank.</p>
 <p>Choose <strong>SD</strong> under <strong>Spread</strong> to draw the mean ± one sample standard
 deviation. For <strong>Texts</strong>, the SD is across participant means. For
 <strong>Participants</strong>, it is across reading means. With only one contributing
-mean, the dot appears alone and the CSV leaves <code>sd</code> blank.</p>
+mean, the dot appears alone and the CSV leaves <code>sd</code> blank. Choose <strong>None</strong> to
+draw the means alone, without lines.</p>
 <p>The chart starts with the 12 highest means. Select a dot to see the exact mean,
 range or SD, and number of observations. Use <strong>Find a text</strong> or <strong>Find a participant</strong>
 to inspect any ID, including one outside the first 12. To see the whole corpus
@@ -2729,8 +2730,10 @@ from the dot.</p>
 observations fall. A skip or regression rate has a percentage and the word
 counts behind it. Each measured word counts equally here, so longer readings
 can carry more weight than in the participant summary.</p>
-<p>Open <strong>Chart settings</strong> to change the <strong>View</strong>. In a word profile,
-<strong>Aggregate</strong> sets how values are combined, <strong>Spread</strong> controls the shaded band,
+<p>Open <strong>Chart settings</strong> to change the <strong>View</strong>. <strong>Fixation duration over time</strong>
+draws a band of ±1 SEM, unless <strong>Spread</strong> is <strong>None</strong>. In a word profile,
+<strong>Aggregate</strong> sets how values are combined, <strong>Spread</strong> controls the shaded band
+(<strong>None</strong> leaves it out, and its columns out of the CSV),
 and <strong>Min participants per word</strong> sets how many readers must contribute.
 Hover over a word to see the reader count. With one reader, the value stays
 visible at the default threshold and the spread columns are blank in the CSV.
@@ -2773,11 +2776,14 @@ time</strong>, use the Fixations table.</p>
 same dot-and-range chart as Texts and Participants, one row per group. In
 <strong>Chart settings</strong>, set <strong>Chart</strong> to <strong>Bars</strong> for one bar per group, with the
 standard error of the mean (SEM) or the SD across participants as <strong>Error
-bars</strong>. Without participant IDs only the SD is offered. Open
+bars</strong>, or <strong>None</strong> for the bars alone. Without participant IDs the SEM is not
+offered. Open
 <strong>Edit groups</strong> to change which readings belong to A and B. <strong>Split a field</strong>
 uses the values of a column. <strong>Independent filter sets</strong> lets you choose
 participants, texts or conditions separately for each group. To examine the
-first group on its own, turn off <strong>Compare two groups</strong>.
+first group on its own, turn off <strong>Compare two groups</strong>. Its <strong>Group trend</strong>
+view draws a band of ±1 SEM around the line, unless <strong>Spread</strong> in <strong>Chart
+settings</strong> is <strong>None</strong>.
 For skip and regression rates, <strong>Group means &amp; difference</strong> shows each mean
 as a percentage and their difference in percentage points. A word-by-word
 comparison across readings needs a shared Text ID in the Words table.</p>
@@ -2877,8 +2883,8 @@ For a text or participant summary CSV of skip or regression rates, use <code>kin
 <code>as_percent=True</code> in Python, or <code>--kind overview --percent</code> with the CLI.
 Set <code>series_col</code> or <code>--series-col</code> to the CSV’s text or participant ID column.
 For a summary with an <code>sd</code> column, set <code>overview_spread="sd"</code> in Python or
-add <code>--overview-spread sd</code> on the command line. For one value per text, such as
-its number of words, set it to <code>none</code>. <code>kind="ranked"</code> draws the same CSV with
+add <code>--overview-spread sd</code> on the command line. For the means alone, or for one
+value per text, such as its number of words, set it to <code>none</code>. <code>kind="ranked"</code> draws the same CSV with
 every text or participant side by side. For group means with error bars, use
 <code>kind="means"</code> and a column named <code>error</code>.
 For a trend over trial order, see <a href="../../gallery/across-experiment/">Across the experiment</a>.</p>

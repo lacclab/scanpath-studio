@@ -22,7 +22,7 @@ Essentials shows:
 
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
-- the **Animation** tile, five static views and the **Palette** tiles;
+- the **Replay** tile, five static views and the **Palette** tiles;
 - **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
@@ -61,24 +61,24 @@ Inspect a scanpath here
 
 Hover over a fixation to read its details. Use **+** to zoom in, then drag to move around the passage. Choose **↻** to reset the zoom.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is drawn on the word whose box it falls in, and so is each fixation your data gives no Word ID. Those outside every word box are not drawn, and a note under the figure counts them. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is drawn on the word whose box it falls in, and so is each fixation your data gives no Word ID. Those outside every word box are not drawn, and a note under the figure counts them. Choose **Replay** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
 
-| Section                  | What it controls                                                                                                      |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| **Presets**              | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
-| **My presets**           | save a named preset, apply it to another reading, or share it                                                         |
-| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                                       |
-| **Compare trials**       | add a second reading over this one, beside it, or below it                                                            |
-| **Playback settings**    | set playback speed, autoplay, and frame quality                                                                       |
-| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                                   |
-| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                                           |
-| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background                     |
-| **Word boxes**           | each word's box: outline and fill, color and opacity                                                                  |
-| **Heatmap**              | where fixations concentrate, by fixation count or duration                                                            |
-| **Raw gaze**             | the gaze samples as recorded                                                                                          |
-| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                                           |
-| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                                |
-| **Figure**               | screen framing, title and labels, hover fields and legends                                                            |
+| Section                  | What it controls                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| **Presets**              | choose one: **Replay**, **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **My presets**           | save a named preset, apply it to another reading, or share it                                         |
+| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                       |
+| **Compare trials**       | add a second reading over this one, beside it, or below it                                            |
+| **Playback settings**    | set playback speed, autoplay, and frame quality                                                       |
+| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                   |
+| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                           |
+| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background     |
+| **Word boxes**           | each word's box: outline and fill, color and opacity                                                  |
+| **Heatmap**              | where fixations concentrate, by fixation count or duration                                            |
+| **Raw gaze**             | the gaze samples as recorded                                                                          |
+| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                           |
+| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                |
+| **Figure**               | screen framing, title and labels, hover fields and legends                                            |
 
 [All controls → Plot controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#plot-controls) describes every setting in each menu.
 
@@ -142,4 +142,4 @@ You can save each of these to a file and load it again:
 | column mapping and recording setup         | **Edit dataset** → **Download setup file**                               |
 | saved figure designs                       | **My presets** → **Export**                                              |
 
-Keep your source data alongside these files, and load the same dataset before restoring them. In the desktop app or a local install, the app also keeps your datasets, annotations and designs between sessions. See **Data Management** → **Saved work → Your session**.
+Keep your source data alongside these files, and load the same dataset before restoring them. In the desktop app or a local install, the app also keeps your datasets, annotations and designs between sessions. See **Data Management** → **Dataset library**.

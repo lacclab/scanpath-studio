@@ -64,7 +64,7 @@ Yes. Turn on **Stimulus** ▾ → **Text** → **Redact**. Each word becomes a r
 
 ### Will a refresh lose my work?
 
-Local and desktop installs normally save your datasets and settings between visits. Open **Data Management** → **Saved work → Your session** to check whether saving is on. The online demo keeps uploads only for the current session. Before refreshing, [export your annotations and settings](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/#back-up-your-work).
+Local and desktop installs normally save your datasets and settings between visits. Open **Data Management** → **Dataset library** to check whether saving is on. The online demo keeps uploads only for the current session. Before refreshing, [export your annotations and settings](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/#back-up-your-work).
 
 If the files of one saved dataset go missing or are damaged, the rest of the session still comes back. The app names the dataset it could not restore, keeps that saved copy unchanged, and offers **Retry** and **Remove saved copy**. Saved metadata tables that can't be read are kept the same way. If the whole saved copy can't be read, the app opens without it and stops saving over it until you retry or clear it.
 
@@ -72,7 +72,7 @@ If two tabs use the same local recovery folder, edits to different trial annotat
 
 ### How do I stop saving, or delete what is saved?
 
-Start the app with `scanpath-studio run --no-persist` to save nothing. To delete your saved session, open **Data Management** → **Saved work → Your session → Saved session details → Clear saved session…**, or close the app and run `scanpath-studio cache --clear`. That leaves the public datasets you downloaded: delete one with its button under **Dataset downloads**. See [Your data](https://lacclab.github.io/scanpath-studio/about/#your-data) and [Recovery cache](https://lacclab.github.io/scanpath-studio/cli/#cache).
+Start the app with `scanpath-studio run --no-persist` to save nothing. To delete your saved session, open **Data Management** → **Dataset library → Storage settings → Clear saved session…**, or close the app and run `scanpath-studio cache --clear`. That leaves the public datasets you downloaded: delete one with its button in the **Dataset library**. See [Your data](https://lacclab.github.io/scanpath-studio/about/#your-data) and [Recovery cache](https://lacclab.github.io/scanpath-studio/cli/#cache).
 
 ## Help and versions
 

@@ -1,4 +1,4 @@
-# Made with Scanpath Studio 0.55.1. Please cite https://doi.org/10.5281/zenodo.22933884 (BibTeX: sps.cite())
+# Made with Scanpath Studio 0.55.2. Please cite https://doi.org/10.5281/zenodo.22933884 (BibTeX: sps.cite())
 import scanpath_studio as sps
 
 from scanpath_studio.analysis.aggregation import metric_by_trial_index

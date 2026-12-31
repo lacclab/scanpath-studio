@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.1</strong>
+      <strong>Stable documentation &middot; v0.55.2</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -3230,10 +3230,10 @@ corner, or at the end of the replay controls, which appear above the plot while
 <p>If you switch to Essentials while comparing readings, the comparison switch stays available.</p>
 <h3 id="animate-play-the-reading-as-a-video"><span class="sps-icon" data-icon="movie" aria-hidden="true"></span> Playback settings<a class="headerlink" href="#animate-play-the-reading-as-a-video" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/animate.webp" title="Open full size"><img src="../../../assets/screenshots/controls/animate.webp" alt="Playback settings" loading="lazy"></a></p>
-<p>Choose the <strong>Animation</strong> tile to replay the scanpath, or turn on the <strong>Playback</strong> switch under <strong>Modes</strong> to replay whatever
+<p>Choose the <strong>Replay</strong> tile to replay the scanpath, or turn on the <strong>Playback</strong> switch under <strong>Modes</strong> to replay whatever
 layers are on. Use the play and pause buttons and the time slider above the plot. To return to the still figure, choose
 your design's tile (<strong>Scanpath</strong>, <strong>Custom</strong>, …) or turn <strong>Playback</strong> off. While a saved preset replays, choose
-<strong>Animation</strong> again to return to it.
+<strong>Replay</strong> again to return to it.
 On a multipart recording, <strong>Screen time</strong> starts at the first fixation on the
 selected screen. <strong>Screen duration</strong> covers that screen. The elapsed-time axis
 starts at the first fixation of the whole trial. Select a fixation in the data
@@ -3246,10 +3246,10 @@ rows. It stops playback and closes Compare.</p>
 start time. When some or all are missing, the static figure stays, with a note
 that says how many. Choose <strong>Replay with estimated times</strong> to
 estimate them. The choice stays on until you turn off <strong>Start times</strong> →
-<strong>Estimate missing ones</strong> in Playback settings.</p>
+<strong>Estimate missing</strong> in Playback settings.</p>
 <p>When a reading has no start times, the estimate comes from the fixation
 durations: fixations play back to back, or with the pause you set under
-<strong>Fixation gap (ms)</strong>. When only some are missing, the recorded ones stay in
+<strong>Gap (ms)</strong>. When only some are missing, the recorded ones stay in
 place. A missing one between two recorded ones is placed by the durations, with
 the time left over shared equally between the pauses. Start times that are
 incomplete and out of order are not used. The replay labels each estimated
@@ -3260,7 +3260,7 @@ measure or chart uses an estimated one.</p>
 <p>For a saccades-only replay, open <strong>Full</strong>, leave <strong>Saccades</strong> on, and turn
 <strong>Fixations</strong> off. Each line appears when the reading reaches its next fixation.
 Turn on <strong>Raw gaze</strong> to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled <strong>Tracking lost</strong>, even when the whole selected window falls inside a blink. If the reading also has fixations, choose <strong>Gaze samples</strong> or <strong>Fixations</strong> beside the arrows. In a comparison, choose the reading whose samples you want to step through. When a reading has no fixation onsets, they play only once you allow estimated times, from the first sample. Their alignment with the samples is then approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. <strong>Heatmap</strong> is available in static views. For playback and frame stepping from the
-keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <strong>Playback settings</strong> in Full for these controls:</p>
+keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <strong>Playback settings</strong> in Full for these controls. The menu is grouped as below, and a tick box shares its row with its amount. A setting that has no effect right now is grayed, such as an amount whose box is not ticked, or the <strong>Raw gaze</strong> group for a reading without raw gaze.</p>
 <table>
 <thead>
 <tr>
@@ -3274,68 +3274,100 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast.</td>
 </tr>
 <tr>
-<td><strong>Autoplay</strong> → <strong>Play on load</strong></td>
-<td>Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play.</td>
-</tr>
-<tr>
-<td><strong>Gaze history</strong></td>
-<td><strong>Current point</strong> shows the latest position. <strong>Trail</strong> shows the samples from the past 250 ms by default. <strong>Full history</strong> keeps every position reached so far.</td>
-</tr>
-<tr>
-<td><strong>Tracking gaps</strong> → <strong>Hold last point</strong></td>
-<td>For <strong>Current point</strong>, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement.</td>
-</tr>
-<tr>
-<td><strong>Trail length (ms)</strong></td>
-<td>Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval.</td>
-</tr>
-<tr>
-<td><strong>Earlier samples</strong> → <strong>Fade by age</strong></td>
-<td>Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly.</td>
-</tr>
-<tr>
-<td><strong>Current word</strong> → <strong>Highlight</strong></td>
-<td>Highlight the assigned word in place until its fixation ends. The dot stays where the eye landed. Hide Fixations and Saccades to follow the words alone. The highlight clears in gaps and for unassigned fixations. It needs visible, unredacted word labels. In a comparison the word must match the displayed text and box. A brief fixation can fall between GIF or MP4 frames. Use HTML to follow each fixation or step through them. Use <code>v=2&amp;tab=animation&amp;highlight_current_word=1</code> in a link, <code>--animate --highlight-current-word</code> on the command line or <code>highlight_current_word=True</code> in Python.</td>
-</tr>
-<tr>
-<td><strong>Current fixation</strong> → <strong>Grow over its duration</strong></td>
-<td>The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: <code>v=2&amp;grow_fixations=1</code>; command line: <code>--grow-fixations</code>; Python: <code>grow_fixations=True</code>.</td>
-</tr>
-<tr>
-<td><strong>Start size</strong></td>
-<td>How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: <code>v=2&amp;grow_start=0.3</code>; command line: <code>--grow-start 0.3</code>; Python: <code>grow_start=0.3</code>.</td>
-</tr>
-<tr>
-<td><strong>Earlier fixations</strong> → <strong>Fade</strong></td>
-<td>Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: <code>v=2&amp;fade_fixations=1</code>; command line: <code>--fade-fixations</code>; Python: <code>fade_fixations=True</code>.</td>
-</tr>
-<tr>
-<td><strong>Faded opacity</strong></td>
-<td>How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: <code>v=2&amp;fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
-</tr>
-<tr>
-<td><strong>Fixation trail</strong> → <strong>Keep only the last</strong></td>
-<td>Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with <strong>Fade</strong>, which then dims the ones kept. Link: <code>v=2&amp;trail_fixations=1</code>; command line: <code>--trail-fixations</code>; Python: <code>trail_fixations=True</code>.</td>
-</tr>
-<tr>
-<td><strong>Fixations kept</strong></td>
-<td>How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: <code>v=2&amp;trail_length=5</code>; command line: <code>--trail-length 5</code>; Python: <code>trail_length=5</code>.</td>
-</tr>
-<tr>
-<td><strong>Start times</strong> → <strong>Estimate missing ones</strong></td>
-<td>Play fixations that have no recorded start time at an estimated one. Off by default. Link: <code>v=2&amp;estimate_onsets=1</code>; command line: <code>--estimate-onsets</code>; Python: <code>estimate_onsets=True</code>.</td>
-</tr>
-<tr>
-<td><strong>Fixation gap (ms)</strong></td>
-<td>With estimated times, for data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: <code>v=2&amp;fixation_gap_ms=30</code>; command line: <code>--fixation-gap-ms 30</code>; Python: <code>fixation_gap_ms=30</code>.</td>
+<td><strong>Autoplay</strong></td>
+<td>Start playing the replay as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play.</td>
 </tr>
 <tr>
 <td>Timing line, such as <strong>Trial</strong> 12.3 s · <strong>Playback</strong> 6.2 s</td>
 <td>For information only: the trial's reading time, and how long the video runs at this speed. It says so when the time is estimated.</td>
 </tr>
 <tr>
+<td><em>Current gaze</em></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Spotlight</strong> → <strong>Shade the rest</strong></td>
+<td>Shade the whole screen except a circle around the current gaze. The scanpath stays visible over the shade. The circle follows the raw gaze point while <strong>Raw gaze</strong> is shown, and closes during a blink or a tracking gap unless <strong>Hold last point</strong> is on. Otherwise it follows the current fixation. In a comparison each reading has its own circle. Hide Fixations and Saccades to see the spotlight alone. Link: <code>v=2&amp;gaze_spotlight=1</code>; command line: <code>--gaze-spotlight</code>; Python: <code>gaze_spotlight=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Shade the rest</strong> → its slider</td>
+<td>How dark the rest of the screen gets: 0.65 by default, 0 leaves it as it is, 1 is black. Link: <code>v=2&amp;spotlight_shade=0.8</code>; command line: <code>--spotlight-shade 0.8</code>; Python: <code>spotlight_shade=0.8</code>.</td>
+</tr>
+<tr>
+<td><strong>Spotlight</strong> → <strong>Size</strong></td>
+<td>The circle's width as a share of the screen's width: 0.15 by default. Link: <code>v=2&amp;spotlight_size=0.25</code>; command line: <code>--spotlight-size 0.25</code>; Python: <code>spotlight_size=0.25</code>.</td>
+</tr>
+<tr>
+<td><strong>Word</strong> → <strong>Highlight</strong></td>
+<td>Highlight the assigned word in place until its fixation ends. The dot stays where the eye landed. Hide Fixations and Saccades to follow the words alone. The highlight clears in gaps and for unassigned fixations. It needs visible, unredacted word labels. In a comparison the word must match the displayed text and box. A brief fixation can fall between GIF or MP4 frames. Use HTML to follow each fixation or step through them. Use <code>v=2&amp;tab=animation&amp;highlight_current_word=1</code> in a link, <code>--animate --highlight-current-word</code> on the command line or <code>highlight_current_word=True</code> in Python.</td>
+</tr>
+<tr>
+<td><strong>Fixation</strong> → <strong>Grow from size</strong></td>
+<td>The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: <code>v=2&amp;grow_fixations=1</code>; command line: <code>--grow-fixations</code>; Python: <code>grow_fixations=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Grow from size</strong> → its slider</td>
+<td>How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: <code>v=2&amp;grow_start=0.3</code>; command line: <code>--grow-start 0.3</code>; Python: <code>grow_start=0.3</code>.</td>
+</tr>
+<tr>
+<td><em>Earlier fixations</em></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Fade</strong> → <strong>Draw at opacity</strong></td>
+<td>Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: <code>v=2&amp;fade_fixations=1</code>; command line: <code>--fade-fixations</code>; Python: <code>fade_fixations=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Draw at opacity</strong> → its slider</td>
+<td>How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: <code>v=2&amp;fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
+</tr>
+<tr>
+<td><strong>Trail</strong> → <strong>Keep only the last</strong></td>
+<td>Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with <strong>Fade</strong>, which then dims the ones kept. Link: <code>v=2&amp;trail_fixations=1</code>; command line: <code>--trail-fixations</code>; Python: <code>trail_fixations=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Keep only the last</strong> → its number</td>
+<td>How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: <code>v=2&amp;trail_length=5</code>; command line: <code>--trail-length 5</code>; Python: <code>trail_length=5</code>.</td>
+</tr>
+<tr>
+<td><em>Raw gaze</em></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Show</strong></td>
+<td><strong>Current point</strong> shows the latest position. <strong>Trail</strong> shows the samples from the past 250 ms by default. <strong>Full history</strong> keeps every position reached so far.</td>
+</tr>
+<tr>
+<td><strong>Show</strong> → <strong>Trail (ms)</strong></td>
+<td>Set the length of the <strong>Trail</strong> in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval.</td>
+</tr>
+<tr>
+<td><strong>Samples</strong> → <strong>Hold last point</strong></td>
+<td>For <strong>Current point</strong>, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement.</td>
+</tr>
+<tr>
+<td><strong>Samples</strong> → <strong>Fade by age</strong></td>
+<td>Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly.</td>
+</tr>
+<tr>
+<td><em>Timing</em></td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Start times</strong> → <strong>Estimate missing</strong></td>
+<td>Play fixations that have no recorded start time at an estimated one. Off by default. Link: <code>v=2&amp;estimate_onsets=1</code>; command line: <code>--estimate-onsets</code>; Python: <code>estimate_onsets=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Start times</strong> → <strong>Gap (ms)</strong></td>
+<td>With estimated times, for data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: <code>v=2&amp;fixation_gap_ms=30</code>; command line: <code>--fixation-gap-ms 30</code>; Python: <code>fixation_gap_ms=30</code>.</td>
+</tr>
+<tr>
 <td><strong>Smoothness</strong></td>
 <td>How smooth the video is: <strong>Coarse</strong>, <strong>Standard</strong> or <strong>Fine</strong>. More frames play more smoothly but take longer to build. <strong>Coarse</strong> draws a frame every 300 ms of reading, up to 120 frames, <strong>Standard</strong> every 100 ms, up to 360, and <strong>Fine</strong> every 40 ms, up to 900. Moving either slider below makes it <strong>Custom</strong>.</td>
+</tr>
+<tr>
+<td>Frame count</td>
+<td>Shows the number of frames in this replay and the reading time between them.</td>
 </tr>
 <tr>
 <td><strong>Frame timing</strong> → <strong>Frame interval</strong></td>
@@ -3344,10 +3376,6 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <tr>
 <td><strong>Frame timing</strong> → <strong>Frame limit</strong></td>
 <td>The maximum number of frames in the replay. For long trials, frames are spaced farther apart to stay within this limit.</td>
-</tr>
-<tr>
-<td>Frame count</td>
-<td>Shows the number of frames in this replay and the reading time between them.</td>
 </tr>
 </tbody>
 </table>
@@ -3368,7 +3396,7 @@ Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot
 <tbody>
 <tr>
 <td><strong>Layout</strong></td>
-<td><strong>Overlay</strong> both scanpaths, or give each a panel, <strong>Side by side</strong> or <strong>Top &amp; bottom</strong>. In <strong>Animation</strong>, the comparison is an overlay.</td>
+<td><strong>Overlay</strong> both scanpaths, or give each a panel, <strong>Side by side</strong> or <strong>Top &amp; bottom</strong>. In <strong>Replay</strong>, the comparison is an overlay.</td>
 </tr>
 <tr>
 <td><strong>Overlay text</strong> (<strong>Replay text</strong> during playback)</td>
@@ -3555,7 +3583,11 @@ saved:</p>
 <td>Show saccade direction arrows: an arrowhead on each saccade, pointing where the eye went.</td>
 </tr>
 <tr>
-<td><strong>Line and arrow appearance</strong> → <strong>Arrow size</strong></td>
+<td><strong>Line and arrow appearance</strong> → <strong>Arrows</strong> → <strong>Position</strong></td>
+<td>Place each direction arrow at the <strong>Middle</strong> of its saccade, the default, or at its <strong>End</strong>, touching the fixation the saccade lands on. Link: <code>saccade_arrow_position=End</code>; command line: <code>--saccade-arrow-position end</code>; Python: <code>saccade_arrow_position="End"</code>.</td>
+</tr>
+<tr>
+<td><strong>Line and arrow appearance</strong> → <strong>Arrows</strong> → <strong>Size</strong></td>
 <td>Set the saccade arrowhead size.</td>
 </tr>
 </tbody>
@@ -3863,7 +3895,7 @@ annotations, so the person who opens it sees their own. Send them the file from
 </tr>
 <tr>
 <td><strong>Choose axis fields</strong> → horizontal / vertical</td>
-<td>Choose fixation fields or raw gaze measurements. For samples, try pupil size or gaze position against recorded time or sample number. Each layer draws the fields it contains. Screen Y increases downward. <strong>Screen X and Y</strong> restores the stimulus view. Static comparisons overlay both readings on one pair of axes, or use shared ranges in side-by-side or stacked panels. Each reading keeps its own elapsed-time origin. Animation uses screen coordinates.</td>
+<td>Choose fixation fields or raw gaze measurements. For samples, try pupil size or gaze position against recorded time or sample number. Each layer draws the fields it contains. Screen Y increases downward. <strong>Screen X and Y</strong> restores the stimulus view. Static comparisons overlay both readings on one pair of axes, or use shared ranges in side-by-side or stacked panels. Each reading keeps its own elapsed-time origin. A replay uses screen coordinates.</td>
 </tr>
 <tr>
 <td><strong>Titles and ticks</strong></td>
@@ -4112,7 +4144,7 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 <tbody>
 <tr>
 <td><span class="sps-icon" data-icon="edit_note" aria-hidden="true"></span> <strong>Annotations</strong></td>
-<td><span class="sps-icon" data-icon="star" aria-hidden="true"></span> <strong>Favorite</strong></td>
+<td><span class="sps-icon" data-icon="star" aria-hidden="true"></span> <strong>Star</strong></td>
 <td>Choose <strong>Whole trial</strong> or <strong>This screen</strong>, then star it. The trial filter uses whole-trial stars. <strong>Open</strong> in the dataset’s annotations returns to the exact saved screen.</td>
 </tr>
 <tr>
@@ -4158,7 +4190,7 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 <tr>
 <td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong></td>
 <td><strong>Download format</strong></td>
-<td>Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the animation as an HTML, GIF or MP4 video.</td>
+<td>Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the replay as an HTML, GIF or MP4 video.</td>
 </tr>
 <tr>
 <td></td>

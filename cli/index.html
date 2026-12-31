@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.1</strong>
+      <strong>Stable documentation &middot; v0.55.2</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2659,10 +2659,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#flags-animate" class="md-nav__link">
+  <a href="#flags-replay" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Animate
+        Replay
       
     </span>
   </a>
@@ -3252,10 +3252,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#flags-animate" class="md-nav__link">
+  <a href="#flags-replay" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Animate
+        Replay
       
     </span>
   </a>
@@ -4578,6 +4578,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Size of the <code>--saccade-arrows</code> arrowheads, 4–40 px (default: 12).</td>
 </tr>
 <tr>
+<td><code>--saccade-arrow-position</code></td>
+<td><code>middle</code>, <code>end</code></td>
+<td>—</td>
+<td>Where the <code>--saccade-arrows</code> arrowheads sit: at the middle of each saccade (default), or at its end, touching the fixation it lands on.</td>
+</tr>
+<tr>
 <td><code>--saccade-color-mode</code></td>
 <td><code>one-color</code>, <code>forward-regression</code>, <code>by-type</code></td>
 <td>—</td>
@@ -5468,7 +5474,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </tbody>
 </table>
 </div>
-<h3 id="flags-animate">Animate<a class="headerlink" href="#flags-animate" title="Permanent link">&para;</a></h3>
+<h3 id="flags-replay">Replay<a class="headerlink" href="#flags-replay" title="Permanent link">&para;</a></h3>
 <div class="sps-reference-table sps-flag-table">
 <table>
 <thead>
@@ -5484,7 +5490,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--playback-speed</code></td>
 <td><code>X</code></td>
 <td><code>1.0</code></td>
-<td>Animation speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
+<td>Replay speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
 </tr>
 <tr>
 <td><code>--autoplay</code><br><code>--no-autoplay</code></td>
@@ -5557,6 +5563,24 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>N</code></td>
 <td>—</td>
 <td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100 (default: 3; 0 keeps only the current one).</td>
+</tr>
+<tr>
+<td><code>--gaze-spotlight</code><br><code>--no-gaze-spotlight</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--animate</code>: shade the screen except a circle around the current gaze (the raw gaze point with <code>--raw-gaze</code>, else the current fixation).</td>
+</tr>
+<tr>
+<td><code>--spotlight-size</code></td>
+<td><code>SHARE</code></td>
+<td>—</td>
+<td>With <code>--gaze-spotlight</code>: the circle's width as a share of the screen's, 0.02–1 (default: 0.15).</td>
+</tr>
+<tr>
+<td><code>--spotlight-shade</code></td>
+<td><code>SHARE</code></td>
+<td>—</td>
+<td>With <code>--gaze-spotlight</code>: how dark the rest of the screen gets, 0–1 (default: 0.65; 1 is black).</td>
 </tr>
 <tr>
 <td><code>--estimate-onsets</code><br><code>--no-estimate-onsets</code></td>
@@ -6487,7 +6511,8 @@ and the command exits with an error that names it.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profile.csv<span class="w"> </span>--kind<span class="w"> </span>profile<span class="w"> </span>--output<span class="w"> </span>profile.svg
 </code></pre></div>
 <p>For a per-trial trend, use <code>--kind trend</code> with <code>trial_index</code> and <code>value</code>
-columns. The optional <code>sem</code> column supplies the shaded band. For a group
+columns. The optional <code>sem</code> column supplies the shaded band, as <code>lo</code> and <code>hi</code> do
+for a profile. Without them, the chart has no band. For a group
 trend with individual lines, leave <code>participant_id</code> blank on the summary
 rows and fill it on each participant's rows.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>trend.parquet<span class="w"> </span>--kind<span class="w"> </span>trend<span class="w"> </span><span class="se">\</span>
@@ -6504,9 +6529,9 @@ whose ID column is named <code>reader</code>.</p>
 <p>The default range uses the <code>lo</code> and <code>hi</code> columns. For an overview exported
 with <strong>Spread</strong> set to <strong>SD</strong>, add <code>--overview-spread sd</code>. The chart draws the
 mean ± one sample standard deviation from the <code>sd</code> column. A blank SD leaves
-the mean visible without an error bar. For a table with one value per group,
-such as the word counts <code>texts</code> writes, <code>--overview-spread none</code> draws the dots
-alone and needs neither:</p>
+the mean visible without an error bar. For an overview exported with <strong>Spread</strong>
+set to <strong>None</strong>, or a table with one value per group, such as the word counts
+<code>texts</code> writes, <code>--overview-spread none</code> draws the dots alone and needs neither:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>texts.csv
 <a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>texts.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--overview-spread<span class="w"> </span>none<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span>--series-col<span class="w"> </span><span class="s2">"Text ID"</span><span class="w"> </span>--value-col<span class="w"> </span><span class="s2">"# Words"</span><span class="w"> </span>--measure-label<span class="w"> </span><span class="s2">"Number of words"</span><span class="w"> </span><span class="se">\</span>
@@ -6564,7 +6589,7 @@ flag given changes that figure.</p>
 <td><code>--overview-spread</code></td>
 <td><code>range</code>, <code>sd</code>, <code>none</code></td>
 <td>—</td>
-<td>Draw the observed range (lo and hi), mean ± one standard deviation (sd), or the values alone (none), such as each text's number of words.</td>
+<td>Draw the observed range (lo and hi), mean ± one standard deviation (sd), or the values alone (none), such as means without their spread or each text's number of words.</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>
@@ -6998,7 +7023,7 @@ mapping its recipe records. It takes one other dataset; a recipe that stacked se
 <td><code>--annotations</code></td>
 <td><code>ANNOTATIONS</code></td>
 <td>—</td>
-<td>Annotations JSON used for favorites or tag filters.</td>
+<td>Annotations JSON used for star or tag filters.</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>
@@ -7609,7 +7634,7 @@ In Python, use
 </table>
 </div>
 <h2 id="annotations">annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
-<p><code>annotations</code> reads and writes a dataset's annotations: favorites, tags and
+<p><code>annotations</code> reads and writes a dataset's annotations: stars, tags and
 notes on its trials, and flags and tags on its fixations and words. The dataset
 is one you added, or a built-in or public one such as <code>"Sample data"</code>.</p>
 <p><code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management → Annotations →
@@ -7618,12 +7643,12 @@ Export</strong>, or a CSV table with one row per annotated trial. With
 fixation or word instead: its IDs, <code>flagged</code>, <code>tags</code>, and the fixation's
 position, onset, duration and word, or the word's text.</p>
 <p><code>import</code> reads any of these files. A CSV needs <code>participant_id</code> and <code>trial_id</code>,
-and takes <code>screen_id</code>. To annotate trials, give any of <code>favorite</code>, <code>tags</code>
+and takes <code>screen_id</code>. To annotate trials, give any of <code>star</code>, <code>tags</code>
 (separated by <code>;</code>, so a tag can't contain one in a CSV) and <code>note</code>. To annotate
 fixations, add <code>fixation_id</code> (and <code>eye</code>) with <code>flagged</code> or <code>tags</code>; to annotate
 words, <code>word_id</code> with the same. A row that names no screen or eye is on every
 fixation or word with that ID in the trial.</p>
-<p>Importing adds the tags to the ones already there, and a favorite, note or flag
+<p>Importing adds the tags to the ones already there, and a star, note or flag
 in the file replaces the one there; a blank stays as it was. This differs from
 the app's <strong>Import</strong>, which keeps or swaps each annotation whole. <code>--replace</code>
 makes the dataset's annotations exactly the file's: all of them for a <code>.json</code>,
@@ -7780,7 +7805,7 @@ mappings, view settings, saved designs, metadata tables and annotations.
 </tbody>
 </table>
 </div>
-<p>Open <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management → Saved work → Your session</strong> to see the same information. A
+<p>Open <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management → Dataset library</strong> to see the same information. A
 running app writes a new copy at its next change, so clear the cache with the
 app closed.</p>
 <table>

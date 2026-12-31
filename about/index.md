@@ -25,14 +25,14 @@ Show BibTeX and APA
              Berzak, Yevgeni},
   title   = {{Scanpath Studio}},
   year    = {2026},
-  version = {0.55.1},
+  version = {0.55.2},
   doi     = {10.5281/zenodo.22933884},
   url     = {https://doi.org/10.5281/zenodo.22933884},
   license = {GPL-3.0-only},
 }
 ```
 
-Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.55.1) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.55.2) [Computer software]. https://doi.org/10.5281/zenodo.22933884
 
 ## License
 
@@ -53,11 +53,11 @@ With the desktop app or a local install, your recordings stay on your computer a
 A local install (`scanpath-studio`) and the desktop app save your work on your computer, so a refresh or a restart picks up where you left off.
 
 - **What is saved:** the datasets you added, with their column mappings and, for a dataset that keeps one, a compressed copy of the files it was added from, whole, columns it did not keep included ([which keep one](https://lacclab.github.io/scanpath-studio/guides/loading-data/#manage-datasets)); your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The sample data and public datasets are not copied, since they reload from their source.
-- **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the folder set by `SCANPATH_STUDIO_STATE_DIR`. **Data Management** → **Saved work → Your session** lists the saved items. Open **Saved session details** for the folder. You can also check with `scanpath-studio cache`.
+- **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the folder set by `SCANPATH_STUDIO_STATE_DIR`. **Data Management** → **Dataset library** says whether saving is on, and **On disk** gives the size of each dataset. Open **Storage settings** for the folder. You can also check with `scanpath-studio cache`.
 - **How long:** until you clear it. Removing a dataset from the app removes its saved copy.
-- **To clear it:** **Clear saved session…** under **Saved session details**, or close the app and run `scanpath-studio cache --clear`.
+- **To clear it:** **Clear saved session…** under **Storage settings**, or close the app and run `scanpath-studio cache --clear`.
 - **To turn it off:** start the app with `scanpath-studio --no-persist`, or set `SCANPATH_STUDIO_PERSIST=0`.
-- **Downloaded public datasets** remain in their download folders when you clear saved work. **Dataset downloads** lists each one with its size and folder. Its button deletes that download's files, after a confirmation, and leaves anything else in the folder.
+- **Downloaded public datasets** remain in their download folders when you clear the saved session. In the **Dataset library**, a dataset's button deletes its downloaded files, after a confirmation, and leaves anything else in the folder.
 
 The online demo processes uploads on Streamlit Community Cloud and does not save your work between sessions. Before closing or refreshing the tab, export your annotations and settings, and keep your source files ([what to back up](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/#back-up-your-work)). The app itself has no analytics. Community Cloud's surrounding page has its own analytics; see its [privacy policy](https://streamlit.io/privacy-policy).
 

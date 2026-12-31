@@ -15,4 +15,4 @@ For a trial with several screens, tag the whole trial. A tag on one screen does 
 
 \](../../../assets/workflows/favorites_poster.webp)\](../../../assets/workflows/favorites.mp4)
 
-*The recording shows favorites and tags. For the selection above, use the `exclude` tag and **Excluding tags**.*
+*The recording shows stars and tags. For the selection above, use the `exclude` tag and **Excluding tags**.*

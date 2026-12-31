@@ -11,7 +11,6 @@ about its own geometry.
 from __future__ import annotations
 
 import warnings
-from dataclasses import replace
 
 import pandas as pd
 import pytest
@@ -660,16 +659,6 @@ class TestBothPanelsNameTheirDataset:
         meta = self._meta(source=_secondary(), primary_dataset="OneStop")
         assert meta["label_primary"] == f"OneStop{tabs._COMPARE_DATASET_SEP}p1"
         assert meta["label_compare"] == f"PoTeC{tabs._COMPARE_DATASET_SEP}r1"
-
-    def test_a_dataset_with_no_words_names_its_text_by_the_fixations(self):
-        source = _secondary()
-        source = replace(
-            source,
-            words=source.words.iloc[:0],
-            fixations=source.fixations.assign(text_id="he-1"),
-        )
-        meta = self._meta(source=source, primary_dataset="MECO")
-        assert meta["text_id"] == "he-1"
 
     def test_a_stays_bare_when_its_corpus_is_unknown(self):
         """No name to show beats an empty separator dangling off the label."""

@@ -63,15 +63,14 @@ def _citation_of(
 ) -> tuple[str, CorpusCitation]:
     """The paper to cite for ``dataset``, under its key in `CITATIONS`."""
     if dataset.citation is not None:
-        name = dataset.citation_name or f"{corpus.key}_{dataset.variant}"
-        return name, dataset.citation
+        return f"{corpus.key}_{dataset.variant}", dataset.citation
     if corpus.citation is None:
         raise ValueError(f"{corpus.short} names no paper to cite.")
     return corpus.key, corpus.citation
 
 
-#: Every paper ``cite`` can add, by the name it takes: a corpus' key, or
-#: `_citation_of`'s name where its datasets have papers of their own.
+#: Every paper ``cite`` can add, by the name it takes: a corpus' key, with the
+#: dataset's own where each has its paper.
 CITATIONS: Mapping[str, CorpusCitation] = MappingProxyType(
     dict(_citation_of(*found) for found in _DATASETS.values())
 )

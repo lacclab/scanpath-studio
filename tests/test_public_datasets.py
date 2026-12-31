@@ -17,7 +17,6 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.dataio import datasets, onestop, potec
 from scanpath_studio.dataio.corpora import CORPORA
-from scanpath_studio.dataio.meco import MECO
 from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.shared.constants import (
     DATA_CURRENT,
@@ -47,7 +46,6 @@ from tests.conftest import (
 pytestmark = pytest.mark.timeout(240)
 
 ONESTOP_ROW = corpus_row_token("onestop")
-MECO_ROW = corpus_row_token("meco")
 ORDINARY = ONESTOP_REGIME_CHOICES["ordinary"]
 SEEKING = ONESTOP_REGIME_CHOICES["information_seeking"]
 
@@ -215,26 +213,6 @@ class TestOpenAPublicDataset:
         )
 
 
-class TestOneMecoRow:
-    def test_the_library_lists_meco_once_and_asks_for_the_language(
-        self, nothing_downloaded
-    ):
-        at = _boot(view_library=True)
-        rows = _rows(at)
-        assert MECO_ROW in rows.index
-        for dataset in MECO.datasets:
-            assert dataset.choice not in rows.index
-        assert rows.loc[MECO_ROW, "Trials"] == sum(
-            dataset.published_counts["Trials"] for dataset in MECO.datasets
-        )
-        _click(at, _open_key(MECO_ROW))
-        assert armed_dialog(at) == dialogs.ChooseVariant(MECO_ROW)
-        labels = [b.label for b in at.button if str(b.key).startswith("variant_open_")]
-        assert labels == [
-            md_literal(dataset.variant_label) for dataset in MECO.datasets
-        ]
-
-
 class TestOneOneStopRow:
     def test_the_library_lists_onestop_once(self, nothing_downloaded):
         at = _boot(view_library=True)
@@ -257,9 +235,10 @@ class TestOneOneStopRow:
         _click(at, _open_key(ONESTOP_ROW))
         assert armed_dialog(at) == dialogs.ChooseVariant(ONESTOP_ROW)
         labels = [b.label for b in at.button if str(b.key).startswith("variant_open_")]
-        # Each regime's dataset, under the picker's name less the corpus'.
+        # Each regime's dataset, under the name the picker gives it.
         assert labels == [
-            md_literal(dataset.variant_label) for dataset in ONESTOP.datasets
+            md_literal(dataset_registry.picker_name_for(token))
+            for token in ONESTOP_REGIME_CHOICES.values()
         ]
         # Nothing opened yet.
         assert at.session_state["data_source_choice"] == DEMO_CHOICE
@@ -524,7 +503,7 @@ class TestCompareOffersWhatIsHere:
         assert seeking in self._options(at)
 
         row = app.DownloadedDataset(
-            choices=(SEEKING,), name=SEEKING, folder=fetched[0], files={}
+            choice=SEEKING, name=SEEKING, folder=fetched[0], files={}
         )
         monkeypatch.setattr(app, "downloaded_public_datasets", lambda: [row])
         monkeypatch.setattr(

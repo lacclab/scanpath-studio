@@ -172,9 +172,7 @@ documents every field. The ones that need care:
   **Data Management** page. Use it for anything that changes how a figure is
   read, such as reconstructed positions.
 - **`short`** makes the link: `?source=corpus&corpus=<slug>`.
-- **`screen_assumed=True`** marks a screen the corpus doesn't record. Where the
-  datasets had different monitors, give each its own `screen`, and the corpus a
-  `screen_of` that answers the same for the loader keywords `render` is given.
+- **`screen_assumed=True`** marks a screen the corpus doesn't record.
 - **`options`** are the loader keywords `render` offers as `--<corpus>-<flag>`,
   one `LoaderOption` each.
 - **`narrow`** turns the readings a `render` run names into loader keywords, so
@@ -187,10 +185,7 @@ and the `options` that load it, and describe the corpus as a whole in
 `family=CorpusFamily(...)`, with the counts that do not add up over its variants
 (participants, texts). The Dataset library then lists the corpus as one row that
 asks for the variant when it is opened; trials and fixations are summed. Where
-the variants have papers of their own, give the `citation` to the datasets, with
-one `citation_name` for those that share a paper. Where several variants read
-the same files, give them one `download_name`: the library counts that download
-once, and deleting it names it so.
+each variant has its own paper, give the `citation` to the datasets.
 
 ## Licensing
 
@@ -242,7 +237,7 @@ The corpora already there show each part on real data. Each is one file.
 | --- | --- |
 | **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations with **no coordinates**. Their x/y is reconstructed from the character each fixation landed on. |
 | **OneStop** | Picking the right regime × part files out of the OSF release, and keeping the parts of one trial from colliding. The columns themselves are already fine. |
-| **MECO** | A report saved only as an R data file, which `rda.py` reads, and **no word positions**. The loader leaves the words table empty rather than make boxes up, so readings show without their text. Its labs had different monitors: each dataset names its own `screen`. |
+| **MECO** | Reports saved only as R data files, which `rda.py` reads, and **no table of word positions**. The fixation report names the letter each fixation fell on, and the word boxes are worked out from those. |
 
 ### PoTeC: a corpus in one dataset
 

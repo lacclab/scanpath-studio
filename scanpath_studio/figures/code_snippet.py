@@ -54,7 +54,7 @@ from urllib.parse import quote
 
 from ..dataio.column_names import COMPUTED_COLUMNS, ROLE_LABELS, encode_field_list
 from ..dataio.corpora import CORPORA, find_corpus
-from ..dataio.corpus_spec import LoaderOption, NamedReadings, PublicCorpus
+from ..dataio.corpus_spec import LoaderOption, PublicCorpus
 from ..dataio.data_fields import HEADER_KEY
 from ..dataio.item_annotations import ANNOTATED_COLUMNS, TAGS_COLUMN, highlighted_kinds
 from ..dataio.multipart import COMBINED_SCREEN, SCREEN_INDEX
@@ -190,29 +190,19 @@ DEFAULT_OUTPUT = {
 }
 
 
-def source_canvas(
-    kind: str,
-    options: Mapping[str, Any] | None = None,
-    *,
-    participants: tuple[str, ...] = (),
-) -> tuple[int, int] | None:
+def source_canvas(kind: str) -> tuple[int, int] | None:
     """The screen ``render`` assumes for a source when ``--canvas`` is omitted.
 
     One table for both surfaces, so the two flavors of one recipe frame a
     source on the same screen: `render --sample` draws the demo at its real
     2560×1440 monitor, and the Python snippet ``api.figure_code`` writes must
     too, rather than estimate a screen from the data extents. ``None`` means
-    the screen is read off the data. ``options`` are the source's loader
-    keywords, which a corpus of several screens tells them apart by, and
-    ``participants`` the readers drawn, whose files alone ``render`` reads."""
+    the screen is read off the data."""
     if kind == SOURCE_DEMO:
         # The demo is a subset of OneStop, so it shares OneStop's monitor.
         kind = SOURCE_ONESTOP
     if (corpus := find_corpus(kind)) is not None:
-        given = {k: v for k, v in (options or {}).items() if v is not None}
-        narrow = corpus.narrow if participants else None
-        narrowed = narrow(NamedReadings(participants)) if narrow else {}
-        return corpus.screen_for({**narrowed, **given})
+        return corpus.screen
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None

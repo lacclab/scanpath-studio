@@ -96,9 +96,6 @@ def _public_dataset_row(entry: CatalogueEntry) -> list[str]:
         value = entry.counts.get(field)
         return f"{value:,}" if value is not None else "Not reported"
 
-    screen = "Differs by dataset" if entry.screens_differ else "Not reported"
-    if entry.screen:
-        screen = "{} × {} px".format(*entry.screen)
     host = re.sub(r"^https?://(www\.)?", "", entry.link).rstrip("/")
     return [
         f"**{_cell(entry.name)}**",
@@ -106,7 +103,7 @@ def _public_dataset_row(entry: CatalogueEntry) -> list[str]:
         count("Participants"),
         count("Texts"),
         _cell(entry.download_size),
-        screen,
+        "{} × {} px".format(*entry.screen) if entry.screen else "Not reported",
         _cell(entry.provides),
         _cell(entry.license or "Not stated; see its home page"),
         f"[{html.escape(host)}]({entry.link})" if entry.link else "",

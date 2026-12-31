@@ -163,8 +163,6 @@ class CatalogueEntry:
     license: str = ""
     link: str = ""
     screen: tuple[int, int] | None = None
-    #: The datasets declare different screens, so ``screen`` is ``None``.
-    screens_differ: bool = False
 
     @property
     def variant_labels(self) -> dict[str, str]:
@@ -174,18 +172,13 @@ class CatalogueEntry:
         return dict(zip(self.members, self.variants, strict=True))
 
 
-def _screens(specs: Sequence[Mapping[str, Any]]) -> set[tuple[int, int]]:
-    """The recording screens ``specs`` declare."""
-    monitors = [spec["monitor"] for spec in specs if spec.get("monitor")]
-    return {(int(width), int(height)) for width, height in monitors}
-
-
 def _screen(specs: Sequence[Mapping[str, Any]]) -> tuple[int, int] | None:
     """The recording screen every one of ``specs`` declares, else ``None``."""
-    screens = _screens(specs)
+    screens = {tuple(spec["monitor"]) for spec in specs if spec.get("monitor")}
     if len(screens) != 1 or not all(spec.get("monitor") for spec in specs):
         return None
-    return screens.pop()
+    width, height = next(iter(screens))
+    return int(width), int(height)
 
 
 def _entry_text(spec: Mapping[str, Any], key: str) -> str:
@@ -267,7 +260,6 @@ def catalogue_entries(
                 license=_entry_text(about, "license"),
                 link=_entry_text(about, "link"),
                 screen=_screen(specs),
-                screens_differ=len(_screens(specs)) > 1,
             )
         )
     return entries

@@ -7055,7 +7055,7 @@ def _snippet_extra(
         trial=trial,
         screen=str(screen) if screen else None,
         dataset=dataset or None,
-        canvas=_snippet_canvas(canvas, files, participant),
+        canvas=_snippet_canvas(canvas, files),
         window=_requested_window(given.get("fixation_index_range")),
         slot=slot,
         label=str(label) if label else None,
@@ -7065,40 +7065,14 @@ def _snippet_extra(
 
 
 def _snippet_canvas(
-    canvas: tuple[int, int] | None, files: ReadingFiles, participant: str
+    canvas: tuple[int, int] | None, files: ReadingFiles
 ) -> tuple[int, int] | None:
     """The screen of a reading of another dataset: the one given, else the one
     its dataset was recorded on, when ``figure_code`` names it by ``source``."""
     from .figures.code_snippet import source_canvas
 
-    canvas = canvas or source_canvas(
-        files.loader,
-        files.loader_options,
-        participants=(participant,) if participant else (),
-    )
+    canvas = canvas or source_canvas(files.loader)
     return (int(canvas[0]), int(canvas[1])) if canvas else None
-
-
-def _snippet_source_screen(
-    source: str,
-    source_options: Mapping[str, Any] | None,
-    participant: str,
-    compared: str | None,
-    extras: Iterable[ComparedReading],
-) -> tuple[int, int] | None:
-    """The screen A's dataset was recorded on, told by the readers drawn from it:
-    ``participant``, ``compared`` (B, when it is of A's dataset) and the
-    ``extras`` that name no dataset of their own."""
-    from .figures.code_snippet import source_canvas
-
-    readers = [
-        participant,
-        *(() if compared is None else (compared,)),
-        *(extra.participant for extra in extras if not extra.dataset),
-    ]
-    return source_canvas(
-        source, source_options, participants=tuple(readers) if participant else ()
-    )
 
 
 def _only_needed_samples(files: ReadingFiles) -> ReadingFiles:
@@ -7322,11 +7296,7 @@ def figure_code(
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
-        # A static figure draws no B, so its reader says nothing of the screen.
-        b_of_a = compare if kind != "static" and not compare_dataset else None
-        canvas_size = _snippet_source_screen(
-            source, source_options, participant, b_of_a and str(b_of_a[0]), extras
-        )
+        canvas_size = _snippet.source_canvas(source)
     target = (
         _snippet.Comparison(
             b=ComparedReading(
@@ -7334,9 +7304,7 @@ def figure_code(
                 trial=str(compare[1]) if compare is not None else "",
                 screen=None if compare_screen is None else str(compare_screen),
                 dataset=str(compare_dataset) or None,
-                canvas=_snippet_canvas(
-                    compare_canvas, files_b, str(compare[0]) if compare else ""
-                )
+                canvas=_snippet_canvas(compare_canvas, files_b)
                 if compare_dataset
                 else None,
                 files=files_b,
@@ -8743,7 +8711,7 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
         format: ``"bibtex"``, ``"apa"``, ``"ris"`` (Zotero, Mendeley, EndNote),
             ``"csl-json"``, or ``"credit"`` — one sentence to paste into a figure
             caption.
-        corpus: A public corpus, such as ``"onestop"`` or ``"meco_l1_wave1"``, to add
+        corpus: A public corpus, such as ``"onestop"``, to add
             its citation after the software's; ``None`` for the software alone. An
             unknown name's error lists them all.
 

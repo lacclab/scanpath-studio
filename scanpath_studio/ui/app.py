@@ -1132,19 +1132,14 @@ def render_cache_recovery_notice(
 
 @dataclass(frozen=True)
 class DownloadedDataset:
-    """The download of one or more public datasets on this computer."""
+    """A public dataset whose files are on this computer."""
 
-    choices: tuple[str, ...]  # the registry labels of the datasets that read it
-    name: str  # its ``download_name``, else its dataset's as the picker shows it
+    choice: str  # its registry label
+    name: str  # as the source picker shows it
     folder: str
     #: The files its download wrote, with their sizes in bytes; another
     #: download may use some of them too.
     files: Mapping[Path, int]
-
-    @property
-    def choice(self) -> str:
-        """The dataset that stands for the download: the first that reads it."""
-        return self.choices[0]
 
 
 def _file_size(path: Path) -> int:
@@ -1160,9 +1155,7 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
     Every downloadable registry entry whose files are here, with the files its
     download wrote (``download_files``) — never the rest of its folder, which
     may hold anything else the user keeps there. The OneStop regimes read the
-    same all-regimes reports, so two entries can name the same file. Datasets
-    that read exactly the same files (a MECO wave's languages) are one
-    download, listed once under their ``download_name``.
+    same all-regimes reports, so two entries can name the same file.
 
     Empty where the app may not touch local folders — the files there are the
     server's, not this computer's. Path stats only, never a read, and those
@@ -1183,28 +1176,22 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
     known = st.session_state.get(DOWNLOADS_KEY)
     if isinstance(known, tuple) and known[0] == here:
         return cast("list[DownloadedDataset]", known[1])
-    rows: dict[tuple[str, frozenset[Path]], DownloadedDataset] = {}
+    rows = []
     for choice, folder in here:
         try:
             files = {p: _file_size(p) for p in registry[choice]["download_files"]()}
         except MANIFEST_ERRORS:
             continue
-        download = (folder, frozenset(files))
-        if (row := rows.get(download)) is not None:
-            rows[download] = replace(row, choices=(*row.choices, choice))
-            continue
-        rows[download] = DownloadedDataset(
-            choices=(choice,),
-            name=str(
-                registry[choice].get("download_name")
-                or picker_name_for(choice, registry)
-            ),
-            folder=folder,
-            files=files,
+        rows.append(
+            DownloadedDataset(
+                choice=choice,
+                name=picker_name_for(choice, registry),
+                folder=folder,
+                files=files,
+            )
         )
-    downloads = list(rows.values())
-    st.session_state[DOWNLOADS_KEY] = (here, downloads)
-    return downloads
+    st.session_state[DOWNLOADS_KEY] = (here, rows)
+    return rows
 
 
 def _all_files(rows: Iterable[DownloadedDataset]) -> dict[Path, int]:
@@ -1222,13 +1209,12 @@ def _delete_downloads(name: str, choices: Collection[str]) -> None:
     wrote, except those a download that stays uses too.
 
     The files are looked up again rather than taken from the dialog's run, so
-    one that another download has come to share since is kept. Looking again can
-    also find more datasets that read a download, so any of them names it."""
+    one that another download has come to share since is kept."""
     from scanpath_studio.dataio import datasets
 
     forget_files_present()
     rows = downloaded_public_datasets()
-    going = [row for row in rows if not set(choices).isdisjoint(row.choices)]
+    going = [row for row in rows if row.choice in choices]
     if not going:
         st.session_state[DOWNLOAD_DELETED_KEY] = (name, 0, "it is not here")
         return
@@ -1290,7 +1276,7 @@ def _delete_download_dialog(token: str) -> None:
         st.markdown("This dataset is no longer on this computer.")
         return
     corpus = _library_corpus(token)
-    name = corpus.short if corpus is not None and len(rows) > 1 else rows[0].name
+    name = corpus.short if corpus is not None else rows[0].name
     names = {row.choice: row.name for row in rows}
     going = rows
     if len(rows) > 1:
@@ -5930,8 +5916,7 @@ def _choose_variant_dialog(choice: dialogs.ChooseVariant) -> None:
             vertical_alignment="center",
         )
         clicked = line.button(
-            # The corpus is named above, and a long name wraps the row.
-            md_literal(dataset_display_name(member).removeprefix(f"{corpus.short} · ")),
+            md_literal(dataset_display_name(member)),
             key=f"variant_open_{_dataset_row_slug(member)}",
             width="stretch",
             help=str((about.get(member) or {}).get("description") or ""),

@@ -4195,18 +4195,17 @@ def _named_readings(args: argparse.Namespace) -> NamedReadings:
 def _render_corpus(args: argparse.Namespace, *, corpus: PublicCorpus) -> _RenderTables:
     options = _corpus_flags(args, corpus)
     narrowed = corpus.narrow(_named_readings(args)) if corpus.narrow else {}
-    loaded = {**narrowed, **options}
     try:
         data = corpus.load(
             getattr(args, corpus.key),
-            **loaded,
+            **{**narrowed, **options},
             download=corpus.downloads(options),
             names="canonical",
         )
     except (ValueError, FileNotFoundError, OSError) as exc:
         raise SystemExit(str(exc)) from exc
     words, fixations = data
-    return words, fixations, dict(data.column_names), corpus.screen_for(loaded)
+    return words, fixations, dict(data.column_names), corpus.screen
 
 
 def _render_multipleye(args: argparse.Namespace) -> _RenderTables:

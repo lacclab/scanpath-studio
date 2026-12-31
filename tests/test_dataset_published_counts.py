@@ -29,7 +29,6 @@ from scanpath_studio.dataio.data import (
     text_ids,
 )
 from scanpath_studio.dataio.data_fields import TableKind
-from scanpath_studio.dataio.meco import MECO
 from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.dataio.synthetic import load_synthetic_data
 from scanpath_studio.shared.constants import (
@@ -484,7 +483,6 @@ class TestWhatTheDataPageSays:
         }
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
-            # MECO publishes no word positions; the note says its text isn't drawn.
-            *(dataset.choice for dataset in MECO.datasets),
+            "MECO — L2 · Wave 1",
             DEMO_CHOICE,
         }

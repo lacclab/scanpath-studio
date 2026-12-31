@@ -1,386 +1,210 @@
 """MECO, the Multilingual Eye-movement Corpus (`meco.load_meco`).
 
-MECO publishes popEye's fixation report as an R file, and no word positions.
-These tests hand the loader small reports and check the keys it gives readings,
-the quirks of the real reports it cleans up (texts numbered from 0, rows saved
-twice, rows out of time order), and that it adds nothing the release lacks.
+The release is popEye's reports as R files, with no table of word positions.
+These tests hand the loader small reports laid out by hand, and check the word
+boxes it reads from the letters, the measures it takes over, and the reports'
+quirks it cleans up (rows saved twice, rows out of time order).
 """
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import cli
-from scanpath_studio.api import RECORDED_SCREEN_ATTR
-from scanpath_studio.dataio import corpora, meco
-from scanpath_studio.dataio.experimental_setup import Provenance
-from scanpath_studio.figures import code_snippet, view_links
-from scanpath_studio.ui import dataset_registry, dataset_setup
+from scanpath_studio.dataio import meco, rda
 
-RELEASE = "l1_wave1"
-LINES = {1: ["The", "cat", "sat"], 2: ["It", "was", "fun"]}
+#: One text on two lines, by the y of each line's middle, and the letter of its
+#: line each word starts at. A word broken at a hyphen is two, with no blank
+#: between them.
+LINES = {101.0: ["The", "wood-", "based"], 150.0: ["It", "was"]}
+FIRST_LETTERS = {"The": 1, "wood-": 5, "based": 10, "It": 1, "was": 4}
 
 
-def _report(lab: str, readers: list[str], *, first_item: int) -> pd.DataFrame:
-    """A popEye fixation report: one fixation on every word."""
-    words = [(line, word) for line, row in LINES.items() for word in row]
-    rows = [
-        {
-            "uniform_id": reader,
-            "lang": lab,
-            "itemid": first_item,
-            "trialid": 3,
-            "fixid": n,
-            "start": n * 250,
-            "stop": n * 250 + 200,
-            "dur": 200,
-            "xs": 100.0 + 40 * n,
-            "ys": 200.0 + 50 * line,
-            "xn": 101.0 + 40 * n,
-            "yn": 198.0 + 50 * line,
-            "line": line,
-            "ianum": n,
-            "ia": word,
-        }
-        for reader in readers
-        for n, (line, word) in enumerate(words, start=1)
+def _report(lab: str, reader: str, *, letter: int = 15) -> pd.DataFrame:
+    """One reader's fixations: on the second letter of every word, then on the
+    blank before "was"."""
+    rows = []
+    placed = [
+        (number, y, word)
+        for number, (y, word) in enumerate(
+            ((y, word) for y, row in LINES.items() for word in row), start=1
+        )
     ]
+    for fixid, (number, y, word) in enumerate([*placed, placed[-1]], start=1):
+        land = 0 if fixid > len(placed) else 2
+        on_line = FIRST_LETTERS[word] + land - 1
+        rows.append(
+            {
+                "uniform_id": reader,
+                "lang": lab,
+                "itemid": 3,
+                "trialid": 1,
+                "fixid": fixid,
+                "start": fixid * 250.0,
+                "dur": 200.0,
+                "xs": 100.0 + letter * (on_line - 0.5) + 2,
+                "ys": y + 7,
+                "xn": 100.0 + letter * (on_line - 0.5),
+                "yn": y,
+                "ym": y,
+                "line": 1.0 if y == 101 else 2.0,
+                "line.let": float(on_line),
+                "ianum": float(number),
+                "ia": word,
+                "word.land": float(land),
+            }
+        )
     return pd.DataFrame(rows)
 
 
 @pytest.fixture
-def rda_reads() -> list[str]:
-    """The R files a test's loads read, by name, in order."""
-    return []
+def report() -> pd.DataFrame:
+    """Three readers of two labs, one saved twice, out of time order."""
+    readers = [
+        _report("en", "en_1"),
+        _report("en", "en_2"),
+        _report("en", "en_2"),
+        _report("du", "du_1", letter=16),
+    ]
+    return pd.concat(readers).sample(frac=1.0, random_state=0).reset_index(drop=True)
 
 
 @pytest.fixture
-def meco_root(tmp_path, monkeypatch, rda_reads):
-    """A folder holding one release's report, read as the frame above.
-
-    The English lab numbers its text from 1; the Hebrew one, as wave 2's labs
-    do, from 0, and one of its readers' rows are all saved twice."""
-    spec = meco.MECO_RELEASES[RELEASE]
-    fixations = pd.concat(
-        [
-            _report("en", ["en_1", "en_2"], first_item=1),
-            _report("he", ["he_1"], first_item=0),
-            _report("he", ["he_1"], first_item=0),
-        ],
-        ignore_index=True,
+def word_report() -> pd.DataFrame:
+    """One reader's word report: "The" read for 200 ms, "wood-" never fixated.
+    Its rows are saved twice, and MECO has none for the other readers."""
+    rows = pd.DataFrame(
+        {
+            "uniform_id": "en_1",
+            "itemid": "3",
+            "wordnum": [1.0, 2.0],
+            **{name: [200.0, None] for name in meco._MECO_MEASURES.values()},
+            "nfix": [1.0, None],
+            "firstrun.skip": [0.0, 1.0],
+        }
     )
-    # Saved out of time order, as the real reports are.
-    fixations = fixations.sample(frac=1.0, random_state=0).reset_index(drop=True)
-    (tmp_path / spec.fixations_file).write_bytes(b"")
+    return pd.concat([rows, rows], ignore_index=True)
 
-    def read(path: Path) -> pd.DataFrame:
-        rda_reads.append(path.name)
-        return fixations.copy()
 
-    monkeypatch.setattr(meco, "_read_meco_rda", read)
+@pytest.fixture
+def meco_root(tmp_path, monkeypatch, report, word_report):
+    """A folder holding the two reports, read as the frames above."""
+    frames = {meco._MECO_FIXATIONS: report, meco._MECO_WORDS: word_report}
+    for name in frames:
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(rda, "read_rda", lambda path: {"df": frames[path.name].copy()})
     return tmp_path
 
 
-class TestOnlyWhatIsPublished:
-    def test_no_word_box_is_made_up(self, meco_root):
-        words, _ = meco.load_meco(meco_root, release=RELEASE)
-        assert words.empty
-
-    def test_fixations_are_where_they_were_recorded(self, meco_root):
-        """``xs``/``ys``, not popEye's corrected ``xn``/``yn``."""
-        _, raw = meco.meco_raw_frames(meco_root, release=RELEASE)
-        _, fixations = meco.load_meco(meco_root, release=RELEASE, names="canonical")
-        assert fixations["x"].tolist() == raw["xs"].tolist()
-        assert fixations["y"].tolist() == raw["ys"].tolist()
-
-    def test_popeyes_word_line_and_corrected_position_are_kept(self, meco_root):
-        _, fixations = meco.load_meco(meco_root, release=RELEASE, names="canonical")
-        reading = fixations[fixations["trial_id"] == "en_1-1"]
-        assert reading["ia"].tolist() == [w for row in LINES.values() for w in row]
-        assert {"line", "xn", "yn"} <= set(reading.columns)
-
-    def test_a_reading_draws_without_a_words_table(self, meco_root):
-        words, fixations = meco.load_meco(meco_root, release=RELEASE)
-        figure = sps.plot_scanpath(words, fixations, "en_1", "en_1-1")
-        drawn = next(trace for trace in figure.data if trace.name == "Fixations")
-        assert len(drawn.x) == sum(map(len, LINES.values()))
+def _boxes(words: pd.DataFrame, trial: str) -> dict[str, tuple[float, ...]]:
+    rows = words[words["trial"] == trial].set_index("ia")
+    return {
+        str(word): tuple(row)
+        for word, row in rows[["left", "right", "top", "bottom"]].iterrows()
+    }
 
 
-class TestScreens:
-    """The monitor each lab's paper gives, where its readings can be drawn on it."""
+class TestWordBoxes:
+    def test_a_box_spans_its_words_letters_and_its_line(self, meco_root):
+        words, _ = meco.meco_raw_frames(meco_root)
+        assert _boxes(words, "en_1-3") == {
+            "The": (100, 145, 76.5, 125.5),
+            "wood-": (160, 235, 76.5, 125.5),
+            "based": (235, 310, 76.5, 125.5),
+            "It": (100, 130, 125.5, 174.5),
+            "was": (145, 190, 125.5, 174.5),
+        }
 
-    @staticmethod
-    def _declared(choice: str) -> tuple[tuple[int, int], Provenance]:
-        spec = dataset_registry.public_dataset_registry()[choice]
-        return spec["monitor"], dataset_setup.declared_screen_provenance(choice)
+    def test_the_dutch_labs_letters_are_16_px_wide(self, meco_root):
+        words, _ = meco.meco_raw_frames(meco_root)
+        assert _boxes(words, "du_1-3")["based"][:2] == (100 + 9 * 16, 100 + 14 * 16)
 
-    @pytest.mark.parametrize(
-        ("name", "screen"),
-        [
-            ("Hebrew · Wave 1", (1920, 1080)),
-            ("Russian · Wave 1", (1600, 1024)),
-            ("Chinese (simplified) · Wave 2", (1024, 768)),
-            ("Serbian · Wave 2", (1280, 1024)),
-        ],
-    )
-    def test_a_published_monitor_reads_as_measured(self, name, screen):
-        assert self._declared(f"MECO — {name}") == (screen, Provenance.MEASURED)
+    def test_every_fixation_on_a_letter_is_in_its_words_box(self, meco_root):
+        words, fixations = meco.meco_raw_frames(meco_root)
+        on_letter = fixations[fixations["word.land"] >= 1]
+        placed = on_letter.merge(words, on=["trial", "ianum"])
+        assert len(placed) == 3 * 5
+        assert placed["xn"].between(placed["left"], placed["right"]).all()
 
-    @pytest.mark.parametrize(
-        "name",
-        [
-            "German · Wave 2",  # two labs, two monitors
-            "Basque · Wave 2",  # its published monitor is narrower than its text
-            "L2 English · Wave 1",
-            "L2 English · Wave 2",
-        ],
-    )
-    def test_where_no_one_monitor_is_theirs_it_reads_as_assumed(self, name):
-        assert self._declared(f"MECO — {name}") == (
-            meco.MECO_CANVAS,
-            Provenance.ASSUMED,
-        )
-        spec = dataset_registry.public_dataset_registry()[f"MECO — {name}"]
-        assert "1920 × 1080" in spec["reading_note"]
+    def test_a_report_that_places_a_word_twice_is_refused(self, meco_root, report):
+        report.loc[report["ia"] == "The", "line.let"] += [0, 0, 0, 1]
+        with pytest.raises(ValueError, match="more than one position"):
+            meco.meco_raw_frames(meco_root)
 
-    @pytest.mark.parametrize(
-        ("release", "labs", "screen"),
-        [
-            ("l1_wave1", ["ru"], (1600, 1024)),
-            ("l1_wave1", ["ru", "en"], (1920, 1080)),
-            ("l1_wave1", None, (1920, 1080)),
-            ("l1_wave2", ["ge_zu"], (1280, 1024)),
-            ("l1_wave2", ["ge_po", "ge_zu"], (1920, 1080)),
-            ("l2_wave1", ["ru"], (1600, 1024)),
-            # Published narrower than its recorded text.
-            ("l2_wave2", ["se"], (1920, 1080)),
-        ],
-    )
-    def test_a_load_is_drawn_on_its_datasets_screen(self, release, labs, screen):
-        options = {"root": "data/MECO", "release": release, "labs": labs}
-        assert meco.MECO.screen_for(options) == screen
-        assert code_snippet.source_canvas("meco", options) == screen
 
-    def test_a_loaded_reading_carries_its_labs_screen(self, meco_root, monkeypatch):
-        monkeypatch.setitem(meco._OTHER_MONITORS[RELEASE], "he", (1024, 768))
-        for labs in (["he"], iter(["he"])):
-            for frame in meco.load_meco(meco_root, release=RELEASE, labs=labs):
-                assert frame.attrs[RECORDED_SCREEN_ATTR] == (1024, 768)
+class TestMeasures:
+    def test_a_words_measures_are_the_word_reports(self, meco_root):
+        words, _ = meco.load_meco(meco_root, names="canonical")
+        read = words[words["trial_id"] == "en_1-3"].set_index("text")
+        assert len(read) == 5
+        assert read.loc["The", "total_fixation_duration_ms"] == 200
+        assert read.loc["The", "n_fixations"] == 1
 
-    def test_a_snippet_and_render_agree_on_the_screen(self, meco_root, monkeypatch):
-        """Both narrow the load to the lab of the reader named."""
-        monkeypatch.setitem(meco._OTHER_MONITORS[RELEASE], "he", (1024, 768))
-        code = sps.figure_code(
-            source="meco",
-            source_options={"root": str(meco_root), "release": RELEASE},
-            participant="he_1",
-            trial="he_1-1",
-        )
-        assert "(1024, 768)" in code
-        out = meco_root / "he.html"
-        argv = ["render", "--meco", str(meco_root), "-p", "he_1", "-t", "he_1-1"]
-        assert not cli.main([*argv, "-o", str(out)])
-        assert '"range":[0,1024]' in out.read_text(encoding="utf-8")
+    def test_a_word_never_fixated_was_read_for_0_ms(self, meco_root):
+        words, _ = meco.load_meco(meco_root, names="canonical")
+        read = words[words["trial_id"] == "en_1-3"].set_index("text")
+        skipped = read.loc["wood-"]
+        assert skipped["total_fixation_duration_ms"] == skipped["n_fixations"] == 0
+        assert skipped["first_pass_skip_flag"] == 1
+        assert pd.isna(skipped["first_fixation_duration_ms"])
 
-    def test_a_compared_reading_keeps_its_labs_screen(self):
-        """A Russian reader compared with the sample data is drawn on the
-        Russian lab's monitor, as B and as C."""
-        russian = {"source": "meco", "root": "data/MECO", "release": RELEASE}
-        code = sps.figure_code(
-            kind="comparison",
-            participant="l7_183",
-            trial="l7_183_2_1_1_Ele",
-            compare=("ru_1", "ru_1-1"),
-            compare_source_options=russian,
-            compare_extras=[{"trial": ("ru_2", "ru_2-1"), "source_options": russian}],
-        )
-        assert code.count("canvas_width=1600") == 2
-
-    @pytest.mark.parametrize(
-        ("kind", "others", "screen"),
-        [
-            ("comparison", ["ru_2"], (1600, 1024)),
-            ("comparison", ["en_1"], (1920, 1080)),
-            ("comparison", ["ru_2", "en_1"], (1920, 1080)),
-            ("static", ["en_1"], (1600, 1024)),  # draws no B
-        ],
-    )
-    def test_the_readers_drawn_from_one_load_decide_its_screen(
-        self, kind, others, screen
-    ):
-        """Readers of labs with different monitors share the usual screen."""
-        b, *extras = [(reader, f"{reader}-1") for reader in others]
-        code = sps.figure_code(
-            kind=kind,
-            source="meco",
-            source_options={"root": "data/MECO", "release": RELEASE},
-            participant="ru_1",
-            trial="ru_1-1",
-            compare=b,
-            compare_extras=extras,
-        )
-        assert f"canvas_size={screen}" in code
-
-    def test_the_screen_of_an_unknown_release_is_refused(self):
-        with pytest.raises(ValueError, match="release must be one of"):
-            meco.MECO.screen_for({"release": "l3"})
+    def test_a_reading_without_measures_has_none(self, meco_root):
+        words, _ = meco.load_meco(meco_root, names="canonical")
+        unread = words[words["trial_id"] == "en_2-3"]
+        assert len(unread) == 5
+        assert unread["total_fixation_duration_ms"].isna().all()
 
 
 class TestReadings:
-    def test_a_text_is_the_lab_and_item_numbered_from_one(self, meco_root):
-        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)
-        assert set(fixations["text_id"]) == {"en-1", "he-1"}
-
     def test_a_trial_is_the_reader_and_the_text(self, meco_root):
-        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)
-        assert set(fixations["trial"]) == {"en_1-1", "en_2-1", "he_1-1"}
+        _, fixations = meco.load_meco(meco_root, names="canonical")
+        assert set(fixations["trial_id"]) == {"en_1-3", "en_2-3", "du_1-3"}
+        assert set(fixations["text_id"]) == {"3"}
 
-    def test_the_session_position_is_not_kept_as_a_key(self, meco_root):
-        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)
-        assert "trialid" not in fixations and "itemid" not in fixations
+    def test_fixations_are_where_they_were_recorded(self, meco_root):
+        """``xs``/``ys``, not popEye's corrected ``xn``/``yn``."""
+        _, raw = meco.meco_raw_frames(meco_root)
+        _, fixations = meco.load_meco(meco_root, names="canonical")
+        assert fixations["x"].tolist() == raw["xs"].tolist()
+        assert fixations["y"].tolist() == raw["ys"].tolist()
 
-    def test_rows_saved_twice_are_kept_once(self, meco_root):
-        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)
-        per_reader = fixations.groupby("uniform_id").size()
-        assert per_reader["he_1"] == per_reader["en_1"]
+    def test_the_lab_and_the_corrected_position_are_kept(self, meco_root):
+        _, fixations = meco.load_meco(meco_root)
+        assert {"lang", "xn", "yn"} <= set(fixations.columns)
 
-    def test_each_reading_is_in_time_order(self, meco_root):
-        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)
-        for _, reading in fixations.groupby("trial"):
-            assert reading["fixid"].is_monotonic_increasing
-            assert reading["start"].is_monotonic_increasing
+    def test_rows_saved_twice_are_kept_once_and_in_time_order(self, meco_root):
+        _, fixations = meco.load_meco(meco_root, names="canonical")
+        for _, reading in fixations.groupby("trial_id"):
+            assert reading["fixation_id"].tolist() == [1, 2, 3, 4, 5, 6]
+            assert reading["timestamp_ms"].is_monotonic_increasing
+
+    def test_a_reading_draws_with_its_text(self, meco_root):
+        words, fixations = meco.load_meco(meco_root)
+        figure = sps.plot_scanpath(words, fixations, "du_1", "du_1-3")
+        drawn = next(trace for trace in figure.data if trace.name == "Fixations")
+        assert len(drawn.x) == 6
+        assert "wood-" in figure.to_json()
 
 
-class TestLoading:
-    def test_the_second_load_reads_the_table_the_first_built(
-        self, meco_root, rda_reads
-    ):
-        first = meco.meco_raw_frames(meco_root, release=RELEASE)
-        reads = list(rda_reads)
-        second = meco.meco_raw_frames(meco_root, release=RELEASE)
-        assert rda_reads == reads  # no R file read again
-        pd.testing.assert_frame_equal(first[1], second[1], check_dtype=False)
-
-    def test_a_built_table_is_one_of_the_releases_files(self, meco_root):
-        meco.meco_raw_frames(meco_root, release=RELEASE)
-        names = {p.name for p in meco.meco_files(meco_root, release=RELEASE)}
-        assert meco._meco_table_path(meco_root, RELEASE).name in names
-        assert meco.MECO_RELEASES[RELEASE].fixations_file in names
-
-    def test_a_replaced_report_builds_the_table_again(self, meco_root, rda_reads):
-        meco.meco_raw_frames(meco_root, release=RELEASE)
-        first_build = set(meco._meco_built_tables(meco_root, RELEASE))
-        report = meco_root / meco.MECO_RELEASES[RELEASE].fixations_file
-        report.write_bytes(b"another version")
-        reads = len(rda_reads)
-        meco.meco_raw_frames(meco_root, release=RELEASE)
-        assert len(rda_reads) > reads  # read from R again
-        rebuilt = set(meco._meco_built_tables(meco_root, RELEASE))
-        assert len(rebuilt) == 1 and not rebuilt & first_build
-
-    def test_a_new_app_release_builds_the_table_again(self, meco_root, monkeypatch):
-        import scanpath_studio
-
-        before = meco._meco_table_path(meco_root, RELEASE)
-        monkeypatch.setattr(scanpath_studio, "__release__", "99.0.0")
-        assert meco._meco_table_path(meco_root, RELEASE) != before
-
-    def test_labs_narrows_the_load(self, meco_root):
-        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE, labs=["he"])
-        assert set(fixations["lang"]) == {"he"}
-
-    def test_an_unknown_lab_is_refused(self, meco_root):
-        with pytest.raises(ValueError, match="Unknown MECO labs"):
-            meco.meco_raw_frames(meco_root, release=RELEASE, labs=["xx"])
-
-    def test_no_lab_at_all_is_refused(self, meco_root):
-        with pytest.raises(ValueError, match="names no MECO lab"):
-            meco.meco_raw_frames(meco_root, release=RELEASE, labs=[])
-
-    def test_a_missing_release_says_how_to_get_it(self, tmp_path):
+class TestFiles:
+    def test_a_missing_report_says_how_to_get_it(self, tmp_path):
+        (tmp_path / meco._MECO_FIXATIONS).write_bytes(b"")
+        assert not meco.meco_present(tmp_path)
+        assert meco.meco_files(tmp_path) == [tmp_path / meco._MECO_FIXATIONS]
         with pytest.raises(FileNotFoundError, match="download=True"):
-            meco.meco_raw_frames(tmp_path, release="l2_wave1")
+            meco.load_meco(tmp_path)
 
-    def test_an_unknown_release_is_refused(self, tmp_path):
-        with pytest.raises(ValueError, match="release must be one of"):
-            meco.meco_present(tmp_path, release="l3")
-
-    def test_load_meco_gives_frames_ready_to_plot(self, meco_root):
-        _, fixations = meco.load_meco(meco_root, release=RELEASE, names="canonical")
-        assert {"participant_id", "trial_id", "x", "y", "duration_ms"} <= set(
-            fixations.columns
-        )
-        assert fixations["participant_id"].nunique() == 3
-
-    def test_the_download_fetches_the_pinned_report_once(self, tmp_path, monkeypatch):
+    def test_the_download_fetches_each_pinned_report_once(self, tmp_path, monkeypatch):
         fetched = []
 
         def fetch(url, dest, *, detail, size):
             fetched.append((url, size))
-            dest.write_bytes(b"x")
+            dest.write_bytes(b"")
 
         monkeypatch.setattr(meco, "fetch_to_file", fetch)
-        meco.download_meco(tmp_path, release="l2_wave2")
-        meco.download_meco(tmp_path, release="l2_wave2")
-        spec = meco.MECO_RELEASES["l2_wave2"]
-        assert fetched == [(spec.fixations.url, spec.fixations.size)]
-        assert meco.meco_present(tmp_path, release="l2_wave2")
-
-
-class TestTheCatalogue:
-    def test_a_dataset_is_one_language_of_an_l1_wave_or_a_whole_l2_wave(self):
-        labs = {
-            release: [
-                lab
-                for dataset in meco.MECO.datasets
-                if dataset.options["release"] == release
-                for lab in dataset.options.get("labs", ())
-            ]
-            for release in meco.MECO_RELEASES
-        }
-        # Every lab the release holds, each in one dataset.
-        assert " ".join(sorted(labs["l1_wave1"])) == (
-            "du ee en fi ge gr he it ko no ru sp tr"
-        )
-        assert " ".join(sorted(labs["l1_wave2"])) == (
-            "ba bp ch_s ch_t da en_uk ge_po ge_zu hi_iiith hi_iitk ic no ru_mo se "
-            "sp_ch tr"
-        )
-        assert labs["l2_wave1"] == labs["l2_wave2"] == []
-
-    def test_the_datasets_are_stored_under_names_that_never_change(self):
-        """Links, settings files and annotations carry both."""
-        slugs = view_links.corpus_slugs(dataset_registry.public_dataset_registry())
-        found = {d.choice: slugs[d.choice] for d in meco.MECO.datasets}
-        assert len(set(found.values())) == len(found) == 29
-        assert {
-            "MECO — Hebrew · Wave 1": "meco-hebrew-wave-1",
-            "MECO — Chinese (simplified) · Wave 2": "meco-chinese-simplified-wave-2",
-            "MECO — L2 English · Wave 1": "meco-l2-english-wave-1",
-        }.items() <= found.items()
-
-    def test_a_language_opens_its_own_readers_alone(self, meco_root):
-        choice = "MECO — Hebrew · Wave 1"
-        corpus, dataset = corpora.find_dataset(choice)
-        assert corpus.present(meco_root, dataset)
-        _, fixations = corpus.raw_frames(meco_root, dataset)
-        assert set(fixations["lang"]) == {"he"}
-
-    def test_a_dataset_cites_its_releases_paper(self):
-        """Under one name, whichever of the release's languages is open."""
-        assert {
-            (d.options["release"], corpora.citation_key(d.choice))
-            for d in meco.MECO.datasets
-        } == {(release, f"meco_{release}") for release in meco.MECO_RELEASES}
-        dois = {corpora.CITATIONS[f"meco_{r}"].doi for r in meco.MECO_RELEASES}
-        assert len(dois) == len(meco.MECO_RELEASES)
-
-    def test_the_download_size_is_what_the_pins_add_up_to(self):
-        pins = list(meco.MECO_RELEASES.values())
-        expected = sum(p.fixations.size for p in pins)
-        assert meco.meco_download_bytes(meco.MECO_RELEASES) == expected
-        assert all(p.fixations.version == 1 for p in pins)
+        root = tmp_path / "MECO"
+        for _ in range(2):
+            meco.download_meco(root)
+        assert [size for _, size in fetched] == [32_816_760, 6_352_908]
+        assert meco.meco_present(root)

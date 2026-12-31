@@ -43,10 +43,8 @@ def _report(lab: str, reader: str, *, letter: int = 15) -> pd.DataFrame:
                 "fixid": fixid,
                 "start": fixid * 250.0,
                 "dur": 200.0,
-                "xs": 100.0 + letter * (on_line - 0.5) + 2,
+                "xs": 100.0 + letter * (on_line - 0.5),
                 "ys": y + 7,
-                "xn": 100.0 + letter * (on_line - 0.5),
-                "yn": y,
                 "ym": y,
                 "line": 1.0 if y == 101 else 2.0,
                 "line.let": float(on_line),
@@ -72,16 +70,18 @@ def report() -> pd.DataFrame:
 
 @pytest.fixture
 def word_report() -> pd.DataFrame:
-    """One reader's word report: "The" read for 200 ms, "wood-" never fixated.
-    Its rows are saved twice, and MECO has none for the other readers."""
+    """One reader's word report: "The" read for 200 ms, "wood-" never fixated,
+    "based" skipped at first and read later, with a go-past time of 0. Its
+    rows are saved twice, and MECO has none for the other readers."""
     rows = pd.DataFrame(
         {
             "uniform_id": "en_1",
             "itemid": "3",
-            "wordnum": [1.0, 2.0],
-            **{name: [200.0, None] for name in meco._MECO_MEASURES.values()},
-            "nfix": [1.0, None],
-            "firstrun.skip": [0.0, 1.0],
+            "wordnum": [1.0, 2.0, 3.0],
+            **{name: [200.0, None, 200.0] for name in meco._MECO_MEASURES.values()},
+            "nfix": [1.0, None, 1.0],
+            "firstrun.skip": [0.0, 1.0, 1.0],
+            "firstrun.gopast": [200.0, None, 0.0],
         }
     )
     return pd.concat([rows, rows], ignore_index=True)
@@ -125,7 +125,7 @@ class TestWordBoxes:
         on_letter = fixations[fixations["word.land"] >= 1]
         placed = on_letter.merge(words, on=["trial", "ianum"])
         assert len(placed) == 3 * 5
-        assert placed["xn"].between(placed["left"], placed["right"]).all()
+        assert placed["xs"].between(placed["left"], placed["right"]).all()
 
     def test_a_report_that_places_a_word_twice_is_refused(self, meco_root, report):
         report.loc[report["ia"] == "The", "line.let"] += [0, 0, 0, 1]
@@ -149,6 +149,12 @@ class TestMeasures:
         assert skipped["first_pass_skip_flag"] == 1
         assert pd.isna(skipped["first_fixation_duration_ms"])
 
+    def test_a_go_past_time_of_0_is_blank(self, meco_root):
+        words, _ = meco.load_meco(meco_root, names="canonical")
+        read = words[words["trial_id"] == "en_1-3"].set_index("text")
+        assert read.loc["The", "regression_path_duration_ms"] == 200
+        assert pd.isna(read.loc["based", "regression_path_duration_ms"])
+
     def test_a_reading_without_measures_has_none(self, meco_root):
         words, _ = meco.load_meco(meco_root, names="canonical")
         unread = words[words["trial_id"] == "en_2-3"]
@@ -163,15 +169,14 @@ class TestReadings:
         assert set(fixations["text_id"]) == {"3"}
 
     def test_fixations_are_where_they_were_recorded(self, meco_root):
-        """``xs``/``ys``, not popEye's corrected ``xn``/``yn``."""
         _, raw = meco.meco_raw_frames(meco_root)
         _, fixations = meco.load_meco(meco_root, names="canonical")
         assert fixations["x"].tolist() == raw["xs"].tolist()
         assert fixations["y"].tolist() == raw["ys"].tolist()
 
-    def test_the_lab_and_the_corrected_position_are_kept(self, meco_root):
+    def test_the_lab_is_kept(self, meco_root):
         _, fixations = meco.load_meco(meco_root)
-        assert {"lang", "xn", "yn"} <= set(fixations.columns)
+        assert set(fixations["lang"]) == {"en", "du"}
 
     def test_rows_saved_twice_are_kept_once_and_in_time_order(self, meco_root):
         _, fixations = meco.load_meco(meco_root, names="canonical")

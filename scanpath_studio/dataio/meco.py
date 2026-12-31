@@ -10,9 +10,10 @@ measures for 4,765 of the 6,501 readings.
 
 The release has no table of word positions, but the fixations settle them. popEye
 laid each text out in a fixed-width font, letter by letter from one left margin,
-and assigned each fixation to the letter whose cell holds its corrected x
-(``xn``). ``line.let`` counts that letter on its line, ``word.land`` in its word,
-and ``ym`` is the y of the line's middle. Every word of every text was fixated by
+and assigned each fixation to a line and to the letter whose cell holds its x, or
+the nearest one for a fixation beyond the line's ends. ``line.let`` counts that
+letter on its line, ``word.land`` in its word, and ``ym`` is the y of the line's
+middle. Every word of every text was fixated by
 some reader, and all readers of a lab agree on where it starts (`_meco_words`).
 """
 
@@ -21,8 +22,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 
+from ..shared import progress
 from ..shared.citation import CorpusCitation
 from .corpus_spec import PublicCorpus, PublicDataset
 from .datasets import OsfFile, fetch_to_file
@@ -58,8 +61,6 @@ _MECO_FIXATION_COLUMNS = [
     "dur",
     "xs",
     "ys",
-    "xn",
-    "yn",
     "ym",
     "line",
     "line.let",
@@ -107,9 +108,12 @@ def _meco_fixations(report: pd.DataFrame) -> pd.DataFrame:
     """
     fixations = report[_MECO_FIXATION_COLUMNS].drop_duplicates()
     fixations = fixations.sort_values(["uniform_id", "itemid", "fixid"])
-    text = fixations["itemid"].astype(int).astype(str)
+    item = fixations["itemid"].astype(int).astype(str)
     return fixations.assign(
-        text=text, trial=fixations["uniform_id"] + "-" + text
+        itemid=item,
+        trial=fixations["uniform_id"] + "-" + item,
+        ianum=fixations["ianum"].astype(int),
+        line=fixations["line"].astype(int),
     ).reset_index(drop=True)
 
 
@@ -122,7 +126,7 @@ def _meco_words(fixations: pd.DataFrame) -> pd.DataFrame:
     difference. The box spans the cells of the word's letters and the height of
     one line.
     """
-    lab_text = ["lang", "text"]
+    lab_text = ["lang", "itemid"]
     on_letter = fixations[fixations["word.land"] >= 1]
     words = on_letter[[*lab_text, "ianum", "ia", "line", "ym"]].assign(
         before=on_letter["line.let"] - on_letter["word.land"]
@@ -149,15 +153,18 @@ def _meco_measures(report: pd.DataFrame) -> pd.DataFrame:
     """The word report's reading measures, by reading and word.
 
     It leaves the measures of a word never fixated blank, also the two that are
-    0 there. Some readers' rows appear twice, as in the fixation report.
+    0 there. Its go-past time is 0 for a word skipped in the first pass and
+    fixated later, which is no duration and is left blank. Some readers' rows
+    appear twice, as in the fixation report.
     """
     words = report.drop_duplicates()
-    text = words["itemid"].astype(int).astype(str)
+    item = words["itemid"].astype(int).astype(str)
     return words[list(_MECO_MEASURES.values())].assign(
         dur=words["dur"].fillna(0),
         nfix=words["nfix"].fillna(0),
-        trial=words["uniform_id"] + "-" + text,
-        ianum=words["wordnum"],
+        trial=words["uniform_id"] + "-" + item,
+        ianum=words["wordnum"].astype(int),
+        **{"firstrun.gopast": words["firstrun.gopast"].replace(0, np.nan)},
     )
 
 
@@ -175,8 +182,12 @@ def meco_raw_frames(
             f"{root} does not hold MECO's two reports, {_MECO_FIXATIONS} and "
             f"{_MECO_WORDS}: pass download=True, or put them there."
         )
-    (fixation_report,) = read_rda(Path(root) / _MECO_FIXATIONS).values()
-    (word_report,) = read_rda(Path(root) / _MECO_WORDS).values()
+    reports = []
+    for done, name in enumerate(_MECO_REPORTS):
+        progress.report(done, 2, unit="reports", detail=f"Reading {name}")
+        reports.extend(read_rda(Path(root) / name).values())
+    progress.report(2, 2, unit="reports")
+    fixation_report, word_report = reports
     fixations = _meco_fixations(fixation_report)
     words = _meco_words(fixations).merge(
         _meco_measures(word_report), on=["trial", "ianum"], how="left"
@@ -198,7 +209,7 @@ _MECO_MEASURES = dict(
 MECO_WORD_SCHEMA = dict(
     participant="uniform_id",
     trial="trial",
-    text_id="text",
+    text_id="itemid",
     word_id="ianum",
     text="ia",
     line="line",
@@ -211,7 +222,7 @@ MECO_WORD_SCHEMA = dict(
 MECO_FIX_SCHEMA = dict(
     participant="uniform_id",
     trial="trial",
-    text_id="text",
+    text_id="itemid",
     timestamp="start",
     duration="dur",
     x="xs",
@@ -220,9 +231,8 @@ MECO_FIX_SCHEMA = dict(
     word_id="ianum",
 )
 
-#: Kept under their own names: the reader's lab, and each fixation's position
-#: after popEye's drift correction.
-_MECO_KEPT = ("lang", "xn", "yn")
+#: Kept under its own name: the reader's lab.
+_MECO_KEPT = ("lang",)
 
 
 def load_meco(
@@ -236,11 +246,10 @@ def load_meco(
     to ``"12"``, though a lab can have line breaks and letter sizes of its own. A trial is
     one participant's reading of one, ``<participant>-<text>`` (``"du_1-1"``).
 
-    MECO has no table of word positions. The word boxes are the layout its own
-    analysis used, which the fixation report settles: it gives the screen position of
-    every fixation and the letter it fell on. Reading measures are MECO's own, which it
-    publishes for 4,765 of the 6,501 trials. Fixations are drawn where they were recorded
-    (``xs``, ``ys``); their drift-corrected positions are kept as ``xn`` and ``yn``.
+    MECO has no table of word positions. The word boxes are worked out from its fixation
+    report, which gives the screen position of every fixation, the letter MECO's analysis
+    assigned it to and the middle of each line. Reading measures are MECO's own, which it
+    publishes for 4,765 of the 6,501 trials. Fixations are where they were recorded.
 
     The monitor was 1920×1080, and 1600×1024 in the Russian lab (``ru``). Pass that as
     ``canvas_size`` to [`plot_scanpath`][scanpath_studio.api.plot_scanpath] for
@@ -249,7 +258,7 @@ def load_meco(
     Args:
         root: The folder holding MECO's fixation and word reports, or to download them
             into.
-        download: Fetch the reports on first use, 39 MB.
+        download: Fetch the reports on first use, 37 MB.
         names: ``"source"`` for popEye's column names, ``"canonical"`` for the
             internal ones (see `api.load_scanpath_data`).
 
@@ -309,9 +318,9 @@ MECO = PublicCorpus(
             size="542 participants · 12 texts",
             description="Multilingual Eye-movement Corpus: readers with 12 first "
             "languages, one of them English, all reading the same 12 English texts.",
-            reading_note="Word boxes are the ones MECO's own analysis used. MECO has "
-            "no table of them, but gives the screen position of every fixation and "
-            "the letter it fell on, which settle where each letter was. Texts are "
+            reading_note="Word boxes are worked out from the fixations. MECO has no "
+            "table of them, but gives the screen position of every fixation and the "
+            "letter it fell on, which settle where each letter was. Texts are "
             "drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. "
             "MECO publishes reading measures for 4,765 of the 6,501 trials.",
             published_counts={
@@ -326,8 +335,8 @@ MECO = PublicCorpus(
         ),
     ),
     link="https://meco-read.com",
-    provides="Fixations with their recorded positions, word boxes and per-word "
-    "reading measures.",
+    provides="Fixations with their recorded positions and per-word reading "
+    "measures. Word boxes are worked out from the letter each fixation fell on.",
     citation=CorpusCitation(
         key="kuperman2023meco",
         name="MECO",
@@ -382,8 +391,9 @@ MECO = PublicCorpus(
     "there, so only the first load downloads them.",
     expected_files=lambda: _EXPECTED_FILES,
     cli_help="Load MECO, the Multilingual Eye-movement Corpus, from DIR, "
-    "downloading its two reports (39 MB) on first use: MECO L2 wave 1, readers "
+    "downloading its two reports (37 MB) on first use: MECO L2 wave 1, readers "
     "with 12 first languages reading English texts. A participant is MECO's uniform_id, the lab's code "
     "and a number (e.g. du_1). A trial is one participant reading one of the 12 "
-    "texts, named <participant>-<text> (e.g. du_1-1).",
+    "texts, named <participant>-<text> (e.g. du_1-1). The Russian lab's screen was "
+    "1600x1024 (--canvas), the others' 1920x1080.",
 )

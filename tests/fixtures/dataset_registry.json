@@ -80,7 +80,7 @@
     "MECO — L2 · Wave 1"
    ],
    "name": "MECO — L2 · Wave 1",
-   "provides": "Fixations with their recorded positions, word boxes and per-word reading measures.",
+   "provides": "Fixations with their recorded positions and per-word reading measures. Word boxes are worked out from the letter each fixation fell on.",
    "screen": [
     1920,
     1080
@@ -133,7 +133,7 @@
      "Words": 898129
     },
     "published_counts_source": "Counted from the OSF reports.",
-    "reading_note": "Word boxes are the ones MECO's own analysis used. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. Texts are drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. MECO publishes reading measures for 4,765 of the 6,501 trials."
+    "reading_note": "Word boxes are worked out from the fixations. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. Texts are drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. MECO publishes reading measures for 4,765 of the 6,501 trials."
    },
    "display_name": "MECO L2 · Wave 1",
    "picker_name": "MECO L2 · Wave 1"
@@ -303,7 +303,7 @@
      "participant": "uniform_id",
      "right": "right",
      "text": "ia",
-     "text_id": "text",
+     "text_id": "itemid",
      "top": "top",
      "trial": "trial",
      "word_id": "ianum"
@@ -312,7 +312,7 @@
      "duration": "dur",
      "fixation_id": "fixid",
      "participant": "uniform_id",
-     "text_id": "text",
+     "text_id": "itemid",
      "timestamp": "start",
      "trial": "trial",
      "word_id": "ianum",
@@ -329,7 +329,7 @@
     1920,
     1080
    ],
-   "provides": "Fixations with their recorded positions, word boxes and per-word reading measures.",
+   "provides": "Fixations with their recorded positions and per-word reading measures. Word boxes are worked out from the letter each fixation fell on.",
    "published_counts": {
     "Fixations": 1211338,
     "Participants": 542,
@@ -338,7 +338,7 @@
     "Words": 898129
    },
    "published_counts_source": "Counted from the OSF reports.",
-   "reading_note": "Word boxes are the ones MECO's own analysis used. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. Texts are drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. MECO publishes reading measures for 4,765 of the 6,501 trials.",
+   "reading_note": "Word boxes are worked out from the fixations. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. Texts are drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. MECO publishes reading measures for 4,765 of the 6,501 trials.",
    "short": "MECO L2 · Wave 1",
    "size": "542 participants · 12 texts"
   },

@@ -232,6 +232,33 @@ def build_figure_settings(
     }
 
 
+def replay_settings(viz_settings: Mapping[str, Any]) -> dict[str, Any]:
+    """The rail's *Playback settings* as `FigureSettings` names them: what one
+    reading's replay takes beside the figure's own options
+    (`figure_defaults.REPLAY_ONLY_PARAMS`)."""
+    read = viz_settings.get
+    return {
+        "gaze_history": read("gaze_history", "current"),
+        "gaze_trail_ms": read("gaze_trail_ms", 250),
+        "gaze_hold": read("gaze_hold", False),
+        "gaze_fade": read("gaze_fade", False),
+        "highlight_current_word": bool(read("highlight_current_word")),
+        "grow_fixations": bool(read("anim_grow_fixations")),
+        "fade_fixations": bool(read("anim_fade_fixations")),
+        "grow_start": float(read("anim_grow_start", DEFAULT_GROW_START)),
+        "fade_opacity": float(read("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
+        "trail_fixations": bool(read("trail_fixations")),
+        "trail_length": int(read("trail_length", DEFAULT_TRAIL_LENGTH)),
+        "gaze_spotlight": bool(read("gaze_spotlight")),
+        "spotlight_size": float(read("spotlight_size", DEFAULT_SPOTLIGHT_SIZE)),
+        "spotlight_shade": float(read("spotlight_shade", DEFAULT_SPOTLIGHT_SHADE)),
+        "estimate_onsets": bool(read("estimate_onsets")),
+        "fixation_gap_ms": int(read("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)),
+        "anim_grid_step_ms": read("anim_grid_step_ms"),
+        "anim_max_frames": read("anim_max_frames"),
+    }
+
+
 def snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]:
     """Settings the rail materializes in full, normalized to the API's default.
 

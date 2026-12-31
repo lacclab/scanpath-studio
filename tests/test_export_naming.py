@@ -620,7 +620,7 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     next(b for b in at.button if b.label == "Build export").click().run()
     assert not at.status and not at.progress
     assert sum(note.value.startswith("Partly built ·") for note in at.warning) == 1
-    retry = next(b for b in at.button if b.label == "Retry failed figure files")
+    retry = next(b for b in at.button if b.label == "Retry failed files")
     assert (
         len(calls) == 2
         and at.session_state["_bulk_export_cache"]["progress"].retryable_figures == 1
@@ -632,4 +632,4 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     assert sum(note.value.startswith("Ready ·") for note in at.success) == 1
     assert len(calls) == 3
     assert at.session_state["_bulk_export_cache"]["progress"].retryable_figures == 0
-    assert all(b.label != "Retry failed figure files" for b in at.button)
+    assert all(b.label != "Retry failed files" for b in at.button)

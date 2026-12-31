@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -26,6 +27,7 @@ from ..dataio.data import (
 from ..dataio.item_annotations import highlighted_kinds, records_of
 from ..dataio.metadata import Grain
 from ..dataio.selection import included_selection
+from ..figures.animation_export import EXPORT_FRAME_CAP
 from ..figures.bundle_snippet import BundleFiles, MetadataFile, bundle_code
 from ..figures.code_snippet import INSTALL_COMMAND, SNIPPET_STATE_KEY, cite_comment
 from ..figures.export import (
@@ -67,10 +69,13 @@ from ..figures.export_status import (
     EXPORTER_VERSION,
     ExportStage,
     ExportStatus,
+    format_duration,
     progress_caption,
 )
+from ..figures.export_video import bundle_minutes_limit, estimated_seconds
 from ..figures.rail_settings import (
     build_figure_settings,
+    replay_settings,
     snippet_settings_at_api_defaults,
 )
 from ..figures.view_request import ViewRequest
@@ -82,6 +87,7 @@ from ..shared.session_keys import (
     SELECTION_READING,
     SELECTION_STATE_KEYS,
     SINGLE_COMPARE_TOGGLE,
+    SINGLE_PLAYBACK_SPEED,
 )
 from . import loading, original_screen
 from .cite_button import render_cite_button
@@ -519,6 +525,77 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
     )
 
 
+#: The *Videos* sizes, against the replay's own on screen.
+_VIDEO_SCALES = (0.5, 0.75, 1.0, 1.5, 2.0)
+
+
+def _render_bundle_videos(
+    st: ModuleType, key_prefix: str, figures: ExportOptions, playback_speed: float
+) -> ExportOptions:
+    """``figures`` with the *Videos* choices: each trial's replay as MP4 or GIF.
+    The size and the frame cap show at all times, greyed out until a format
+    makes them count."""
+    st.markdown("### Videos")
+    formats = (
+        _bundle_field(
+            st,
+            "pills",
+            "Replay videos",
+            options=["MP4", "GIF"],
+            selection_mode="multi",
+            default=[],
+            key=f"{key_prefix}_videofmts",
+            help=(
+                "A video of each trial's replay, played with the Playback settings in "
+                "Plot controls. MP4 files are usually smaller than GIF. Creating "
+                "either requires Chrome, Chromium or Edge."
+            ),
+        )
+        or []
+    )
+    idle = not formats
+    scale = _bundle_field(
+        st,
+        "select_slider",
+        "Resolution",
+        options=list(_VIDEO_SCALES),
+        value=1.0,
+        format_func=lambda s: f"{s:g}×",
+        disabled=idle,
+        key=f"{key_prefix}_video_scale",
+        help="At 1×, a video has the replay's size on screen. Lower values make "
+        "smaller files; higher values make sharper images and larger files.",
+    )
+    capped = _bundle_field(
+        st,
+        "checkbox",
+        f"At most {EXPORT_FRAME_CAP} frames per video",
+        display="Frame cap",
+        value=True,
+        disabled=idle,
+        key=f"{key_prefix}_video_cap",
+        help=f"Draw at most {EXPORT_FRAME_CAP} frames for each video, so the export "
+        "is quicker. Each video lasts as long as before; each kept frame is held "
+        "a little longer.",
+    )
+    if note := missing_browser_note(videos=not idle):
+        st.warning(note, icon=ICONS["warning"])
+    if idle:
+        return figures
+    # Those settings are greyed out in Plot controls until Playback is on.
+    st.caption(
+        f"The videos play at ×{playback_speed:g}, with your **Playback settings**. "
+        "To change them, turn on **Playback** in Plot controls."
+    )
+    return replace(
+        figures,
+        include_mp4="MP4" in formats,
+        include_gif="GIF" in formats,
+        video_scale=float(scale),
+        video_frame_cap=EXPORT_FRAME_CAP if capped else None,
+    )
+
+
 def render_export_options(
     st_module: ModuleType,
     combos: pd.DataFrame,
@@ -531,6 +608,7 @@ def render_export_options(
     selected_trial: str | None = None,
     screen_options: list[str] | None = None,
     example_for: Callable[..., Any] = naming_example,
+    playback_speed: float = 1.0,
 ) -> ExportOptions:
     """Render the bulk-export options UI and return a populated ExportOptions.
 
@@ -542,7 +620,7 @@ def render_export_options(
     picker — and the export itself — to ``combos_all`` so the trial filters
     are ignored. ``title_pattern``/``caption_pattern`` come from the Scanpath
     rail's **📐 Figure** → **Title & labels** — this panel has no
-    copy of that setting of its own.
+    copy of that setting of its own. ``playback_speed`` is the videos'.
     """
     st = st_module
     # No expander — the options are always displayed.
@@ -560,6 +638,7 @@ def render_export_options(
         screens = _render_screen_picker(st, screen_options or [], key_prefix)
 
         figures = _render_bundle_figures(st, key_prefix)
+        figures = _render_bundle_videos(st, key_prefix, figures, playback_speed)
         st.markdown("### Also include")
         # Per-layer figure breakdown for publication editing.
         separable_layers = _bundle_field(
@@ -857,6 +936,13 @@ def bundle_figure_settings(
     return bulk_settings
 
 
+def bundle_replay_settings(viz_settings: Mapping[str, Any]) -> dict[str, Any]:
+    """The *Playback settings* every video of the export bundle is made with,
+    whether or not Replay is on in the plot."""
+    speed = st.session_state.get(SINGLE_PLAYBACK_SPEED, 1.0)
+    return {**replay_settings(viz_settings), "playback_speed": float(speed or 1.0)}
+
+
 def bundle_metadata(bulk_settings: dict[str, Any]) -> dict[Any, Any]:
     """Each attached metadata table by grain, its fingerprint stamped on
     ``bulk_settings``."""
@@ -1017,6 +1103,15 @@ class BundleSpec:
     color_categories: tuple[str, ...] | None = None
     stimulus_image_resolver: Callable[..., Any] | None = None
     metadata: dict[Any, Any] | None = None
+    #: What the videos take beside ``figure_settings`` (`bundle_replay_settings`).
+    replay_settings: dict[str, Any] = field(default_factory=dict)
+
+    def settings_for(self, options: ExportOptions) -> dict[str, Any]:
+        """The drawing settings of a bundle of ``options``: the replay's only
+        count, and only then make a finished bundle stale, when it has videos."""
+        if not options.video_formats():
+            return self.figure_settings
+        return {**self.figure_settings, **self.replay_settings}
 
 
 def _bundle_unit_count(
@@ -1052,8 +1147,22 @@ def _render_build_button(
     active: ExportPool,
     counts: tuple[int, int] | None,
     total_trials: int,
+    *,
+    replay_frames: int,
 ) -> _BuildRow:
-    """Build export, disabled with the reason when there is nothing to build."""
+    """Build export, disabled with the reason when there is nothing to build.
+    ``replay_frames`` is the most frames a replay has."""
+    plan = None if counts is None else plan_from_counts(*counts, options)
+    minutes = 0
+    if plan is not None and plan.video_files:
+        formats = options.video_formats()
+        frames = min(replay_frames, options.video_frame_cap or replay_frames)
+        seconds = estimated_seconds(
+            frames * plan.video_files // len(formats), formats, options.video_scale
+        )
+        minutes = math.ceil(seconds / 60)
+    limit = bundle_minutes_limit() if minutes else None
+    too_long = limit is not None and minutes > limit
     run_col, info_col = st.columns([1, 3])
     with run_col:
         nothing_ticked = not options.writes_anything()
@@ -1064,6 +1173,8 @@ def _render_build_button(
             if nothing_ticked
             else "No trial matches the selected scope and screens."
             if active.combos.empty or counts == (0, 0)
+            else "These videos take too long for one export here."
+            if too_long
             else None
         )
         run = st.button(
@@ -1073,9 +1184,23 @@ def _render_build_button(
             help=blocked,
         )
         stop_slot = st.empty()
-    if counts is not None:
-        plan = plan_from_counts(*counts, options)
-        info_col.caption(describe_plan(plan, total_trials=total_trials))
+    if plan is not None:
+        summary = describe_plan(plan, total_trials=total_trials)
+        if minutes:
+            longest = (
+                f"{minutes} min" if minutes < 60 else format_duration(minutes * 60)
+            )
+            subject = "video" if plan.video_files == 1 else "videos"
+            summary += f" The {subject} can take about {longest}."
+        info_col.caption(summary)
+        if too_long:
+            info_col.warning(
+                "Other people use this server too, so the videos of one export can "
+                f"take at most about {limit} min. Choose fewer trials or screens, one "
+                "video format, a lower **Resolution** or **Frame cap**, or run the "
+                "app on your computer.",
+                icon=ICONS["warning"],
+            )
     return _BuildRow(run, stop_slot, info_col.empty(), info_col.empty())
 
 
@@ -1137,7 +1262,7 @@ def _bundle_request(
 ) -> _BundleRequest:
     """What the bundle exports, with the session's annotations when it asks
     for them and the dataset's column names."""
-    figure_settings = spec.figure_settings
+    figure_settings = spec.settings_for(options)
     # The session's annotations, only when the bundle writes them, or just the
     # marks its figures highlight. They are in the cache key then, so an edit
     # after a build is not served from the stale zip.
@@ -1359,13 +1484,15 @@ def _needs_samples(chosen: pd.DataFrame, whole: ExportPool) -> bool:
     return not recorded.issuperset(trial_pairs(chosen))
 
 
-def _bundle_code_state(spec: BundleSpec, whole: ExportPool) -> ViewRequest:
+def _bundle_code_state(
+    spec: BundleSpec, whole: ExportPool, options: ExportOptions
+) -> ViewRequest:
     """The bundle's figure settings as the code writes them: the plot's own
     screen, eye and font beside the settings every figure is built with."""
     drawn = st.session_state.get(SNIPPET_STATE_KEY)
     if not isinstance(drawn, ViewRequest):
         drawn = ViewRequest()
-    given = spec.figure_settings
+    given = spec.settings_for(options)
     settings = {
         **snippet_settings_at_api_defaults(given),
         "x_field": spec.x_field,
@@ -1382,6 +1509,7 @@ def _bundle_code_state(spec: BundleSpec, whole: ExportPool) -> ViewRequest:
         declared_font_family=drawn.declared_font_family,
         eye=drawn.eye,
         illustration_label=str(given.get("illustration_label", "Auto")).lower(),
+        playback_speed=given.get("playback_speed", 1.0),
     )
 
 
@@ -1440,7 +1568,7 @@ def _render_bundle_code(
             st.caption(
                 f"The code lists the {len(chosen):,} trials that pass your filters."
             )
-        state = _bundle_code_state(spec, whole)
+        state = _bundle_code_state(spec, whole, options)
         metadata = _code_metadata(options)
         code = bundle_code(
             bundle_source(
@@ -1538,7 +1666,7 @@ def _build_bundle(
         kwargs={"retry": retry},
         help="Stop this retry and keep the existing bundle."
         if retry
-        else "Stop after the current reading or screen.",
+        else "Stop after the current screen, or the current frame of a video.",
     )
     try:
         with progress.task(task_key, title="Building the export bundle"):
@@ -1595,10 +1723,11 @@ def _render_bundle_download(cache: dict[str, Any], status_slot: DeltaGenerator) 
                 st.write(err)
     if built_progress.retryable_figures:
         st.button(
-            "Retry failed figure files",
+            "Retry failed files",
             on_click=st.session_state.__setitem__,
             args=("_bulk_retry_requested", True),
-            help="Keep the successful files and retry the failed figures and layers.",
+            help="Keep the successful files and retry the failed figures, layers "
+            "and videos.",
         )
     filename = f"scanpath_export_{pd.Timestamp.now():%Y%m%d_%H%M%S}.zip"  # local time
     if isinstance(bundle, DiskBundle):
@@ -1657,10 +1786,17 @@ def render_bulk_export(
         selected_trial=selected_trial,
         screen_options=screen_options,
         example_for=example_for,
+        playback_speed=float(spec.replay_settings.get("playback_speed") or 1.0),
     )
     active = whole if options.export_unfiltered else filtered
     counts = _bundle_unit_count(active, options)
-    row = _render_build_button(options, active, counts, len(whole.combos))
+    row = _render_build_button(
+        options,
+        active,
+        counts,
+        len(whole.combos),
+        replay_frames=int(spec.replay_settings.get("anim_max_frames") or 360),
+    )
     _handle_interrupted_build(row)
     bundle = _bundle_request(active, spec, options)
     _render_bundle_preview(bundle, options, active, (x_field, y_field))
@@ -1788,7 +1924,9 @@ def render_bundle(
     bundle = _bundle_expander(editing=editing)
     if bundle is None:
         return
-    if animate or st.session_state.get(SINGLE_COMPARE_TOGGLE):
-        bundle.caption("The bundle exports static, single-trial figures.")
+    if st.session_state.get(SINGLE_COMPARE_TOGGLE):
+        bundle.caption("The bundle draws each trial alone, without the comparison.")
+    if animate:
+        bundle.caption("To export each trial's replay, pick a format under **Videos**.")
     with bundle:
         render_bulk_export(filtered, whole, spec_for(), selected=selected)

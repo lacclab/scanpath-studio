@@ -11,7 +11,7 @@ and manage saved work without opening the app:
 | --- | --- |
 | [`scanpath-studio`](#launch-the-app), `run` | Launch the app |
 | [`render`](#render) | Write one trial's scanpath, heatmap or replay to a file |
-| [`export`](#export) | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
+| [`export`](#export) | Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle |
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
 | [`recipe`](#recipe) | Recreate a Corpus Analysis table and its chart from its saved recipe |
@@ -360,7 +360,7 @@ print(cli_reference("render", heading="###"))
 
 ## export
 
-`export` writes many trials' figures and tables into one ZIP: the bundle the
+`export` writes many trials' figures, replay videos and tables into one ZIP: the bundle the
 app's :material/file_export: **Export** → **Export bundle** builds from the same
 choices, with an `index.csv` of every file, a `README.md` and the citation. In
 Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
@@ -373,14 +373,18 @@ scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --heatmap
 scanpath-studio export --sample -o two.zip --formats html \
   --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
+scanpath-studio export --sample -o videos.zip --formats mp4 \
+  -p l7_183 --screens Paragraph --playback-speed 2 --frame-cap 250
 ```
 
 Every trial goes in unless `-p` (one participant's trials), `-p` with `-t`
 (one trial), `--text` (one text's readings) or `--trials` (the ones you list,
 as `PARTICIPANT:TRIAL`) narrows it. The figures take the
-figure flags [`render`](#render-flags) takes, spelled the same. HTML figures
-need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
-figure that fails is listed in `index.csv`, the rest of the bundle is written,
+figure flags [`render`](#render-flags) takes, spelled the same. With `mp4` or `gif`
+in `--formats`, each trial's replay is written as a video, and the flags of an
+`--animate` replay apply to it. HTML figures
+need nothing else; PNG, SVG, PDF, TIFF and videos need Chrome, Chromium or Edge. A
+file that fails is listed in `index.csv`, the rest of the bundle is written,
 and the command exits with an error that names it.
 
 In the app, **Code for this bundle** in the Export bundle panel shows the

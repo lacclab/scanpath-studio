@@ -9247,9 +9247,8 @@ def coerce_flag(col: pd.Series) -> pd.Series:
             ).to_numpy()
         result = pd.Series(values, index=col.index, dtype=bool)
         return result
-    return (
-        ~col.fillna("").astype(str).str.strip().str.lower().isin(_FALSEY_FLAG_STRINGS)
-    ).astype(bool)
+    spelled = col.astype(str).str.strip().str.lower()
+    return (col.notna() & ~spelled.isin(_FALSEY_FLAG_STRINGS)).astype(bool)
 
 
 #: What a supplied reading-measure flag writes for "not recorded" — EyeLink's

@@ -1928,6 +1928,12 @@ class TestCoerceFlag:
 
         assert list(coerce_flag(pd.Series([float("nan"), 1.0]))) == [False, True]
 
+    @pytest.mark.parametrize("dtype", ["Int64", "float64", "object"])
+    def test_a_flag_missing_in_every_row_is_false(self, dtype):
+        from scanpath_studio.dataio.data import coerce_flag
+
+        assert list(coerce_flag(pd.Series([None, None], dtype=dtype))) == [False] * 2
+
     def test_word_sentinels_are_recognised(self):
         from scanpath_studio.dataio.data import coerce_flag
 

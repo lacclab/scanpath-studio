@@ -6,7 +6,7 @@ Update its notes in the same PR as such a change; `tests/test_mode_parity.py`
 checks the code side.
 
 The scanpath rail (`controls.render_plot_controls`) is **one** control set
-feeding **three** figure builders, picked by the Animation and Compare trials switches (`single_animate` / `single_compare_toggle`, resolved in `tabs.py`):
+feeding **three** figure builders, picked by the Playback and Compare trials switches (`single_animate` / `single_compare_toggle`, resolved in `tabs.py`):
 
 | mode | builder | thread |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ feeding **three** figure builders, picked by the Animation and Compare trials sw
 ## Which views each option changes
 
 Each field's `views` in `figure_fields.FIELDS` is the one statement of which of
-the four views (single plot, single replay, Compare, Compare + Animate) a figure
+the four views (single plot, single replay, Compare, Compare + Replay) a figure
 option changes; nothing here repeats it. The docs build turns it into the
 [figure options reference](https://lacclab.github.io/scanpath-studio/api/#figure-options)
 (`docs_support.option_views_reference` gathers the options that skip a view,
@@ -37,6 +37,7 @@ views above. A setting that is not a figure option says where it applies.
 | --- | --- |
 | `word_box_*` (colour, line / fill opacity) | Compare outlines each reading's boxes in its own `cmp{idx}_word_box_color` (its scanpath colour by default); each style can also override the fill and opacities |
 | `show_fix` | Hiding fixation markers also hides their indices and highlights. Saccades keep their recorded timing in the replay. A replay can also show timestamped raw gaze alone. |
+| `saccade_arrow_position` | At *End* every builder sets the arrowheads back from the landing fixation by half that marker's size plus its outline (`plots._EndArrows`, Plotly's marker standoff, in px), so they touch a round marker at any zoom, and a diamond, triangle or heart only roughly; with fixations hidden the tip is on the saccade's end point. In a replay the radius is the marker's full size, not its growing or current-fixation size. |
 | `show_saccade_arrows`, `saccade_arrow_size`, `saccade_opacity` | One figure-wide value in Compare. A reading chart on any axes can connect visible fixations in order, with markers on or off; a fixation with no value on an axis is left out, and the line joins its neighbours. It draws the line with the uniform line colour, dash, width and opacity. Arrows and saccade classes apply to screen coordinates. |
 | `legend_layout` | Animate and Compare have no saccade-type legend to place. `plots.apply_legend_layout`; one `legend_<kind>=SPOT[,ARR][,SIZE]` link param per moved legend, `render --legend` |
 | Global fixation index color, marker color, opacity and hollow markers, saccade color / style / width | Compare and the co-animation use the per-scanpath `cmp{idx}_*` styles; fixation indices use each scanpath's fixation color |
@@ -61,19 +62,20 @@ views above. A setting that is not a figure option says where it applies.
 | `redact_text` | `plots.redact_word_text` masks the words at each builder's entry; the blocks take the text / highlight colour |
 | `word_hover_measure` | The measure appears when the word hover includes it. |
 | colour bars (`{fixation,heatmap,raw_gaze}_colorbar_*`) | Through `plots._colorbar_dict` |
-| `x_field` / `y_field` | Index and elapsed-time presets set these same two fields. Saccades join the fixations in reading order on any chart; on a position chart, elapsed seconds show fixation durations. Sample charts can show position, timestamp, sample number, pupil area, pupil diameter and the number of the word whose box the sample falls in (`word_id`); fixations without a Word ID are put on words the same way. Static comparisons overlay both readings on one pair of axes or use paired panels with shared numeric ranges, with a separate elapsed-time origin per reading; across screens of different sizes only an axis in screen pixels refuses the overlay. Animation uses screen `x` / `y` |
+| `x_field` / `y_field` | Index and elapsed-time presets set these same two fields. Saccades join the fixations in reading order on any chart; on a position chart, elapsed seconds show fixation durations. Sample charts can show position, timestamp, sample number, pupil area, pupil diameter and the number of the word whose box the sample falls in (`word_id`); fixations without a Word ID are put on words the same way. Static comparisons overlay both readings on one pair of axes or use paired panels with shared numeric ranges, with a separate elapsed-time origin per reading; across screens of different sizes only an axis in screen pixels refuses the overlay. A replay uses screen `x` / `y` |
 | `reverse_x_axis` / `reverse_y_axis` | Chart axes only: each flips its axis from the usual direction (screen Y already runs top to bottom). The screen view and the replay keep the stimulus as shown |
 | `x_axis_title`, `y_axis_title`, `y_axis_title_position`, `{x,y}_tick_step`, `{x,y}_tick_suffix`, `chart_{x,y}_range` | Axes → Titles and ticks. Chart axes only (static and Compare): `plots._style_chart_axes` hands them to `axis_style.style_axes` after the builder titles and ranges the axes, so each default leaves the builder's own. A title is `None` (the field's name) or `""` (hidden); the rail keeps the typed text and a show switch (`global_show_{x,y}_axis_title`), which a link and the settings file carry too. *Above* draws the y title as an annotation over each panel's tick labels, raised over a split comparison's panel names. A step or range is absent while Auto |
 | `font_color` | Axes → Titles and ticks (live on every view). The layout font colour in `plots._figure_font` (every builder), written only when it differs from the white template's own, or light on a dark `background_color` while it is unset; legends and the size and highlight keys take it through `plots._legend_text_color`, black while none is written, and the panel behind a legend follows it (`plots._legend_panel`) |
 | `fixation_outline_width` / `_color` | A zero width disables the color. Hollow marks and A/B metric or category outlines supply their own rings. |
 | `show_compare_legend`, `compare_stimulus` | Widgets in `tabs.py` (⚙ Compare options) |
 | `anim_autoplay`, replay grid step / max frames, `playback_speed` | Widgets in `tabs.py` (⚙ Playback) |
-| `highlight_current_word` | Playback → Current word. Follow each reading's assigned word on the visible stimulus from onset up to the end of its fixation. Hidden labels and redaction suppress the outline. Movie frames sample the same intervals. |
+| `highlight_current_word` | Playback → Current gaze → Word. Follow each reading's assigned word on the visible stimulus from onset up to the end of its fixation. Hidden labels and redaction suppress the outline. Movie frames sample the same intervals. |
 | `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity` | ⚙ Playback. The trail's and the flag highlights' marker size and opacity and the numbers' colour per frame (`replay_frames`); fading also dims the saccade line and arrowheads as a whole. A glyph shape (♥) neither grows nor fades, and numbers in a CSS-named colour don't fade |
 | `x_range`, `y_range` | Figure → Screen & framing → Axis range. Each replaces that screen axis's range in `plots.compute_axis_ranges` (static, replay, overlay and each split panel), over Crop to data; chart axes ignore them. Absent while the axis is Auto, as the colour ranges are |
-| `trail_fixations`, `trail_length` | ⚙ Playback → Fixation trail. Each frame hides the fixations older than the trail, with their numbers, flag highlights, saccades and arrowheads (`replay_frames.at_time` and its browser copy); markers are hidden, not restyled, so a glyph shape and a saccades-only replay keep a trail too |
+| `trail_fixations`, `trail_length` | ⚙ Playback → Earlier fixations → Trail. Each frame hides the fixations older than the trail, with their numbers, flag highlights, saccades and arrowheads (`replay_frames.at_time` and its browser copy); markers are hidden, not restyled, so a glyph shape and a saccades-only replay keep a trail too |
+| `gaze_spotlight`, `spotlight_size`, `spotlight_shade` | ⚙ Playback → Current gaze → Spotlight. One filled trace over the stimulus and under the scanpaths, its hole moved per frame (`replay_frames._shade_around` and its browser copy). A reading whose samples play is followed by them, else by its fixations; the word boxes go under the traces (`layer="between"`) so the shade covers them |
 | `estimate_onsets` | ⚙ Playback → Start times, or the prompt above the figure. Off, a replay of fixations without a recorded onset raises `plots.MissingOnsetsError`; the app shows the static figure and asks |
-| `fixation_gap_ms` | ⚙ Playback → Fixation gap. Only onsets the data does not record move (`measures.reading_clock`); a recorded replay is the same at any value |
+| `fixation_gap_ms` | ⚙ Playback → Start times → Gap (ms). Only onsets the data does not record move (`measures.reading_clock`); a recorded replay is the same at any value |
 | `canvas_b`, `stimulus_image_b*` | Split layouts only. B's own screen and page; `None` = same as A |
 | `labels_extra`, `styles_extra`, `canvases_extra`, `stimulus_images_extra`, `fixation_flags_extra` | Scanpaths C and D, aligned by position, each read as B reads its `*_b` field: `make_comparison_figure(..., extra_trials=)` draws them, and the replay's `fixations_extra` / `words_extra` co-animate them (no samples). The app's Compare fills them from its slots after B |
 

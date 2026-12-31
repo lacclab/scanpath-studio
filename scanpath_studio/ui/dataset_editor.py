@@ -2773,7 +2773,7 @@ def _annotation_summary(entry: Mapping[str, Any]) -> str:
         for kind in KINDS
         if (marks := entry.get(kind))
     ]
-    own = said or ("Favorite" if entry.get("star") else "")
+    own = said or ("Star" if entry.get("star") else "")
     return " · ".join([*([own] if own else []), *counts])
 
 

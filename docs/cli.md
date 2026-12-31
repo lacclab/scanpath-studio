@@ -406,7 +406,8 @@ scanpath-studio corpus --input profile.csv --kind profile --output profile.svg
 ```
 
 For a per-trial trend, use `--kind trend` with `trial_index` and `value`
-columns. The optional `sem` column supplies the shaded band. For a group
+columns. The optional `sem` column supplies the shaded band, as `lo` and `hi` do
+for a profile. Without them, the chart has no band. For a group
 trend with individual lines, leave `participant_id` blank on the summary
 rows and fill it on each participant's rows.
 
@@ -430,9 +431,9 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
 The default range uses the `lo` and `hi` columns. For an overview exported
 with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the
 mean ± one sample standard deviation from the `sd` column. A blank SD leaves
-the mean visible without an error bar. For a table with one value per group,
-such as the word counts `texts` writes, `--overview-spread none` draws the dots
-alone and needs neither:
+the mean visible without an error bar. For an overview exported with **Spread**
+set to **None**, or a table with one value per group, such as the word counts
+`texts` writes, `--overview-spread none` draws the dots alone and needs neither:
 
 ```bash
 scanpath-studio texts --sample -o texts.csv
@@ -626,7 +627,7 @@ print(cli_reference("open"))
 
 ## annotations
 
-`annotations` reads and writes a dataset's annotations: favorites, tags and
+`annotations` reads and writes a dataset's annotations: stars, tags and
 notes on its trials, and flags and tags on its fixations and words. The dataset
 is one you added, or a built-in or public one such as `"Sample data"`.
 
@@ -637,13 +638,13 @@ fixation or word instead: its IDs, `flagged`, `tags`, and the fixation's
 position, onset, duration and word, or the word's text.
 
 `import` reads any of these files. A CSV needs `participant_id` and `trial_id`,
-and takes `screen_id`. To annotate trials, give any of `favorite`, `tags`
+and takes `screen_id`. To annotate trials, give any of `star`, `tags`
 (separated by `;`, so a tag can't contain one in a CSV) and `note`. To annotate
 fixations, add `fixation_id` (and `eye`) with `flagged` or `tags`; to annotate
 words, `word_id` with the same. A row that names no screen or eye is on every
 fixation or word with that ID in the trial.
 
-Importing adds the tags to the ones already there, and a favorite, note or flag
+Importing adds the tags to the ones already there, and a star, note or flag
 in the file replaces the one there; a blank stays as it was. This differs from
 the app's **Import**, which keeps or swaps each annotation whole. `--replace`
 makes the dataset's annotations exactly the file's: all of them for a `.json`,
@@ -700,7 +701,7 @@ from docs_support import cli_reference
 print(cli_reference("cache"))
 ```
 
-Open **:material/database: Data Management → Saved work → Your session** to see the same information. A
+Open **:material/database: Data Management → Dataset library** to see the same information. A
 running app writes a new copy at its next change, so clear the cache with the
 app closed.
 

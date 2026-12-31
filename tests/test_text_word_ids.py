@@ -97,6 +97,11 @@ def _quiet_load(*args, **kwargs):
     """`_load`, failing on any warning: a clean text-id pair has none."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # Between pandas and its Excel reader: the app can't pass the option, and
+        # Python hides the warning from users.
+        warnings.filterwarnings(
+            "ignore", "The default load_merged_cells", DeprecationWarning
+        )
         return _load(*args, **kwargs)
 
 

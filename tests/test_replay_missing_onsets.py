@@ -310,23 +310,27 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
     def field():
         return at.number_input(key=editor_key(at, "global_fixation_gap_ms"))
 
+    def estimate():
+        return at.checkbox(key=editor_key(at, "global_estimate_onsets"))
+
     def notes():
         return [c.value for c in at.caption if "fixation start times" in c.value]
 
     pick("recorded")
-    assert field().disabled
+    assert field().disabled and estimate().disabled
     assert notes() == []
     pick("untimed")
     # No replay until the reader allows estimated times.
     asked = [w.value for w in at.warning if "needs estimated ones" in w.value]
     assert len(asked) == 1 and "Your data does not change" in asked[0]
     assert notes() == [] and field().disabled
-    assert not at.checkbox(key=editor_key(at, "global_estimate_onsets")).disabled
+    assert not estimate().disabled
     at.button(key="allow_estimated_onsets").click().run()
     assert not at.exception
     assert not any("needs estimated ones" in w.value for w in at.warning)
-    assert at.checkbox(key=editor_key(at, "global_estimate_onsets")).value is True
+    assert estimate().value is True
     assert not field().disabled
+    assert (field().min, field().max) == tabs.field_bounds("fixation_gap_ms")
     assert len(notes()) == 1 and "back to back" in notes()[0]
     field().set_value(30).run()
     assert not at.exception
@@ -352,6 +356,28 @@ def test_a_replay_with_every_layer_off_asks_first_too():
     assert _asks(at.run())
     at.button(key="allow_estimated_onsets").click().run()
     assert not _asks(at)
+
+
+def test_a_spotlight_on_raw_gaze_asks_only_once_the_window_drops_the_samples():
+    """Fixations without start times can't say which samples a window keeps."""
+    at = _app()
+    dataset = at.session_state["_datasets"]["Mixed"]
+    fixations = dataset["fixations"]
+    untimed = fixations[fixations["trial_id"] == "untimed"]
+    dataset["raw_gaze"] = untimed[["participant_id", "trial_id", "x", "y"]].assign(
+        timestamp_ms=[20.0 * i for i in range(len(untimed))]
+    )
+    at.session_state["single_trial_id"] = "untimed"
+    at.session_state["single_animate"] = True
+    at.session_state["global_show_fixations"] = False
+    at.session_state["global_show_saccades"] = False
+    at.session_state["global_show_raw_gaze"] = True
+    at.session_state["global_gaze_spotlight"] = True
+    assert not _asks(at.run())
+    assert at.session_state["global_show_fixations"] is False
+    at.session_state["single_fix_range"] = (1, 3)
+    at.session_state["single_fix_range_user_set"] = True
+    assert _asks(at.run())
 
 
 def test_only_the_fixations_in_the_window_are_asked_about():

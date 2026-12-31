@@ -1211,6 +1211,7 @@ _LAYER_OPTIONS = {
         "saccade_render_mode",
         "saccade_source",
         "saccade_arrow_size",
+        "saccade_arrow_position",
     ),
     # The snap moves the fixations, and only while they are drawn; the
     # outline is the markers'.
@@ -1240,6 +1241,7 @@ _FIXATION_SCALE_OPTIONS = frozenset(
 #: that switch, so the snippet leaves the option out while it is off.
 _DRAWN_WITH = {
     "saccade_arrow_size": "show_saccade_arrows",
+    "saccade_arrow_position": "show_saccade_arrows",
     "plot_frame_color": "show_plot_frame",
     "coordinate_grid_font_size": "show_coordinate_grid",
 }

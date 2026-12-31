@@ -823,10 +823,8 @@ def trial_filtering(d: Demo) -> None:
 def favorites(d: Demo) -> None:
     page = d.page
     d.pause(0.8)
-    star = page.locator(".st-key-tutorial_annotations label").filter(
-        has_text="Favorite"
-    )
-    # Just far enough down that the trial picker and the Favorite box both
+    star = page.locator(".st-key-tutorial_annotations label").filter(has_text="Star")
+    # Just far enough down that the trial picker and the Star box both
     # show, so stepping between them never scrolls the page.
     d.pad_page()
     tag = page.get_by_placeholder("Add a new tag")
@@ -846,13 +844,13 @@ def favorites(d: Demo) -> None:
     )
     d.click(
         page.locator('[class*="st-key-_filter_favorites_"] label'),
-        "favorites only",
+        "starred only",
         hold=0.6,
     )
     d.close_popover()
     d.pause(0.8)
     d.click(
-        page.locator(".st-key-single_prev_trial button"), "previous favorite", hold=1.4
+        page.locator(".st-key-single_prev_trial button"), "previous starred", hold=1.4
     )
     d.finish("Your starred trials, one click apart")
 
@@ -864,7 +862,7 @@ def replay(d: Demo) -> None:
     d.click(page.locator(".st-key-single_animate label"), "Playback", hold=2.4)
     d.click(
         page.locator(".st-key-plot_menu_animation button"),
-        "Animate ▾",
+        "Playback settings ▾",
         wait=False,
         hold=0.4,
     )
@@ -881,7 +879,7 @@ def replay(d: Demo) -> None:
 def replay_export(d: Demo) -> None:
     page = d.page
     d.pause(0.8)
-    d.click(page.locator(".st-key-viz_view_animation button"), "Animation", hold=1.0)
+    d.click(page.locator(".st-key-viz_view_animation button"), "Replay", hold=1.0)
     d.click(_tab(page, "Export"), "Export")
     d.scroll_to(page.locator(".st-key-tutorial_export"), top=150)
     d.click(

@@ -576,6 +576,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "saccade_opacity",
         "show_saccade_arrows",
         "saccade_arrow_size",
+        "saccade_arrow_position",
         "saccade_render_mode",
         "saccade_source",
         "saccade_color_mode",
@@ -695,7 +696,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "show_saccade_type_legend",
         "show_duration_size_legend",
     ),
-    "Animate": (
+    "Replay": (
         "highlight_current_word",
         "anim_grid_step_ms",
         "anim_max_frames",
@@ -709,6 +710,9 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "gaze_spotlight",
+        "spotlight_size",
+        "spotlight_shade",
         "estimate_onsets",
         "fixation_gap_ms",
     ),
@@ -746,8 +750,8 @@ _FLAG_TOPICS = {
     "--raw-gaze-schema": "Raw gaze",
     "--title": "Title & labels",
     "--caption": "Title & labels",
-    "--playback-speed": "Animate",
-    "--no-autoplay": "Animate",
+    "--playback-speed": "Replay",
+    "--no-autoplay": "Replay",
     "--width": "Size and export",
     "--height": "Size and export",
     "--scale": "Size and export",
@@ -801,7 +805,7 @@ def _figure_views(kinds: dict[str, Any]) -> dict[str, set[str]]:
         "Single plot": drawn_in(kinds["plot"], Mode.STATIC),
         "Single replay": drawn_in(animation, Mode.REPLAY),
         "Compare": drawn_in(compare, Mode.COMPARISON) | routed,
-        "Compare + Animate": drawn_in(animation, Mode.CO_REPLAY),
+        "Compare + Replay": drawn_in(animation, Mode.CO_REPLAY),
     }
 
 

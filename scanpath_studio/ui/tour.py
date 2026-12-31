@@ -186,7 +186,7 @@ SAMPLE_GUIDE = Guide(
         ),
         GuideStep(
             "Presets",
-            "**Animation** replays the trial, **Scanpath** is the static plot, "
+            "**Replay** plays back the trial, **Scanpath** is the static plot, "
             "**Heatmap** shades word boxes by summed fixation duration, "
             "**Illustration** is a schematic for papers, and **Gaze over time** "
             "plots position against time. **Palette** below sets the colors.",
@@ -260,7 +260,7 @@ TUTORIALS = (
             ),
             GuideStep(
                 "Mark the trial",
-                "Under **Annotations**, add a tag or favorite. For a reading with "
+                "Under **Annotations**, add a tag or a star. For a reading with "
                 "several screens, choose whether the mark applies to one screen or the whole trial.",
                 ".st-key-tutorial_annotations",
                 Surface(subtab=SUBTAB_ANNOTATIONS),
@@ -268,7 +268,7 @@ TUTORIALS = (
             GuideStep(
                 "Filter the trial list",
                 "Open the filter beside **Select trial**. Under **By trial annotation**, "
-                "include or exclude a tag, or show favorites. The trial picker now lists the matching readings.",
+                "include or exclude a tag, or show only starred trials. The trial picker now lists the matching readings.",
                 ".st-key-tour_grp_narrow_by",
                 Surface(popover=FUNNEL_TRIGGER),
             ),
@@ -1151,7 +1151,7 @@ def _scroll_page_script(selector: str) -> str:
 
 
 # A replay that was already open can be paused, finished, or mid-trial. Its
-# iframe might be reused, so mounting Animation with autoplay would not alone
+# iframe might be reused, so mounting a replay with autoplay would not alone
 # replay that reading. Use the player's own controls once, as it becomes ready.
 _RESTART_SAMPLE_SCRIPT = """<script>
 (() => {

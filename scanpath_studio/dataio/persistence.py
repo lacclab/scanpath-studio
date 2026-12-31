@@ -11,7 +11,7 @@ is comes from its own bind address, never from the browser — see
 Storing a researcher's tables on their disk is invisible by nature, so the cache
 is also *inspectable*: :func:`cache_status` reports what is stored, where, how
 big it is and when it was written without importing Streamlit, and it backs the
-in-app 🗂️ Data → *Saved work* section
+in-app 🗂️ Data → *Dataset library* tab
 (``app._render_saved_here_section``), the ``scanpath-studio cache`` CLI
 subcommand and ``api.cache_status``. The stored files are deleted from outside
 the app — ``scanpath-studio cache --clear`` / ``api.clear_cache``, both
@@ -3392,7 +3392,7 @@ def restored_summary(session: _Session) -> dict[str, Any]:
     """How much of *what* this session got back from the cache, by kind.
 
     ``{"datasets": n, "annotations": n, "designs": n, "metadata": n}`` — what
-    the *Saved work* section counts, and what a user would recognise as
+    the *Dataset library* tab counts, and what a user would recognise as
     their last session (``metadata`` is the number of attached participant /
     trial / text tables). View settings are deliberately absent: they restore, but
     silently (see :func:`restore_local_state`). Empty when no restore
@@ -3633,6 +3633,23 @@ def _metadata_file_problem(root: Path, pointer: dict[str, Any]) -> str:
     if not path.is_file():
         return f"its file is missing ({path.name})"
     return ""
+
+
+def saved_dataset_bytes(session: _Session) -> dict[str, int]:
+    """The size of each open dataset's saved copy, by its token.
+
+    From the entries this session last read or wrote, a ``stat`` per file, so
+    the Dataset library can ask on every rerun. A dataset not saved yet, or
+    whose saved files are gone, is left out."""
+    entries = session.get(_LAST_DATASET_ENTRIES_KEY)
+    if not isinstance(entries, dict):
+        return {}
+    root = state_directory()
+    return {
+        str(token): _entry_bytes(root, entry)
+        for token, entry in entries.items()
+        if not _entry_problem(root, entry)
+    }
 
 
 def _entry_bytes(root: Path, entry: dict[str, Any]) -> int:

@@ -1751,6 +1751,7 @@ def render_current(
         replay=current.replay,
         settings_for=current.settings_for,
     )
+    publication_ui.render_saved()
     # The credit and references are shared by all downloads in this tab.
     render_cite_button(st, key="single_export", what="these exports")
     if editing:

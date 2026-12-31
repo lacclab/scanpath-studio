@@ -1,4 +1,4 @@
-"""Compare + Animate wears the per-scanpath styles the static comparison does.
+"""Compare + Replay wears the per-scanpath styles the static comparison does.
 
 The rail's A/B style rows (fixation colour, size range, opacity, and the
 saccade line's colour, dash and width) stay live while both modes are on, and
@@ -452,10 +452,10 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     at.run(timeout=90)
     assert not at.exception, at.exception
 
-    assert seen["anim"], "Compare + Animate did not build a replay"
+    assert seen["anim"], "Compare + Replay did not build a replay"
     settings = seen["anim"][-1]
     _assert_coanimation_styles(settings)
-    # Every A/B style row is live under Compare + Animate.
+    # Every A/B style row is live under Compare + Replay.
     for key in ("cmp0_fixation_color", "cmp1_fixation_color"):
         assert not at.color_picker(key=editor_key(at, key)).proto.disabled
 

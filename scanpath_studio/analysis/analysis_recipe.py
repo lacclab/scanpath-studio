@@ -7,7 +7,7 @@ screen, measure, aggregation, normalization, spread, minimum readers, group
 definitions) and the counts behind the result.
 
 It **references** the dataset by name and never embeds it: no table rows, and
-no annotation notes (a *Favorites only* or tag filter is recorded as the filter
+no annotation notes (a *Starred trials only* or tag filter is recorded as the filter
 it is, not as the annotations behind it). A view that draws its table as a
 chart also records the chart (``figure``: its kind, colors, fonts and the
 *Chart layout* style), so the recipe redraws the figure as well as the table.
@@ -66,6 +66,13 @@ ANALYSIS_RECIPE = DocumentFormat(
 
 OVERVIEW_VIEW = "Mean and range"
 OVERVIEW_SD_VIEW = "Mean and SD"
+OVERVIEW_MEAN_VIEW = "Mean"
+#: Each Overview view, by the *Spread* it draws around the means.
+OVERVIEW_VIEWS = {
+    "Range": OVERVIEW_VIEW,
+    "SD": OVERVIEW_SD_VIEW,
+    "None": OVERVIEW_MEAN_VIEW,
+}
 #: The Texts destination's table of each text's own properties.
 CHARACTERISTICS_VIEW = "Text characteristics"
 #: Groups' view of both groups' word profiles on one chart.
@@ -73,8 +80,7 @@ OVERLAID_PROFILES_VIEW = "Overlaid word profiles"
 #: Per text's view of each word's value against a linguistic feature.
 FEATURE_VIEW = "Measure vs feature"
 REPLAYABLE_VIEWS = (
-    (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
-    (CorpusSection.OVERVIEW, OVERVIEW_SD_VIEW),
+    *((CorpusSection.OVERVIEW, view) for view in OVERVIEW_VIEWS.values()),
     (CorpusSection.TEXT_CHARACTERISTICS, CHARACTERISTICS_VIEW),
     (CorpusSection.PER_TEXT, "Cohort profile"),
     (CorpusSection.PER_TEXT, FEATURE_VIEW),
@@ -991,7 +997,7 @@ def _overview_table(
         raise ValueError(
             "The overview recipe supports the mean of a recorded word measure, grouped by text or participant."
         )
-    spread = "SD" if a.get("view") == OVERVIEW_SD_VIEW else "Range"
+    spread = next(s for s, view in OVERVIEW_VIEWS.items() if view == a.get("view"))
     return corpus_overview(words, measure, a.get("group_by"), spread=spread)
 
 
@@ -1241,6 +1247,8 @@ def _profile_options(
     """The recipe's aggregation, spread, normalization and minimum readers,
     checked. Two groups' profiles are unnormalized, and a difference has no
     spread band."""
+    from .aggregation import PROFILE_SPREADS
+
     agg, spread, norm, minimum = (
         a.get(k) for k in ("aggregation", "spread", "normalization", "min_readers")
     )
@@ -1252,7 +1260,7 @@ def _profile_options(
             )
         norm = "none"
     if agg not in ("mean", "median", "sum") or (
-        not difference and spread not in ("SD", "SEM", "IQR", "Bootstrap CI")
+        not difference and spread not in PROFILE_SPREADS
     ):
         raise ValueError(
             "Unsupported aggregation or spread in the cohort profile recipe."

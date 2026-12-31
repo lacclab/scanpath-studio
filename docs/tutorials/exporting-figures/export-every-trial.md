@@ -10,7 +10,7 @@ Before you start, switch to **Full** at the top of the :material/route:
 **Scanpath View** ([Essentials and Full](../../guides/scanpath-visualization/index.md#essentials-and-full)).
 
 1. [Set the figure's design](export-one-figure.md#1-choose-the-view) once.
-   Each exported trial uses that design, without animation or a comparison partner.
+   Each exported trial uses that design, without a replay or a comparison partner.
 2. Open the :material/file_export: **Export** tab. Under **Export bundle** →
    **Trials to include**, choose **This trial**, **All filtered trials**,
    **All trials of one participant**, **All trials of one text** or

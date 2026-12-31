@@ -58,7 +58,7 @@ scanpath_studio/
 │  ├─ comprehension.py  the structured questions in a stimulus table, parsed without the UI
 │  ├─ app.py             entry point: page config, data preparation (`prepare_data`),
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
-│  │                     (Current dataset and its editor, Dataset library, Saved work)
+│  │                     (Current dataset and its editor, Dataset library)
 │  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
 │  │                     picker name and *About* text, file status, downloads and the local-folder switch
 │  ├─ dataset_setup.py   which screen and recording setup a dataset uses (its own record, a saved
@@ -155,7 +155,7 @@ scanpath_studio/
 │  │                     `--setup-file`: mapping, derive lines, kept fields, merge, screen
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
-│  ├─ annotations.py     favorites / tags / notes, one store per dataset
+│  ├─ annotations.py     stars / tags / notes, one store per dataset
 │  ├─ selection.py       naming the fixations and words picked by hand, and listing them on a link or command line
 │  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
 │  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
@@ -399,7 +399,7 @@ selection changes.
 
 ### Annotations & trial filtering
 
-`annotations.py` keeps favorites / tags / notes keyed by
+`annotations.py` keeps stars / tags / notes keyed by
 `(participant_id, trial_id)` (or with `screen_id`), and in the same entries the
 flag and tags on single fixations and words, **one store per dataset**,
 swapped by `annotations.activate_dataset` through the same

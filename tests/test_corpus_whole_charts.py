@@ -314,3 +314,94 @@ def test_group_bars_redraw_from_their_csv(monkeypatch, tmp_path):
     np.testing.assert_allclose(bars.y, saved["mean"])
     np.testing.assert_allclose(bars.error_y.array, saved["sd"])
     np.testing.assert_allclose(saved["sem"], saved["sd"] / np.sqrt(saved["n"]))
+
+
+def test_group_bars_without_error_bars_redraw_from_their_csv(monkeypatch, tmp_path):
+    at, captured = _open(
+        monkeypatch,
+        "group_means_",
+        {"group", "sem"},
+        corpus_subtab="Groups",
+        cmp21_chart="Bars",
+        cmp21_spread="None",
+    )
+    assert any(c.value == "Bars show means." for c in at.caption)
+    recipe, table = tmp_path / "g.recipe.json", tmp_path / "g.csv"
+    recipe.write_text(captured["recipe"](), encoding="utf-8")
+    table.write_bytes(captured["csv"]())
+    (bars,) = api.plot_analysis_recipe(recipe, table).data
+    np.testing.assert_allclose(bars.y, pd.read_csv(table)["mean"])
+    assert bars.error_y.array is None
+    assert list(bars.customdata) == ["", ""]
+
+
+def test_a_word_profile_without_its_band_replays(monkeypatch, tmp_path):
+    _at, captured = _open(
+        monkeypatch,
+        "cohort_profile_",
+        {"word_id", "enough"},
+        corpus_subtab="Per text",
+        ptext_view="Cohort profile",
+        ptext3_spread="None",
+    )
+    recipe, fig = _replayed(captured, tmp_path)
+    assert recipe["analysis"]["spread"] == "None"
+    assert not {"lo", "hi"} & set(recipe["figure"]["columns"])
+    (line,) = fig.data
+    assert line.mode == "lines+markers"
+    assert "band" not in fig.layout.title.text
+    assert "spread" not in fig.layout.title.text
+
+
+_TRENDS = {
+    "trend": (
+        "group_trend_",
+        {"trial_index", "n_trials"},
+        {"groups_compare": False, "pgrp_view": "Group trend"},
+        "pgrp17_spread",
+    ),
+    "time": (
+        "over_time_",
+        {"x", "n"},
+        {"prdr_view": "Fixation duration over time"},
+        "prdr9_spread",
+    ),
+}
+
+
+@pytest.mark.parametrize("spread", ["SEM", "None"])
+@pytest.mark.parametrize("kind", list(_TRENDS))
+def test_a_trend_draws_its_band_unless_spread_is_none(
+    kind, spread, monkeypatch, tmp_path
+):
+    prefix, columns, state, key = _TRENDS[kind]
+    subtab = "Groups" if kind == "trend" else "Per participant"
+    at, captured = _open(
+        monkeypatch,
+        prefix,
+        columns,
+        corpus_subtab=subtab,
+        **state,
+        **{key: spread},
+    )
+    band = spread == "SEM"
+    assert any("±1 SEM" in c.value for c in at.caption) is band
+    assert ("spread" in json.loads(captured["recipe"]())["analysis"]) is not band
+    table = tmp_path / "trend.csv"
+    table.write_bytes(captured["csv"]())
+    fig = api.plot_corpus_figure(pd.read_csv(table), kind=kind)
+    assert [t.fill for t in fig.data] == (["toself", None] if band else [None])
+
+
+def test_a_groups_word_profile_can_leave_its_band_out(monkeypatch):
+    _at, captured = _open(
+        monkeypatch,
+        "group_profile_",
+        {"word_id", "enough"},
+        corpus_subtab="Groups",
+        groups_compare=False,
+        pgrp_view="Word profile",
+        pgrp15_spread="None",
+    )
+    header = captured["csv"]().decode().splitlines()[0].split(",")
+    assert "value" in header and not {"lo", "hi"} & set(header)

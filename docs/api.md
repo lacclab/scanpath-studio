@@ -130,7 +130,7 @@ default and matching CLI `render` flag, under the section names of the app's
 its row names them, and the first table gathers those options by view.
 **Single plot** and **Single replay** show one scanpath.
 **Compare** shows two scanpaths together or in separate panels, and
-**Compare + Animate** replays two scanpaths.
+**Compare + Replay** replays two scanpaths.
 
 For options with a fixed set of values, case, spaces, `-` and `_` are ignored;
 other values raise a `ValueError`. A `--no-…` flag turns off an option that is
@@ -286,7 +286,7 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 ::: scanpath_studio.api.remove_dataset
 
 A dataset's annotations can be read and written too, on a dataset you added and
-on a built-in or public one such as `"Sample data"`: favorites, tags and notes on
+on a built-in or public one such as `"Sample data"`: stars, tags and notes on
 its trials, and flags and tags on its fixations and words. `write_annotations`
 tags what a script finds, so reviewers find it in the app, and
 `read_annotations` gives back what they marked, one table for each of the three.

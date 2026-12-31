@@ -734,8 +734,8 @@ def _registry_entry(corpus: PublicCorpus, dataset: PublicDataset) -> dict[str, A
         loader=partial(_load_public_source, corpus=corpus, dataset=dataset),
         # The dataset table's Status, for a row that is not open.
         files_present=partial(_files_present, corpus, dataset),
-        # Where those files are, and which they are: *Saved work* lists the
-        # download and can delete it.
+        # Where those files are, and which they are: the Dataset library
+        # shows their size and can delete them.
         folder=partial(_corpus_folder_of, corpus),
         download_files=partial(_download_files, corpus, dataset),
         downloadable=True,
@@ -961,6 +961,9 @@ DATA_SOURCE_STATUS_KEY = "_data_source_status"
 #: open corpus' loader writes the answer its own check gives on every run
 #: (`_remember_files_present`).
 FILES_PRESENT_KEY = "_sps_public_files_present"
+#: The downloads `app.downloaded_public_datasets` found, as ``(which, rows)``:
+#: listing a corpus' files is a `stat` each, so it is done once per answer above.
+DOWNLOADS_KEY = "_sps_public_downloads"
 
 
 def dataset_display_name(token: str, registry: dict[str, Any] | None = None) -> str:
@@ -1073,6 +1076,7 @@ def forget_files_present() -> None:
     B, C or D exactly when **Select dataset** offers it.
     """
     st.session_state.pop(FILES_PRESENT_KEY, None)
+    st.session_state.pop(DOWNLOADS_KEY, None)
     data_source.forget_public_readiness()
 
 

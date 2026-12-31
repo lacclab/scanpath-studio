@@ -69,7 +69,8 @@ _SECTIONS = {
     ),
     "animation": _fields(
         "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word "
-        "trail_fixations trail_length estimate_onsets fixation_gap_ms",
+        "trail_fixations trail_length gaze_spotlight spotlight_size spotlight_shade "
+        "estimate_onsets fixation_gap_ms",
         grid_step_ms="anim_grid_step_ms",
         max_frames="anim_max_frames",
     ),
@@ -79,7 +80,7 @@ _SECTIONS = {
             "heatmap_norm heatmap_color_range fixation_colorscale heatmap_colorscale saccade_color "
             "saccade_style saccade_width saccade_opacity saccade_color_mode show_saccade_type_legend "
             "show_color_legend show_highlight_legend saccade_type_colors saccade_types "
-            "saccade_render_mode saccade_source fixation_snap_to_line fixation_snap_position drift_correction "
+            "saccade_render_mode saccade_source saccade_arrow_position fixation_snap_to_line fixation_snap_position drift_correction "
             "drift_connectors hollow_fixations fixation_opacity fixation_color fixation_symbol "
             "palette stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale "
             "stimulus_image_opacity",

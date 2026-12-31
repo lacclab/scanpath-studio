@@ -636,6 +636,11 @@ def get_app_css() -> str:
     div[data-testid="stPopoverBody"]:has(.st-key-wizard_guide_replay) {
         min-width: 0;
     }
+    /* *Playback settings* puts a box and its amount on one row, so it is wider;
+       a fixed width keeps a long caption from moving its rows sideways. */
+    div[data-testid="stPopoverBody"]:has(.st-key-rail_rows_animation) {
+        width: min(32rem, 90vw);
+    }
     div[data-testid="stPopoverBody"] p { line-height: 1.45; }
 
     /* === Streamlit's spinners ================================================
@@ -1891,6 +1896,13 @@ def get_app_css() -> str:
     /* A rail popover's rows (`rail_form.popover_rows`), a little
        further apart than the app-wide gap:0 (the later rule wins the tie). */
     div[class*="st-key-rail_rows_"] { gap: 0.5rem !important; }
+    /* The title of a group of those rows (`Form.group`), under a line. */
+    div[class*="st-key-rail_group_"] {
+        border-top: 1px solid rgba(128, 128, 128, 0.25);
+        margin-top: 0.25rem;
+        padding-top: 0.6rem;
+    }
+    div[class*="st-key-rail_group_"] .sps-flabel-emph { font-size: 0.92rem; }
     .sps-flabel-help {
         text-decoration: underline dotted;
         text-decoration-color: rgba(128, 128, 128, 0.6);

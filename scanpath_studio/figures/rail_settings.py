@@ -66,6 +66,8 @@ from .figure_style import (
     DEFAULT_SACCADE_ARROW_SIZE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
@@ -167,6 +169,7 @@ VIZ_FIELDS = (
     "saccade_color",
     "saccade_width",
     "saccade_opacity",
+    "saccade_arrow_position",
     "saccade_color_mode",
     "saccade_type_colors",
     "show_saccade_type_legend",
@@ -584,6 +587,7 @@ def resolve_settings(
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
         saccade_source=ss.get("global_saccade_source") or "Derived",
+        saccade_arrow_position=ss.get("global_saccade_arrow_position") or "Middle",
         fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
         fixation_snap_position=float(
             ss.get("global_fixation_snap_position", DEFAULT_SNAP_POSITION)
@@ -603,6 +607,11 @@ def resolve_settings(
         anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
         trail_fixations=bool(ss.get("global_trail_fixations")),
         trail_length=int(ss.get("global_trail_length", DEFAULT_TRAIL_LENGTH)),
+        gaze_spotlight=bool(ss.get("global_gaze_spotlight")),
+        spotlight_size=float(ss.get("global_spotlight_size", DEFAULT_SPOTLIGHT_SIZE)),
+        spotlight_shade=float(
+            ss.get("global_spotlight_shade", DEFAULT_SPOTLIGHT_SHADE)
+        ),
         estimate_onsets=bool(ss.get("global_estimate_onsets")),
         fixation_gap_ms=int(ss.get("global_fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)),
         # The animation frame grid (smoothness vs. frame count).

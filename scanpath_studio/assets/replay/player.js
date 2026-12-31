@@ -271,7 +271,7 @@
         return host.__spsMenu || null;
       } catch (e) { return null; }
     }
-    // The rest the app does: the Animation preset tile's menu item of the
+    // The rest the app does: the Replay preset tile's menu item of the
     // same name, picked through the app's menu (`controls._animation_tile_menu`).
     function animationTile(action) {
       try {

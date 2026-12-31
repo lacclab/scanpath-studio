@@ -71,7 +71,7 @@ __all__ = [
 # against. `__version__` is the exact build, worked out from it lazily
 # (build_info.py) — "0.35.0" at the release itself,
 # "0.35.0.post3+g8f18219" three commits after it.
-__release__ = "0.55.1"
+__release__ = "0.55.2"
 
 # Public headless API (`api`, and the dataset loaders below). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/

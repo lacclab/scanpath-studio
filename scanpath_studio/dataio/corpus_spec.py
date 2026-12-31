@@ -82,8 +82,8 @@ class PublicDataset:
     download_size: int | str = ""
     #: What the Download button says instead of ``download_size``.
     download_hint: str = ""
-    #: What *Saved work* calls the files, where several datasets read the same
-    #: ones. The dataset's own name when empty.
+    #: What the delete dialog calls the files, where several datasets read the
+    #: same ones. The dataset's own name when empty.
     download_name: str = ""
     #: The paper to cite, where the corpus' datasets don't share one.
     citation: CorpusCitation | None = None

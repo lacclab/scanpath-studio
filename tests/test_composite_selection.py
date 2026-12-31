@@ -253,7 +253,7 @@ class TestCompositeTrialPicker:
 
 @pytest.mark.timeout(60)
 def test_annotation_markers_compose():
-    """★ favorite · 🏷️ tagged · 📝 noted compose independently (zero, one,
+    """★ starred · 🏷️ tagged · 📝 noted compose independently (zero, one,
     two, or all three), and an un-annotated trial gets no markers."""
 
     def _markers_app():

@@ -557,7 +557,7 @@ def clear_trial_filter(
 
     Deleting the widget's key is the correct reset for every filter shape here,
     because each re-seeds to its own "no constraint" default on the next render:
-    an empty multiselect for a category, unchecked for Favorites. Safe as a button ``on_click`` for the same reason
+    an empty multiselect for a category, unchecked for Starred trials only. Safe as a button ``on_click`` for the same reason
     :func:`clear_trial_filters` is.
 
     Only ``keys`` leave the ``_trial_filters_raw`` mirror. The
@@ -2022,7 +2022,7 @@ def render_trial_filters(
 
     Lets the user narrow the trial pool by participant and by categorical
     condition (Hunting/Gathering, difficulty, first/repeated reading,
-    correctness) plus annotation state (favorites / tags). Renders into ``host``
+    correctness) plus annotation state (stars / tags). Renders into ``host``
     — e.g. the trial picker's 🔎 funnel popover. The narrowing result is
     derived by ``_compute_trial_filters`` and stashed in session_state
     (`_trial_filters`); each widget's ``on_change`` recomputes it *before* the

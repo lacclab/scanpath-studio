@@ -109,6 +109,8 @@ from ..figures.figure_style import (
     DEFAULT_SACCADE_OPACITY,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
@@ -582,7 +584,7 @@ def _mode_gate(
     the user guessing."""
     modes = []
     if mode.animates and not in_animation:
-        modes.append("**Animation**")
+        modes.append("**Replay**")
     if mode.compares and not in_compare:
         modes.append("**Compare**")
     if not modes:
@@ -724,6 +726,8 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_saccade_render_mode": "Straight",
     # Draw the derived saccades (consecutive fixations) or the recorded ones.
     "global_saccade_source": "Derived",
+    # Where on its saccade each direction arrow sits.
+    "global_saccade_arrow_position": "Middle",
     "global_fixation_snap_to_line": False,
     "global_fixation_snap_position": DEFAULT_SNAP_POSITION,
     "global_illustration_label": "Auto",
@@ -745,6 +749,10 @@ _VIZ_WIDGET_DEFAULTS = {
     # Only the last few fixations before the current one stay drawn.
     "global_trail_fixations": False,
     "global_trail_length": DEFAULT_TRAIL_LENGTH,
+    # All but a circle round the current gaze is shaded.
+    "global_gaze_spotlight": False,
+    "global_spotlight_size": DEFAULT_SPOTLIGHT_SIZE,
+    "global_spotlight_shade": DEFAULT_SPOTLIGHT_SHADE,
     # Whether a replay may estimate missing start times, and the pause it then
     # leaves between fixations no recorded one places.
     "global_estimate_onsets": False,
@@ -2020,6 +2028,9 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_opacity",
         "global_trail_fixations",
         "global_trail_length",
+        "global_gaze_spotlight",
+        "global_spotlight_size",
+        "global_spotlight_shade",
         "global_estimate_onsets",
         "global_fixation_gap_ms",
         "global_anim_quality",
@@ -2272,7 +2283,7 @@ def _active_quick_view() -> str:
     return _applied_design_highlight(str(selected))
 
 
-#: The static presets, after the Animation tile.
+#: The static presets, after the Replay tile.
 _VIEW_TILES = {
     "scanpath": (
         "Scanpath",
@@ -2329,7 +2340,7 @@ def static_plot_view(*, comparing: bool = False) -> str | None:
 
 
 def clear_replay_layer_restore() -> None:
-    """Keep the newly chosen layers when leaving Animation."""
+    """Keep the newly chosen layers when leaving the replay."""
     st.session_state.pop(AUTO_REPLAY_FIXATIONS, None)
 
 
@@ -2346,13 +2357,15 @@ def on_animation_change() -> None:
     ss = st.session_state
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
-    elif not (replay_draws_events() or ss.get("global_show_raw_gaze")):
+    elif not (
+        replay_draws_events() or spotlight_on() or ss.get("global_show_raw_gaze")
+    ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
 
 
 #: Designs the replay can't draw (a heatmap, snapped arcs, a time axis): the
-#: Animation tile replays the Scanpath design instead.
+#: Replay tile replays the Scanpath design instead.
 _STILL_ONLY_VIEWS = frozenset({"heatmap", "illustration", "gaze_over_time"})
 
 
@@ -2361,8 +2374,8 @@ def _choose_animation(design: str | None) -> None:
     otherwise (Scanpath, Custom, a saved preset) as it is, whatever its layers.
 
     A saved design has no tile of its own in the grid, so while it replays the
-    lit Animation tile is the way back to its still figure. Any other lit
-    Animation tile stays on: a static tile ends the replay."""
+    lit Replay tile is the way back to its still figure. Any other lit
+    Replay tile stays on: a static tile ends the replay."""
     if st.session_state.get(SINGLE_ANIMATE):
         if selected_design_name() is not None:
             leave_animation()
@@ -2374,7 +2387,7 @@ def _choose_animation(design: str | None) -> None:
 
 
 def start_animation() -> None:
-    """Replay the figure on screen, as the Animation tile does; a replay
+    """Replay the figure on screen, as the Replay tile does; a replay
     already on stays on."""
     if not st.session_state.get(SINGLE_ANIMATE):
         _choose_animation(static_plot_view())
@@ -2432,7 +2445,7 @@ def _palette_keys() -> frozenset[str]:
 def _draw_view_grid(
     grid: DeltaGenerator, *, design: str | None, has_time: bool, comparing: bool
 ) -> None:
-    """Draw the preset tiles, one of them lit: Animation while the replay is on,
+    """Draw the preset tiles, one of them lit: Replay while the replay is on,
     otherwise the static design."""
     replay_on = bool(st.session_state.get(SINGLE_ANIMATE))
     current = None if replay_on else design
@@ -2441,7 +2454,7 @@ def _draw_view_grid(
     saved = selected_design_name()
     row = grid.columns(2, gap="small", wrap=False)
     row[0].button(
-        "Animation",
+        "Replay",
         icon=ICONS["animate"],
         key="viz_view_animation",
         type="primary" if replay_on else "secondary",
@@ -2548,11 +2561,11 @@ def _tile_menu(
 
 
 def _animation_tile_menu() -> context_menu.Menu:
-    """The Animation tile's right-click menu: its Playback settings (speed,
+    """The Replay tile's right-click menu: its Playback settings (speed,
     trail), and the replay's video export."""
     return context_menu.Menu(
         "viz_view_animation",
-        "Animation",
+        "Replay",
         [
             context_menu.settings_item("settings", "Playback settings…", "animation"),
             context_menu.Item("export", "Export video…", _export_video),
@@ -2775,7 +2788,7 @@ def rail_section(
 
 def _folded_preset_label(design: str | None) -> str:
     """What the folded Presets line names: a saved preset by its own name, a
-    built-in tile by its label, and *Animation* while the replay is on (with
+    built-in tile by its label, and *Replay* while the replay is on (with
     the design's name when it isn't the Scanpath one)."""
     label = (
         selected_design_name()
@@ -2783,7 +2796,7 @@ def _folded_preset_label(design: str | None) -> str:
     )
     if not st.session_state.get(SINGLE_ANIMATE):
         return label
-    return "Animation" if design == "scanpath" else f"{label} + Animation"
+    return "Replay" if design == "scanpath" else f"{label} + Replay"
 
 
 def modes_summary() -> str:
@@ -6344,13 +6357,20 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
 
 
 def replay_draws_events() -> bool:
-    """Whether a replay would draw anything timed by the fixations."""
+    """Whether a replay would draw anything timed by the fixations, apart from
+    a gaze spotlight (`spotlight_on`)."""
     ss = st.session_state
     return bool(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or _word_replay_on()
     )
+
+
+def spotlight_on() -> bool:
+    """A gaze spotlight can carry playback on its own: it follows the fixations
+    of a reading whose raw gaze samples don't play."""
+    return bool(st.session_state.get("global_gaze_spotlight"))
 
 
 def _word_replay_on() -> bool:
@@ -6372,8 +6392,10 @@ def _draw_layer_rows(
 ) -> _LayerRows:
     """The Layers tab's rows: each layer's menu beside its switch."""
     ss = st.session_state
-    word_on = facts.has_fixations and facts.has_words and _word_replay_on()
-    needs_path = facts.mode.animates and not facts.gaze_on and not word_on
+    carried = facts.has_fixations and (
+        (facts.has_words and _word_replay_on()) or spotlight_on()
+    )
+    needs_path = facts.mode.animates and not facts.gaze_on and not carried
     last_replay_fix = needs_path and not ss.get("global_show_saccades", True)
     last_replay_sac = needs_path and not ss.get("global_show_fixations", True)
     show_fix, fix_grp = _layer_row(
@@ -6460,7 +6482,7 @@ def _draw_layer_rows(
     )
     last_replay_raw = bool(
         facts.gaze_on
-        and not word_on
+        and not carried
         and not (facts.has_fixations and (show_fix or show_saccades))
     )
     # The switch is one setting for every trial, so a trial with no samples of
@@ -7325,21 +7347,37 @@ def _draw_saccade_style_rows(
         help=shape_help,
         label_visibility="collapsed",
     )
-    # The arrowheads' size.
+    # The arrowheads' place on the saccade, and their size.
+    arrows_drawn = picks.arrows_on and not facts.sequence
+    position_text = (
+        "**Middle** of each saccade, or its **End**, touching the fixation it lands on."
+        if picks.arrows_on
+        else f"{ICONS['warning']} Used only with **Direction arrows** on."
+    )
+    position_disabled, position_help = form.grey(not arrows_drawn, position_text)
+    edit_model(
+        form.sub("Position", position_text, section="Arrows").segmented_control,
+        "Arrowhead position",
+        options=choice("saccade_arrow_position").values,
+        key="global_saccade_arrow_position",
+        disabled=position_disabled,
+        help=position_help,
+        label_visibility="collapsed",
+    )
     arrow_help = (
         "The arrowheads' size, in px. Default 12."
         if picks.arrows_on
         else f"{ICONS['warning']} Used only with **Direction arrows** on."
     )
     numeric_slider(
-        form.sub("Arrow size", arrow_help),
+        form.sub("Size", arrow_help),
         "Arrowhead size",
         key="global_saccade_arrow_size",
         min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
         max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
         step=1.0,
         slider_format="%.0f",
-        disabled=facts.sequence or not picks.arrows_on,
+        disabled=not arrows_drawn,
         help=arrow_help,
     )
 
@@ -8444,7 +8482,7 @@ def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) 
     with axes:
         axis_disabled, axis_help = current_form().grey(
             facts.mode.animates,
-            "Animation uses screen coordinates. Choose a static view to edit the axes."
+            "A replay uses screen coordinates. Choose a static view to edit the axes."
             if facts.mode.animates
             else "Choose screen X and Y for the stimulus view, or select two numeric fields.",
         )
@@ -8638,7 +8676,7 @@ def _draw_axis_text_popover(menu: PopoverContainer, facts: _RailFacts) -> None:
         return
     disabled = facts.mode.animates or not facts.chart_axes
     reason = (
-        "Animation uses screen coordinates. Choose a static view to edit the axes."
+        "A replay uses screen coordinates. Choose a static view to edit the axes."
         if facts.mode.animates
         else "The screen view has no axis titles or ticks. Choose a chart under "
         "**Axis layout** to set them."
@@ -8817,7 +8855,12 @@ def _rail_facts(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or gaze_on
-        or (has_fixations and (primary_words or b_has_words) and _word_replay_on())
+        or (
+            has_fixations
+            and (
+                ((primary_words or b_has_words) and _word_replay_on()) or spotlight_on()
+            )
+        )
     ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True

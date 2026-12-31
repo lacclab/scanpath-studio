@@ -49,6 +49,8 @@ from scanpath_studio.analysis.aggregation import (
     COMPUTED_FEATURES,
     DATASET_COLUMN,
     MEASURES,
+    NO_SPREAD,
+    PROFILE_SPREADS,
     RATE_SERIES,
     READING_TIME_ESTIMATED,
     GroupResolution,
@@ -637,7 +639,7 @@ def _c_reader_vs_cohort(
 
 _AGG_OPTIONS = ["mean", "median", "sum"]
 
-_SPREAD_OPTIONS = ["SD", "SEM", "IQR", "Bootstrap CI"]
+_SPREAD_OPTIONS = list(PROFILE_SPREADS)
 
 
 def _pretty_col(col: str) -> str:
@@ -767,6 +769,20 @@ def _trend_label(text: str) -> str:
     return text
 
 
+def _sem_band_choice(host: DeltaGenerator, *, key: str, over: str) -> bool:
+    """The *Spread* menu of a trend whose band can only be the SEM ``over``
+    what each point averages: whether the band is drawn."""
+    spread = corpus_navigation.edit_corpus_option(
+        host.selectbox,
+        "Spread",
+        options=["SEM", NO_SPREAD],
+        key=key,
+        help="The band drawn around the line: the standard error of the mean "
+        f"over {over}. None draws no band.",
+    )
+    return spread != NO_SPREAD
+
+
 def _trial_order_trend(
     sub: pd.DataFrame,
     choice: _MeasureChoice,
@@ -774,10 +790,12 @@ def _trial_order_trend(
     of: object,
     fonts: dict[str, Any],
     readers: bool = False,
+    band: bool = True,
 ) -> tuple[pd.DataFrame, Chart]:
     """``choice``'s measure per trial position in ``sub``, combined by its
     aggregate, and its trend figure, titled for whom (``of``) it describes;
-    ``readers`` draws a faint line per participant over it.
+    ``readers`` draws a faint line per participant over it, and without
+    ``band`` the table and the figure have no SEM.
 
     Says so when the trial order is inferred rather than recorded.
     """
@@ -790,6 +808,8 @@ def _trial_order_trend(
     x_label = trial_order_label(sub)
     sub = sub.assign(trial_index=derive_trial_index(sub))
     df = metric_by_trial_index(sub, measure.column, agg=agg)
+    if not band:
+        df = df.drop(columns="sem")
     plotted = df
     if readers:
         per = per_participant_trend(sub, measure.column, agg=agg)
@@ -2945,13 +2965,18 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
         options=_SPREAD_OPTIONS,
         key="ptext3_spread",
         help="The band drawn around each word's value across participants: "
-        "SD, SEM, IQR or a 95% bootstrap confidence interval.",
+        "SD, SEM, IQR or a 95% bootstrap confidence interval. None draws no band.",
     )
     _spread_note(t.options, spread, m.agg)
     min_readers = _min_readers_input(t.options, key="ptext3_min")
     prof = t.cohort_profile(m, spread, min_readers)
     # For a single reader throughout, the figure explains the missing band.
-    if not prof.empty and prof["n"].eq(1).any() and prof["n"].gt(1).any():
+    if (
+        spread != NO_SPREAD
+        and not prof.empty
+        and prof["n"].eq(1).any()
+        and prof["n"].gt(1).any()
+    ):
         st.caption(
             "The band compares readers at each word. A word with only one reader has a value but no between-reader spread."
         )
@@ -3657,11 +3682,16 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
         key="prdr9_x",
         format_func=names.field_label,
     )
+    band = _sem_band_choice(
+        r.settings, key="prdr9_spread", over="the fixations at each point"
+    )
     st.caption(
         "Each point is this participant's mean over the fixations at that "
-        "point in their trials.",
+        "point in their trials" + (", and the band shows ±1 SEM." if band else "."),
     )
     df = _c_metric_over_time(fix_e, frame_fingerprint(fix_e), measure.key, r.pid, by)
+    if not band:
+        df = df.drop(columns="sem")
     _draw(
         Chart(
             df,
@@ -3679,7 +3709,7 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
         df,
         name=f"over_time_{measure.key}_{r.pid}.csv",
         key="dl_prdr9",
-        recipe=r.recipe(measure=measure, x_axis=by),
+        recipe=r.recipe(measure=measure, x_axis=by, spread=None if band else NO_SPREAD),
     )
 
 
@@ -3919,6 +3949,8 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         "Spread",
         options=_SPREAD_OPTIONS,
         key="pgrp15_spread",
+        help="The band drawn around the group's value at each word: SD, SEM, "
+        "IQR or a 95% bootstrap confidence interval. None draws no band.",
     )
     _spread_note(settings, spread, agg)
     min_readers = _min_readers_input(settings, key="pgrp15_min")
@@ -4013,10 +4045,14 @@ def _render_group_trend(g: _GroupScope) -> None:
         value=False,
         key="pgrp17_readers",
     )
+    band = _sem_band_choice(
+        g.settings, key="pgrp17_spread", over="the trials at each position"
+    )
     st.caption(
         f"Each trial gets the {agg} over its "
         f"{'fixations' if measure.frame == 'fixations' else 'words'}; each "
-        "point is the mean of those values over the trials at that position.",
+        "point is the mean of those values over the trials at that position"
+        + (", and the band shows ±1 SEM." if band else "."),
     )
     df, chart = _trial_order_trend(
         _measure_frame(measure, g.words, g.fixations),
@@ -4024,6 +4060,7 @@ def _render_group_trend(g: _GroupScope) -> None:
         of=g.label,
         fonts=g.ctx.fonts,
         readers=show_readers,
+        band=band,
     )
     _draw(chart)
     _download_tidy(
@@ -4031,7 +4068,9 @@ def _render_group_trend(g: _GroupScope) -> None:
         df,
         name=f"group_trend_{measure.key}.csv",
         key="dl_pgrp17",
-        recipe=g.recipe(measure=measure, aggregation=agg),
+        recipe=g.recipe(
+            measure=measure, aggregation=agg, spread=None if band else NO_SPREAD
+        ),
     )
 
 
@@ -4428,7 +4467,7 @@ def _render_difference_profile(g: _GroupsScope) -> None:
 
 def _render_overlaid_profiles(g: _GroupsScope) -> None:
     """Overlaid word profiles: both groups' value at each word of one text,
-    each with its spread band."""
+    each with its spread band unless *Spread* is None."""
     w = _two_group_text(g)
     if w is None:
         return
@@ -4443,7 +4482,7 @@ def _render_overlaid_profiles(g: _GroupsScope) -> None:
         options=_SPREAD_OPTIONS,
         key="cmp23_spread",
         help="The band drawn around each group's value at each word: SD, SEM, "
-        "IQR or a 95% bootstrap confidence interval.",
+        "IQR or a 95% bootstrap confidence interval. None draws no band.",
     )
     _spread_note(g.settings, spread, agg)
     min_readers = _min_readers_input(
@@ -4451,7 +4490,8 @@ def _render_overlaid_profiles(g: _GroupsScope) -> None:
     )
     st.caption(
         f"**{g.view}** · Each line is one group: the {agg} across its "
-        "participants at each word, with its spread band."
+        "participants at each word"
+        + ("." if spread == NO_SPREAD else ", with its spread band.")
     )
     profiles = two_group_cohort_profiles(
         w.words,
@@ -4747,8 +4787,8 @@ def _group_means_chart(
     g: _GroupsScope, measure: Measure, table: pd.DataFrame, *, by_reader: bool
 ) -> dict[str, Any] | None:
     """The two groups' means as dots with their range, like the Texts and
-    Participants chart, or as bars with an SEM or SD; returns the recipe's
-    ``figure`` entry."""
+    Participants chart, or as bars with an SEM, an SD or no error
+    bar; returns the recipe's ``figure`` entry."""
     bars = (
         corpus_navigation.edit_corpus_option(
             g.settings.selectbox, "Chart", options=_MEANS_CHARTS, key="cmp21_chart"
@@ -4757,7 +4797,7 @@ def _group_means_chart(
     )
     # Words of one participant resemble each other, so a standard error over
     # pooled words would claim a precision the data does not have.
-    spreads = ["SEM", "SD"] if by_reader else ["SD"]
+    spreads = ["SEM", "SD", NO_SPREAD] if by_reader else ["SD", NO_SPREAD]
     drop_stale("cmp21_spread", spreads)
     spread = cast(
         "str",
@@ -4768,18 +4808,21 @@ def _group_means_chart(
             key="cmp21_spread",
             disabled=not bars,
             help="Bars only. SEM: the standard error of the group mean across its "
-            "participants. SD: how much the participants differ from each other.",
+            "participants. SD: how much the participants differ from each other. "
+            "None: the bars alone.",
         ),
     )
     unit = "participants" if by_reader else "values"
-    st.caption(
-        f"Bars show means. Error bars show ±1 {spread} across {unit}."
-        if bars
-        else f"Dots show means. Lines show the range across {unit}."
-    )
+    error_bars = bars and spread != NO_SPREAD
+    if error_bars:
+        st.caption(f"Bars show means. Error bars show ±1 {spread} across {unit}.")
+    elif bars:
+        st.caption("Bars show means.")
+    else:
+        st.caption(f"Dots show means. Lines show the range across {unit}.")
     kind = "means" if bars else "overview"
     names = {"mean": "value", "min": "lo", "max": "hi"}
-    if bars:
+    if error_bars:
         names[spread.lower()] = "error"
     data = table.rename(columns=names)
     if data["value"].isna().all():
@@ -4791,7 +4834,7 @@ def _group_means_chart(
         series_col="group",
         measure_label=measure.axis_label,
         as_percent=measure.is_rate,
-        **({"spread_label": spread} if bars else {}),
+        **({"spread_label": spread} if error_bars else {}),
     )
     fig = _draw(
         Chart(

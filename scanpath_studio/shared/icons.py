@@ -110,7 +110,7 @@ ICONS: dict[str, str] = {
     # A jump to another view inside the app (an external link gets ↗).
     "open": ":material/arrow_forward:",
     "mute": ":material/notifications_off:",
-    # Data Management → Saved work, and the Debug drawer.
+    # Data Management → Dataset library, and the Debug drawer.
     "recovery": ":material/history:",
     "debug": ":material/bug_report:",
     # Data page and the add-dataset wizard.

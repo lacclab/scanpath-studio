@@ -189,8 +189,8 @@ and the `options` that load it, and describe the corpus as a whole in
 asks for the variant when it is opened; trials and fixations are summed. Where
 the variants have papers of their own, give the `citation` to the datasets, with
 one `citation_name` for those that share a paper. Where several variants read
-the same files, give them one `download_name`: **Saved work** lists that
-download once, under it.
+the same files, give them one `download_name`: the library counts that download
+once, and deleting it names it so.
 
 ## Licensing
 

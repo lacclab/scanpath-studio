@@ -1490,7 +1490,7 @@ class TestMakeScanpathAnimation:
     def test_make_scanpath_animation_stimulus_image_dual_overlay(
         self, tmp_path, normalized_words_df, normalized_fixations_df
     ):
-        # Compare + Animate is an overlay on the same axes, so the stimulus image
+        # Compare + Replay is an overlay on the same axes, so the stimulus image
         # must show there too (a second scanpath via fixations_b must not drop it).
         p = tmp_path / "stim.png"
         p.write_bytes(_PNG_1x1)

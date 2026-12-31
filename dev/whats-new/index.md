@@ -2,7 +2,9 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Added
+
+- MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with wave 1 of MECO L2: 542 participants with 12 first languages, all reading the same 12 English texts (`load_meco`, `render --meco`, `cite --corpus meco`).
 
 ## Release v0.55.2
 

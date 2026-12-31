@@ -1207,10 +1207,11 @@ A participant, trial or text metadata table needs its own ID column and at least
 
 Scanpath Studio opens these public eye-tracking-while-reading corpora as datasets. In the desktop app or a pip install, choose **+** → **Open a public dataset**, or open **Data Management** → **Dataset library**. A dataset downloads from its own host the first time you open it and stays on your computer. **Select dataset** lists it once its files are there. The online demo doesn't download datasets.
 
-| Dataset                             | Language     | Readers | Texts | Size   | Screen         | What it provides                                                                                                                                                                                                                   | License                         | Home page                                                                                    |
-| ----------------------------------- | ------------ | ------- | ----- | ------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| **PoTeC — Potsdam Textbook Corpus** | German       | 75      | 12    | ~45 MB | 1680 × 1050 px | Fixations and word boxes. Fixation positions are reconstructed from the character each fixation landed on.                                                                                                                         | Not stated; see its home page   | [github.com/DiLi-Lab/PoTeC](https://github.com/DiLi-Lab/PoTeC)                               |
-| **OneStop Eye Movements**           | English (L1) | 360     | 330   | 1.4 GB | 2560 × 1440 px | Fixations, word boxes, per-word reading measures and linguistic annotations, for every screen of a trial. One dataset per reading regime: Ordinary reading, Information seeking, Repeated reading, Information seeking (repeated). | CC BY 4.0 (texts: CC BY-SA 4.0) | [github.com/lacclab/OneStop-Eye-Movements](https://github.com/lacclab/OneStop-Eye-Movements) |
+| Dataset                             | Language            | Readers | Texts | Size    | Screen         | What it provides                                                                                                                                                                                                                   | License                         | Home page                                                                                    |
+| ----------------------------------- | ------------------- | ------- | ----- | ------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
+| **PoTeC — Potsdam Textbook Corpus** | German              | 75      | 12    | ~45 MB  | 1680 × 1050 px | Fixations and word boxes. Fixation positions are reconstructed from the character each fixation landed on.                                                                                                                         | Not stated; see its home page   | [github.com/DiLi-Lab/PoTeC](https://github.com/DiLi-Lab/PoTeC)                               |
+| **OneStop Eye Movements**           | English (L1)        | 360     | 330   | 1.4 GB  | 2560 × 1440 px | Fixations, word boxes, per-word reading measures and linguistic annotations, for every screen of a trial. One dataset per reading regime: Ordinary reading, Information seeking, Repeated reading, Information seeking (repeated). | CC BY 4.0 (texts: CC BY-SA 4.0) | [github.com/lacclab/OneStop-Eye-Movements](https://github.com/lacclab/OneStop-Eye-Movements) |
+| **MECO — L2 · Wave 1**              | English (mostly L2) | 542     | 12    | 37.4 MB | 1920 × 1080 px | Fixations with their recorded positions and per-word reading measures. Word boxes are worked out from the letter each fixation fell on.                                                                                            | Not stated; see its home page   | [meco-read.com](https://meco-read.com)                                                       |
 
 Readers and texts are the corpus' own counts. Size is the space the files take on disk once downloaded, and Screen the resolution the text was shown at, which the dataset's figures are drawn to scale on. A corpus published as one dataset per variant, such as one per reading regime, is one row of the Dataset library: opening it asks which variant to open, and each variant you download is its own entry in **Select dataset**.
 
@@ -1923,6 +1924,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | download_sample_data                                                                       | Download the sample data unless it is already here; the folder holding it.                                                                                                                                                                                                                                                                  |
 | load_potec                                                                                 | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                        |
 | load_onestop                                                                               | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                      |
+| load_meco                                                                                  | Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.                                                                                                                                                                                                                                                                |
 | **Draw a scanpath**                                                                        |                                                                                                                                                                                                                                                                                                                                             |
 | build_authored_scanpath                                                                    | Build normalized Words and Fixations frames from a hand-drawn scanpath.                                                                                                                                                                                                                                                                     |
 | load_authored_scanpath                                                                     | Load every trial in a drawing draft as normalized Words and Fixations.                                                                                                                                                                                                                                                                      |
@@ -2509,6 +2511,43 @@ words, fixations = sps.load_onestop(
 )
 pid, tid = sps.list_trials(words, fixations).iloc[0]  # one reading
 fig = sps.plot_scanpath(words, fixations, pid, tid, canvas_size=(2560, 1440))
+```
+
+### load_meco
+
+```
+load_meco(root, *, download=False, names='source')
+```
+
+Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.
+
+A participant is MECO's `uniform_id` (`"du_1"`), its lab's code and a number. The code, which is also in the fixations' `lang`, stands for the participants' first language, which is English in `en` alone. All read the same 12 English texts, `"1"` to `"12"`, though a lab can have line breaks and letter sizes of its own. A trial is one participant's reading of one, `<participant>-<text>` (`"du_1-1"`).
+
+MECO has no table of word positions. The word boxes are worked out from its fixation report, which gives the screen position of every fixation, the letter MECO's analysis assigned it to and the middle of each line. Reading measures are MECO's own, which it publishes for 4,765 of the 6,501 trials. Fixations are where they were recorded.
+
+The monitor was 1920×1080, and 1600×1024 in the Russian lab (`ru`). Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering.
+
+Parameters:
+
+- **`root`** (`str | Path`) – The folder holding MECO's fixation and word reports, or to download them into.
+- **`download`** (`bool`, default: `False` ) – Fetch the reports on first use, 37 MB.
+- **`names`** (`str`, default: `'source'` ) – "source" for popEye's column names, "canonical" for the internal ones (see api.load_scanpath_data).
+
+Returns:
+
+- **`A`** ( `ScanpathData` ) – class:~scanpath_studio.api.ScanpathData: the normalized
+- `ScanpathData` – (words, fixations) frames, with .column_names mapping the
+- `ScanpathData` – dataset's own column names.
+
+Examples:
+
+```
+import scanpath_studio as sps
+
+words, fixations = sps.load_meco("data/MECO", download=True)
+fig = sps.plot_scanpath(
+    words, fixations, "du_1", "du_1-1", canvas_size=(1920, 1080)
+)
 ```
 
 ## Draw a scanpath
@@ -3594,7 +3633,7 @@ The headless form of the app's **Share** → **Code**. Give it the arguments you
 Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static", "animation" or "comparison": the builder the snippet calls.
-- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "meco", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
 - **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the sample data uses its own.
 - **`participant`** (`str`, default: `''` ) – The participant ID. Left empty, the snippet renders the first available trial, as render does.
 - **`trial`** (`str`, default: `''` ) – The trial ID, likewise.
@@ -4659,9 +4698,10 @@ scanpath-studio render --authoring readings.json -p P02 -t authored-2 -o second.
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \
   --onestop-regime ordinary --onestop-part Paragraph --list-trials
+scanpath-studio render --meco ./meco --list-trials
 ```
 
-The Python API loads the same datasets with load_potec and load_onestop.
+The Python API loads the same datasets with load_potec, load_onestop and load_meco.
 
 ### Common tasks
 
@@ -4884,6 +4924,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 | `--onestop-regime`                                                     | `ordinary`, `information_seeking`, `repeated`, `information_seeking_repeated`      | `ordinary`      | OneStop reading regime for `--onestop` (default: ordinary).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `--onestop-variant`                                                    | `public`, `lacclab`                                                                | `public`        | OneStop source for `--onestop`: public, downloaded from OSF, or lacclab, a local lab-processed export with no download.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `--onestop-part`                                                       | `Title`, `Question_Preview`, `Paragraph`, `Questions`, `Answers`, `QA`, `Feedback` | —               | OneStop trial part for `--onestop`. Repeatable (default: Paragraph). With several, each part is a screen of its trial.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--meco`                                                               | `DIR`                                                                              | —               | Load MECO, the Multilingual Eye-movement Corpus, from DIR, downloading its two reports (37 MB) on first use: MECO L2 wave 1, readers with 12 first languages reading English texts. A participant is MECO's uniform_id, the lab's code and a number (e.g. du_1). A trial is one participant reading one of the 12 texts, named <participant>-<text> (e.g. du_1-1). The Russian lab's screen was 1600x1024 (`--canvas`), the others' 1920x1080.                                                                                                                                                                                                                                                                                                                               |
 | `--participant-metadata`                                               | `FILE [FILE ...]`                                                                  | —               | A participant metadata table: one row per participant, with a participant ID column and any other fields. Several files, or a glob, are stacked into one table. Its rows are checked against the loaded participants and reported, and its fields are added to the `--list-trials` output.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `--trial-metadata`                                                     | `FILE [FILE ...]`                                                                  | —               | A trial metadata table: one row per trial, with a trial ID column and any other fields. Several files, or a glob, are stacked into one table. It is checked and reported the same way, and its fields are added to the `--list-trials` output.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `--trial-metadata-participant-column` `--trial-metadata-reader-column` | `COLUMN`                                                                           | —               | Key the `--trial-metadata` table by participant and trial, with this column as the participant ID. Without it, the table is keyed by trial ID alone, and each row applies to every participant's reading of that trial. This is never guessed from the file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -5730,7 +5771,7 @@ scanpath-studio cite --format credit           # one sentence for a figure capti
 | Option     | Value                                        | Default  | Description                                                                                                               |
 | ---------- | -------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `--format` | `bibtex`, `apa`, `ris`, `csl-json`, `credit` | `bibtex` | Bibtex (default), apa, ris (Zotero, Mendeley, EndNote), csl-json, or credit: one sentence to paste into a figure caption. |
-| `--corpus` | `potec`, `onestop`                           | —        | Add this public corpus's citation after the software's.                                                                   |
+| `--corpus` | `potec`, `onestop`, `meco`                   | —        | Add this public corpus's citation after the software's.                                                                   |
 
 You don't have to add the citation to your files by hand: every figure `render` writes carries it in its file metadata. The same entries are cite in Python.
 
@@ -6439,7 +6480,9 @@ Developed with AI assistance. Cross-check results before publishing.
 
 ## In development
 
-There are no unreleased changes listed.
+### Added
+
+- MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with wave 1 of MECO L2: 542 participants with 12 first languages, all reading the same 12 English texts (`load_meco`, `render --meco`, `cite --corpus meco`).
 
 ## Release v0.55.2
 

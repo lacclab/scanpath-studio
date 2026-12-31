@@ -2402,6 +2402,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In development">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exec-21--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2428,7 +2445,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--added" class="md-nav__link">
+  <a href="#exec-21--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2524,6 +2541,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In development">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exec-21--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2550,7 +2584,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--added" class="md-nav__link">
+  <a href="#exec-21--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2606,7 +2640,10 @@
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
 <p><h2 id="exec-21--in-development">In development<a class="headerlink" href="#exec-21--in-development" title="Permanent link">&para;</a></h2>
-<p>There are no unreleased changes listed.</p>
+<h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
+<ul>
+<li>MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with wave 1 of MECO L2: 542 participants with 12 first languages, all reading the same 12 English texts (<code>load_meco</code>, <code>render --meco</code>, <code>cite --corpus meco</code>).</li>
+</ul>
 <h2 id="exec-21--release-v0552">Release v0.55.2<a class="headerlink" href="#exec-21--release-v0552" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>
 <p><strong>A spotlight on the current gaze.</strong> In a replay, tick Playback settings → Current gaze → Spotlight → <strong>Shade the rest</strong> to shade the whole screen except a circle around where the reader is looking. The rest of the Playback settings menu is now sorted into groups.</p>
@@ -2615,7 +2652,7 @@
 <p><img alt="A scanpath over a paragraph with an arrowhead at the end of every saccade, touching the fixation it lands on" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/_github/release-highlights/arrows-at-the-end.png"></p>
 <p><strong>Charts without error bars.</strong> In Corpus Analysis, set <strong>Spread</strong> or <strong>Error bars</strong> to <strong>None</strong> to draw the values alone.</p>
 <p><strong>New places and names.</strong> Saved figures are now under Scanpath View → <strong>Export</strong>, and Data Management → <strong>Dataset library</strong> shows what is saved and how much space it takes. The Animation preset is called <strong>Replay</strong>, and Favorite is called <strong>Star</strong>. Links and settings files work as before, but a script that reads the <code>favorite</code> column of an annotations table needs the new name, <code>star</code>.</p>
-<h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
+<h3 id="exec-21--added_1">Added<a class="headerlink" href="#exec-21--added_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The replay can shade the whole screen except a circle around the current gaze (Playback settings → Current gaze → Spotlight), on every surface: <code>gaze_spotlight</code>, <code>spotlight_size</code> and <code>spotlight_shade</code> in a link and in Python, <code>--gaze-spotlight</code>, <code>--spotlight-size</code> and <code>--spotlight-shade</code> on the command line.</li>
 <li>Direction arrows can sit at the end of each saccade, touching the fixation it lands on, instead of at its middle: Saccades → Line and arrow appearance → Arrows → Position, <code>render --saccade-arrow-position end</code>, <code>saccade_arrow_position="End"</code> in Python.</li>

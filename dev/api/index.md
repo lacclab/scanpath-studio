@@ -36,6 +36,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | download_sample_data                                                                       | Download the sample data unless it is already here; the folder holding it.                                                                                                                                                                                                                                                                  |
 | load_potec                                                                                 | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                        |
 | load_onestop                                                                               | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                      |
+| load_meco                                                                                  | Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.                                                                                                                                                                                                                                                                |
 | **Draw a scanpath**                                                                        |                                                                                                                                                                                                                                                                                                                                             |
 | build_authored_scanpath                                                                    | Build normalized Words and Fixations frames from a hand-drawn scanpath.                                                                                                                                                                                                                                                                     |
 | load_authored_scanpath                                                                     | Load every trial in a drawing draft as normalized Words and Fixations.                                                                                                                                                                                                                                                                      |
@@ -622,6 +623,43 @@ words, fixations = sps.load_onestop(
 )
 pid, tid = sps.list_trials(words, fixations).iloc[0]  # one reading
 fig = sps.plot_scanpath(words, fixations, pid, tid, canvas_size=(2560, 1440))
+```
+
+### load_meco
+
+```
+load_meco(root, *, download=False, names='source')
+```
+
+Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.
+
+A participant is MECO's `uniform_id` (`"du_1"`), its lab's code and a number. The code, which is also in the fixations' `lang`, stands for the participants' first language, which is English in `en` alone. All read the same 12 English texts, `"1"` to `"12"`, though a lab can have line breaks and letter sizes of its own. A trial is one participant's reading of one, `<participant>-<text>` (`"du_1-1"`).
+
+MECO has no table of word positions. The word boxes are worked out from its fixation report, which gives the screen position of every fixation, the letter MECO's analysis assigned it to and the middle of each line. Reading measures are MECO's own, which it publishes for 4,765 of the 6,501 trials. Fixations are where they were recorded.
+
+The monitor was 1920×1080, and 1600×1024 in the Russian lab (`ru`). Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering.
+
+Parameters:
+
+- **`root`** (`str | Path`) – The folder holding MECO's fixation and word reports, or to download them into.
+- **`download`** (`bool`, default: `False` ) – Fetch the reports on first use, 37 MB.
+- **`names`** (`str`, default: `'source'` ) – "source" for popEye's column names, "canonical" for the internal ones (see api.load_scanpath_data).
+
+Returns:
+
+- **`A`** ( `ScanpathData` ) – class:~scanpath_studio.api.ScanpathData: the normalized
+- `ScanpathData` – (words, fixations) frames, with .column_names mapping the
+- `ScanpathData` – dataset's own column names.
+
+Examples:
+
+```
+import scanpath_studio as sps
+
+words, fixations = sps.load_meco("data/MECO", download=True)
+fig = sps.plot_scanpath(
+    words, fixations, "du_1", "du_1-1", canvas_size=(1920, 1080)
+)
 ```
 
 ## Draw a scanpath
@@ -1707,7 +1745,7 @@ The headless form of the app's **Share** → **Code**. Give it the arguments you
 Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static", "animation" or "comparison": the builder the snippet calls.
-- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "meco", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
 - **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the sample data uses its own.
 - **`participant`** (`str`, default: `''` ) – The participant ID. Left empty, the snippet renders the first available trial, as render does.
 - **`trial`** (`str`, default: `''` ) – The trial ID, likewise.

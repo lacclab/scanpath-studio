@@ -3650,10 +3650,12 @@ has a flag.</p>
 <a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--potec<span class="w"> </span>./potec<span class="w"> </span>--list-trials
 <a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--onestop<span class="w"> </span>./onestop<span class="w"> </span>--onestop-variant<span class="w"> </span>public<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--meco<span class="w"> </span>./meco<span class="w"> </span>--list-trials
 </code></pre></div>
 <p>The Python API loads the same datasets with
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.dataio.potec.load_potec"><code>load_potec</code></a> and
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="../api/#scanpath_studio.dataio.onestop.load_onestop"><code>load_onestop</code></a>.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.dataio.potec.load_potec"><code>load_potec</code></a>,
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="../api/#scanpath_studio.dataio.onestop.load_onestop"><code>load_onestop</code></a> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_meco&lt;/span&gt;" href="../api/#scanpath_studio.dataio.meco.load_meco"><code>load_meco</code></a>.</p>
 <h3 id="common-tasks">Common tasks<a class="headerlink" href="#common-tasks" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4293,6 +4295,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>Title</code>, <code>Question_Preview</code>, <code>Paragraph</code>, <code>Questions</code>, <code>Answers</code>, <code>QA</code>, <code>Feedback</code></td>
 <td>—</td>
 <td>OneStop trial part for <code>--onestop</code>. Repeatable (default: Paragraph). With several, each part is a screen of its trial.</td>
+</tr>
+<tr>
+<td><code>--meco</code></td>
+<td><code>DIR</code></td>
+<td>—</td>
+<td>Load MECO, the Multilingual Eye-movement Corpus, from DIR, downloading its two reports (37 MB) on first use: MECO L2 wave 1, readers with 12 first languages reading English texts. A participant is MECO's uniform_id, the lab's code and a number (e.g. du_1). A trial is one participant reading one of the 12 texts, named &lt;participant&gt;-&lt;text&gt; (e.g. du_1-1). The Russian lab's screen was 1600x1024 (<code>--canvas</code>), the others' 1920x1080.</td>
 </tr>
 <tr>
 <td><code>--participant-metadata</code></td>
@@ -7888,7 +7896,7 @@ public corpus you used.</p>
 </tr>
 <tr>
 <td><code>--corpus</code></td>
-<td><code>potec</code>, <code>onestop</code></td>
+<td><code>potec</code>, <code>onestop</code>, <code>meco</code></td>
 <td>—</td>
 <td>Add this public corpus's citation after the software's.</td>
 </tr>

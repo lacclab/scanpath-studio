@@ -2557,6 +2557,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.dataio.meco.load_meco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_meco
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3749,6 +3760,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.dataio.meco.load_meco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_meco
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4748,6 +4770,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="#scanpath_studio.dataio.onestop.load_onestop"><code>load_onestop</code></a></td>
 <td>Load OneStop as normalized <code>(words, fixations)</code> frames, ready to plot.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_meco&lt;/span&gt;" href="#scanpath_studio.dataio.meco.load_meco"><code>load_meco</code></a></td>
+<td>Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.</td>
 </tr>
 <tr>
 <td><strong>Draw a scanpath</strong></td>
@@ -6761,6 +6787,109 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 <a id="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-5" name="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-5" href="#scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-5"></a><span class="p">)</span>
 <a id="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-6" name="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-6" href="#scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-6"></a><span class="n">pid</span><span class="p">,</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">)</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># one reading</span>
 <a id="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-7" name="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-7" href="#scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-7"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">pid</span><span class="p">,</span> <span class="n">tid</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">2560</span><span class="p">,</span> <span class="mi">1440</span><span class="p">))</span>
+</code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.dataio.meco.load_meco" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">load_meco</span>
+
+
+<a href="#scanpath_studio.dataio.meco.load_meco" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_meco</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s1">'source'</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.</p>
+<p>A participant is MECO's <code>uniform_id</code> (<code>"du_1"</code>), its lab's code and a number. The
+code, which is also in the fixations' <code>lang</code>, stands for the participants' first
+language, which is English in <code>en</code> alone. All read the same 12 English texts, <code>"1"</code>
+to <code>"12"</code>, though a lab can have line breaks and letter sizes of its own. A trial is
+one participant's reading of one, <code>&lt;participant&gt;-&lt;text&gt;</code> (<code>"du_1-1"</code>).</p>
+<p>MECO has no table of word positions. The word boxes are worked out from its fixation
+report, which gives the screen position of every fixation, the letter MECO's analysis
+assigned it to and the middle of each line. Reading measures are MECO's own, which it
+publishes for 4,765 of the 6,501 trials. Fixations are where they were recorded.</p>
+<p>The monitor was 1920×1080, and 1600×1024 in the Russian lab (<code>ru</code>). Pass that as
+<code>canvas_size</code> to <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> for
+true-to-scale rendering.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>root</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The folder holding MECO's fixation and word reports, or to download them
+into.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>download</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Fetch the reports on first use, 37 MB.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>names</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
+                  <code>&#39;source&#39;</code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>"source"</code> for popEye's column names, <code>"canonical"</code> for the
+internal ones (see <code>api.load_scanpath_data</code>).</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+<b><code>A</code></b> (              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+)          –
+          <div class="doc-md-description">
+            <p>class:<code>~scanpath_studio.api.ScanpathData</code>: the normalized</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+          –
+          <div class="doc-md-description">
+            <p><code>(words, fixations)</code> frames, with <code>.column_names</code> mapping the</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+          –
+          <div class="doc-md-description">
+            <p>dataset's own column names.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-1" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-1" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-2" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-2" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-2"></a>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-3" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-3" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_meco</span><span class="p">(</span><span class="s2">"data/MECO"</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-4" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-4" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-5"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"du_1"</span><span class="p">,</span> <span class="s2">"du_1-1"</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">)</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-6" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-6" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-6"></a><span class="p">)</span>
 </code></pre></div>
 
 
@@ -11081,7 +11210,7 @@ calls.</p>
           –
           <div class="doc-md-description">
             <p>How the data is loaded: <code>"demo"</code>, <code>"synthetic"</code>, <code>"files"</code>,
-<code>"potec"</code>, <code>"onestop"</code>, <code>"author"</code>, <code>"raw_gaze"</code> (a dataset
+<code>"potec"</code>, <code>"onestop"</code>, <code>"meco"</code>, <code>"author"</code>, <code>"raw_gaze"</code> (a dataset
 recorded as raw gaze alone, whose samples at <code>source_options["raw_gaze"]</code>
 are the data), or <code>"unknown"</code> for data a snippet can't name.</p>
           </div>

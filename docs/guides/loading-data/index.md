@@ -569,7 +569,7 @@ Management page does.
 ### Annotations from a script { #annotations-from-a-script }
 
 A script can also read and write the annotations on a dataset you added:
-favorites, tags and notes on trials, and flags and tags on fixations and words.
+stars, tags and notes on trials, and flags and tags on fixations and words.
 A quality-control script can tag the readings it flags, and
 reviewers find them in the app with the tag filter. An analysis can read back
 what the reviewers marked.
@@ -601,13 +601,13 @@ what the reviewers marked.
     ```
 
 The table has one row per reading: `participant_id`, `trial_id`, `screen_id`
-for one screen of a trial recorded over several, and any of `favorite`, `tags`
+for one screen of a trial recorded over several, and any of `star`, `tags`
 and `note`. A table with a `fixation_id` column (and `eye`) or a `word_id`
 column has one row per fixation or word instead, with `flagged` and `tags`. In a CSV file, separate tags with `;`. The app's exported
 `annotations.json` works too. If the file uses a newer format, the import preview
 shows a notice and scripts issue a warning. Both read the annotation fields they recognize.
 Writing adds a reading's tags to the ones it
-has, and a favorite or note you give replaces its own. Pass `mode="replace"`
+has, and a star or note you give replaces its own. Pass `mode="replace"`
 (`--replace`) to make the dataset's annotations exactly the ones given: a table
 of fixations or words replaces only those. It is refused when nothing given is in
 the dataset. A reading, fixation or word the dataset does not have is left out
@@ -643,7 +643,7 @@ scanpath-studio texts --sample --screen Paragraph -o texts.csv
 ```
 
 **Annotations** lists the dataset’s annotations in three tables: **Trials**
-(favorites, tags and notes), **Fixations** and **Words** (flags and tags; to add
+(stars, tags and notes), **Fixations** and **Words** (flags and tags; to add
 one, right-click a fixation or word in the figure). **Export** saves all of them
 as one JSON file, or a table as CSV, and **Import** reads each of these files
 back. A script can read and write them too; see
@@ -652,9 +652,11 @@ back. A script can read and write them too; see
 To switch datasets, open **Dataset library**. Search by name or filter by
 source, then click a dataset to open its overview. **Select dataset** lists the
 datasets on this computer; the library also lists the
-[public datasets](public-datasets.md) not downloaded yet. **Saved work** shows what
-will reopen next time. On a local install, **Dataset downloads** lists the
-public datasets on disk and lets you choose where future downloads go.
+[public datasets](public-datasets.md) not downloaded yet. On a local install,
+**On disk** shows the space each dataset takes, and :material/delete: deletes a
+public dataset's downloaded files. Below the table, the library says whether your
+work is saved for next time, and **Storage settings** sets where future downloads
+go.
 
 Use :material/edit: **Edit dataset** to change its name, column mapping,
 recording setup or metadata, then click :material/check: **Save changes**.

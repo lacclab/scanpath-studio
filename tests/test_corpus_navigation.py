@@ -89,10 +89,11 @@ def test_profile_opens_before_selecting_a_summary_point(group, picker, measure_k
     assert at.selectbox(key=editor_key(at, measure_key)).value == measure
 
 
-def test_overview_bookmark_preserves_sd_and_omits_default_range():
-    at = _bookmarked(corpus_spread="SD").run()
+@pytest.mark.parametrize("choice", ["SD", "None"])
+def test_overview_bookmark_preserves_the_spread_and_omits_default_range(choice):
+    at = _bookmarked(corpus_spread=choice).run()
     spread = at.selectbox(key=editor_key(at, "corpus_spread"))
-    assert spread.value == at.query_params["corpus_spread"] == "SD"
+    assert spread.value == at.query_params["corpus_spread"] == choice
     spread.select("Range").run()
     assert "corpus_spread" not in at.query_params
     assert at.selectbox(key=editor_key(at, "corpus_spread")).value == "Range"

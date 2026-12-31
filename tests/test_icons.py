@@ -74,14 +74,14 @@ def test_a_row_tooltip_never_spells_out_a_shortcode():
     host = _Host()
     fields.row_label(
         host,
-        f"{ICONS['favorite']} Favorite",
+        f"{ICONS['favorite']} Star",
         f"Mark this trial.\n\n{ICONS['warning']} **Fixations** is off.",
     )
     (body,) = host.written
     tip = re.search(r'data-tip="([^"]*)"', body).group(1)
     assert ":material/" not in tip
-    assert tip.startswith("Favorite — Mark this trial.")
-    assert f">{ICONS['favorite']} Favorite</span>" in body
+    assert tip.startswith("Star — Mark this trial.")
+    assert f">{ICONS['favorite']} Star</span>" in body
 
 
 def test_a_greyed_rows_caption_tooltip_never_spells_out_a_shortcode():

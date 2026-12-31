@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..analysis.aggregation import MEASURES
+from ..analysis.aggregation import MEASURES, NO_SPREAD
 from ..analysis.analysis_recipe import jsonable
 from ..shared.documents import DocumentFormat, decode, envelope
 
@@ -150,13 +150,18 @@ def profile_methods(recipe: dict[str, Any]) -> str:
         )
     if a.get("spread_min_readers") == 2:
         spread += " for words with at least two contributing participants"
+    shown = (
+        "No spread was shown."
+        if a["spread"] == NO_SPREAD
+        else f"The spread shown was {spread}."
+    )
     return (
         "\n".join(
             [
                 f"The profile for text {text}{screen} was produced with Scanpath Studio {recipe['app']['version']}. [analysis.text, analysis.screen, app.version]",
                 f"The measure was {m.label} ({unit}). Normalization was {a['normalization']}. [analysis.measure, analysis.normalization]",
                 f"For each word we used the {agg} across a participant's finite observations and then the {agg} across those participants. [analysis.aggregation]",
-                f"Words required at least {a['min_readers']} contributing participants. The spread shown was {spread}. [analysis.min_readers, analysis.spread]",
+                f"Words required at least {a['min_readers']} contributing participants. {shown} [analysis.min_readers, analysis.spread]",
                 *(
                     [_version_method(a["word_version"])]
                     if a.get("word_version")

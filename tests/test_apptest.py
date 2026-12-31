@@ -1333,8 +1333,7 @@ class TestDatasetTable:
         tables = [
             d.value
             for d in at.dataframe
-            if "Note" in getattr(d.value, "columns", [])
-            and "Favorite" in d.value.columns
+            if "Note" in getattr(d.value, "columns", []) and "Star" in d.value.columns
         ]
         assert len(tables) == 1
         table = tables[0].set_index("Note")

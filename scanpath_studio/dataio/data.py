@@ -11357,9 +11357,9 @@ def filter_frame_to_keys(
     """Keep only rows whose ``(participant_id, trial_id)`` is in ``keys``.
 
     Single-frame counterpart of :func:`filter_to_keys`. The raw-gaze
-    samples table has to be narrowed by the annotation filters (favorites /
+    samples table has to be narrowed by the annotation filters (stars /
     tags) exactly like the words and fixations frames, or a sample row for an
-    unstarred trial survives "⭐ Favorites only". Vectorized via a MultiIndex
+    unstarred trial survives "Starred trials only". Vectorized via a MultiIndex
     membership test so it stays fast on large tables.
     """
     if frame is None or frame.empty:
@@ -11389,7 +11389,7 @@ def filter_to_keys(
     """Keep only rows whose (participant_id, trial_id) is in ``keys``.
 
     ``keys`` is a set of ``(str, str)`` tuples. Used to apply annotation-based
-    filtering (favorites / tags). Vectorized via a MultiIndex membership test so
+    filtering (stars / tags). Vectorized via a MultiIndex membership test so
     it stays fast on large fixation tables."""
     return filter_frame_to_keys(words, keys), filter_frame_to_keys(fixations, keys)
 

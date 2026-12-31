@@ -585,6 +585,9 @@ def _count_progress_reports(monkeypatch, recorder: _WorkRecorder) -> None:
 
 @pytest.fixture()
 def work(monkeypatch) -> Work:
+    # `_drawn` opens the made-up study, which each process builds once. It is
+    # built before the counters go in, so no test is charged for it.
+    made_up_study.stored()
     calls = Work()
     recorder = _WorkRecorder(calls)
     _count_expensive_functions(monkeypatch, recorder)

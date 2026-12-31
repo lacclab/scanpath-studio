@@ -183,7 +183,6 @@ def _draws_the_data_page(at: AppTest) -> None:
     assert [tab.label for tab in at.tabs] == [
         "Current dataset",
         "Dataset library",
-        "Saved work",
     ]
     assert not _rail_drawn(at)
 

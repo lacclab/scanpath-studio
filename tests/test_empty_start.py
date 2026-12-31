@@ -17,6 +17,7 @@ from scanpath_studio.shared.constants import (
     DATA_WORKSPACE_KEY,
     DEMO_CHOICE,
     NO_DATASET_CHOICE,
+    SUBTAB_EXPORT,
     VIEW_CORPUS,
     VIEW_DATA,
     VIEW_SCANPATH,
@@ -29,7 +30,13 @@ from scanpath_studio.ui.empty_start import (
     opens_empty,
 )
 from scanpath_studio.ui.tabs import subtab_labels_for
-from tests.conftest import APP_SCRIPT, keys_around, pin_data_view, pin_view
+from tests.conftest import (
+    APP_SCRIPT,
+    SUBTAB_KEY,
+    keys_around,
+    pin_data_view,
+    pin_view,
+)
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -191,6 +198,35 @@ class TestWhoOpensEmpty:
     def test_the_variable_decides_when_set(self, desktop, monkeypatch, value, expected):
         monkeypatch.setenv(OPEN_EMPTY_ENV, value)
         assert opens_empty() is expected
+
+
+class TestSavedFigures:
+    """Export → **Saved figures** opens what the browser kept, so it is there
+    with a dataset open or without one."""
+
+    @staticmethod
+    def _expander(at: AppTest):
+        return next(e for e in at.expander if e.label == "Saved figures")
+
+    def test_export_offers_them_without_a_dataset(self, desktop):
+        at = _fresh()
+        at.session_state["single_no_dataset_subtab"] = SUBTAB_EXPORT
+        at.session_state["saved_figures"] = True
+        _run(at)
+        assert _shows_panel(at)
+        assert self._expander(at).get("bidi_component")
+
+    def test_export_offers_them_beside_the_current_figure(self):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT
+        at.session_state["saved_figures"] = True
+        _run(at)
+        assert self._expander(at).get("bidi_component")
+        labels = [e.label for e in at.expander]
+        assert labels.index("Saved figures") > labels.index("Prepare figure for export")
+        # Browsing them leaves the current figure's own downloads in place.
+        assert any(m.value == "#### Current figure" for m in at.markdown)
+        assert at.get("download_button") or "single_save_button" in _keys(at)
 
 
 class TestFirstVisit:

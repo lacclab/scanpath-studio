@@ -1,7 +1,7 @@
 """What a screen reader announces for the app's controls.
 
 Streamlit sets a widget's ``aria-label`` to its label string verbatim, so a
-label written as ``**Select Trial**`` or ``:material/star: Favorite`` would be
+label written as ``**Select Trial**`` or ``:material/star: Star`` would be
 read out with its markdown. These pin the source side, and run the page script
 that cleans the labels which must keep an icon against a stand-in page.
 """
@@ -18,9 +18,7 @@ from tests.conftest import needs_node, run_node
 
 
 def test_accessible_name_drops_icons_and_bold():
-    assert accessible_name(":material/star: Favorite (star this trial)") == (
-        "Favorite (star this trial)"
-    )
+    assert accessible_name(":material/star: Star this trial") == ("Star this trial")
     assert accessible_name("**Select trial**  ·  by Fixations ↑") == (
         "Select trial · by Fixations ↑"
     )

@@ -122,7 +122,7 @@ MORE_IN_ADVANCED: dict[str, tuple[tuple[str, str, str], ...]] = {
         (
             ICONS["annotations"],
             "Annotations",
-            "Mark trials to come back to: a favourite, tags and notes.",
+            "Mark trials to come back to: a star, tags and notes.",
         ),
         (
             ICONS["stimulus"],

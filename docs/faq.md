@@ -121,7 +121,7 @@ data tables and exported tables still hold the words.
 ### Will a refresh lose my work?
 
 Local and desktop installs normally save your datasets and settings between visits.
-Open :material/database: **Data Management** → **Saved work → Your session** to
+Open :material/database: **Data Management** → **Dataset library** to
 check whether saving is on. The online demo keeps uploads only for the current
 session. Before refreshing, [export your annotations and settings](guides/scanpath-visualization/index.md#back-up-your-work).
 
@@ -142,10 +142,10 @@ Current dataset → Annotations** for the dataset and download the JSON file.
 
 Start the app with `scanpath-studio run --no-persist` to save nothing. To
 delete your saved session, open :material/database: **Data Management** →
-**Saved work → Your session → Saved session details → Clear saved session…**,
+**Dataset library → Storage settings → Clear saved session…**,
 or close the app and run
 `scanpath-studio cache --clear`. That leaves the public datasets you
-downloaded: delete one with its :material/delete: button under **Dataset downloads**.
+downloaded: delete one with its :material/delete: button in the **Dataset library**.
 See [Your data](about.md#your-data) and [Recovery cache](cli.md#cache).
 
 ## Help and versions

@@ -1488,6 +1488,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
     _add_field_flags(
         viz, "saccade_color", "saccade_style", "saccade_width", "saccade_arrow_size"
     )
+    _add_field_flag(viz, "saccade_arrow_position")
     _add_field_flag(viz, "saccade_color_mode")
     viz.add_argument(
         "--saccade-color-by-type",
@@ -2011,7 +2012,7 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
-        help="Animation speed multiplier for --animate (default: 1.0 = real time).",
+        help="Replay speed multiplier for --animate (default: 1.0 = real time).",
     )
     _add_switch(
         viz, "autoplay", "Start the replay when its HTML file opens.", default=True
@@ -2029,6 +2030,9 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "gaze_spotlight",
+        "spotlight_size",
+        "spotlight_shade",
         "estimate_onsets",
         "fixation_gap_ms",
         "anim_grid_step_ms",
@@ -4670,6 +4674,7 @@ def _check_render_drawing(
         mode.animates
         and args.show_fixations is False
         and args.show_saccades is False
+        and not (args.gaze_spotlight or args.highlight_current_word)
         and not (
             args.show_raw_gaze is not False
             and (_any_raw_gaze(args) or args.compare_raw_gaze)
@@ -5725,7 +5730,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
             help=f"The {grain} metadata table used by the recipe's filters.",
         )
     parser.add_argument(
-        "--annotations", help="Annotations JSON used for favorites or tag filters."
+        "--annotations", help="Annotations JSON used for star or tag filters."
     )
     parser.add_argument(
         "-o", "--output", required=True, help="Where to write the reproduced CSV."
@@ -6001,7 +6006,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--overview-spread",
         choices=["range", "sd", "none"],
         help="Draw the observed range (lo and hi), mean ± one standard deviation "
-        "(sd), or the values alone (none), such as each text's number of words.",
+        "(sd), or the values alone (none), such as means without their spread or "
+        "each text's number of words.",
     )
     parser.add_argument(
         "-o",
@@ -7029,6 +7035,7 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         *SELECTION_STATE_KEYS,
         "gaze_hold",
         "gaze_fade",
+        "gaze_spotlight",
         "frame_cap",
         "grow_fixations",
         "grow_start",
@@ -7040,6 +7047,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "proof_width_mm",
         "scale",
         "separable_layers",
+        "spotlight_shade",
+        "spotlight_size",
         "stimulus_image",
         "stimulus_image_origin",
         "stimulus_image_size",
@@ -7698,7 +7707,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
-        description="Read or write the favorites, tags, notes and flagged "
+        description="Read or write the stars, tags, notes and flagged "
         "fixations and words saved on a "
         "dataset, one you added or a built-in or public one such as 'Sample "
         "data', without opening the app. Same as "
@@ -7738,10 +7747,10 @@ def _annotations_parser() -> argparse.ArgumentParser:
         help="save annotations from a file on a dataset",
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
-        "screen_id, and any of favorite, tags (separated by ';') and note. A "
+        "screen_id, and any of star, tags (separated by ';') and note. A "
         ".csv with a fixation_id column (and optional eye), or else a word_id "
         "one, annotates those fixations or words, with flagged and tags. Tags are "
-        "added to the ones already there, and a favorite, note or flag given "
+        "added to the ones already there, and a star, note or flag given "
         "replaces its own. What the dataset does not have is listed and "
         "left out. An app already open shows them once its tab is reloaded.",
     )
@@ -7902,7 +7911,7 @@ def _count(n: int, noun: str) -> str:
 def cache(argv: list[str]) -> None:
     """Inspect or clear the on-device recovery cache.
 
-    The terminal counterpart of the app's 🗂️ Data Management → *Saved work*
+    The terminal counterpart of the app's 🗂️ Data Management → *Dataset library*
     section, so the storage a local run creates can be found, measured and deleted without
     launching the app (or after closing it).
     """
@@ -8493,7 +8502,7 @@ _COMMANDS: tuple[_Command, ...] = (
         run=lambda argv: annotations(argv),
         usage="""\
   scanpath-studio annotations export|import NAME …
-                                   read or write a dataset's favorites, tags
+                                   read or write a dataset's stars, tags
                                    and notes""",
     ),
     _Command(

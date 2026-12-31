@@ -35,7 +35,8 @@ total that needs that duration stays blank.
 Choose **SD** under **Spread** to draw the mean ± one sample standard
 deviation. For **Texts**, the SD is across participant means. For
 **Participants**, it is across reading means. With only one contributing
-mean, the dot appears alone and the CSV leaves `sd` blank.
+mean, the dot appears alone and the CSV leaves `sd` blank. Choose **None** to
+draw the means alone, without lines.
 
 The chart starts with the 12 highest means. Select a dot to see the exact mean,
 range or SD, and number of observations. Use **Find a text** or **Find a participant**
@@ -86,8 +87,10 @@ observations fall. A skip or regression rate has a percentage and the word
 counts behind it. Each measured word counts equally here, so longer readings
 can carry more weight than in the participant summary.
 
-Open **Chart settings** to change the **View**. In a word profile,
-**Aggregate** sets how values are combined, **Spread** controls the shaded band,
+Open **Chart settings** to change the **View**. **Fixation duration over time**
+draws a band of ±1 SEM, unless **Spread** is **None**. In a word profile,
+**Aggregate** sets how values are combined, **Spread** controls the shaded band
+(**None** leaves it out, and its columns out of the CSV),
 and **Min participants per word** sets how many readers must contribute.
 Hover over a word to see the reader count. With one reader, the value stays
 visible at the default threshold and the spread columns are blank in the CSV.
@@ -140,11 +143,14 @@ Choose **Groups** to see the two group means and their difference, with the
 same dot-and-range chart as Texts and Participants, one row per group. In
 **Chart settings**, set **Chart** to **Bars** for one bar per group, with the
 standard error of the mean (SEM) or the SD across participants as **Error
-bars**. Without participant IDs only the SD is offered. Open
+bars**, or **None** for the bars alone. Without participant IDs the SEM is not
+offered. Open
 **Edit groups** to change which readings belong to A and B. **Split a field**
 uses the values of a column. **Independent filter sets** lets you choose
 participants, texts or conditions separately for each group. To examine the
-first group on its own, turn off **Compare two groups**.
+first group on its own, turn off **Compare two groups**. Its **Group trend**
+view draws a band of ±1 SEM around the line, unless **Spread** in **Chart
+settings** is **None**.
 For skip and regression rates, **Group means & difference** shows each mean
 as a percentage and their difference in percentage points. A word-by-word
 comparison across readings needs a shared Text ID in the Words table.
@@ -262,8 +268,8 @@ For a text or participant summary CSV of skip or regression rates, use `kind="ov
 `as_percent=True` in Python, or `--kind overview --percent` with the CLI.
 Set `series_col` or `--series-col` to the CSV’s text or participant ID column.
 For a summary with an `sd` column, set `overview_spread="sd"` in Python or
-add `--overview-spread sd` on the command line. For one value per text, such as
-its number of words, set it to `none`. `kind="ranked"` draws the same CSV with
+add `--overview-spread sd` on the command line. For the means alone, or for one
+value per text, such as its number of words, set it to `none`. `kind="ranked"` draws the same CSV with
 every text or participant side by side. For group means with error bars, use
 `kind="means"` and a column named `error`.
 For a trend over trial order, see [Across the experiment](../../gallery/across-experiment.md).

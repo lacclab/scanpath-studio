@@ -74,6 +74,23 @@ class TestAnalysisChoices:
             f"across participants ({requested} was selected" in methods
         )
 
+    def test_a_profile_without_a_band_says_so(self):
+        from scanpath_studio.dataio.cohort_audit import profile_methods
+
+        analysis = analysis_choices(
+            text=("unique_paragraph_id", "3_1"),
+            measure=MEASURES["tfd"],
+            aggregation="sum",
+            normalize=False,
+            spread="None",
+            min_readers=1,
+        )
+        assert "requested_spread" not in analysis
+        methods = profile_methods(
+            {"app": {"version": "0"}, "analysis": analysis, "trial_filters": []}
+        )
+        assert "No spread was shown." in methods
+
     def test_a_rate_is_never_recorded_as_normalized(self):
         """The aggregation helpers skip z-scoring a 0–1 rate whatever the toggle
         says, so the recipe records what was applied."""

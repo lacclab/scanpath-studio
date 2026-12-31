@@ -38,8 +38,8 @@ def _storage_answer() -> str:
     else:
         recovery = (
             "A recovery copy keeps your datasets, settings and annotations between visits. "
-            "In **Data Management → Saved work**, open **Your session → "
-            "Saved session details → Clear saved session…** to remove it."
+            "In **Data Management → Dataset library**, open **Storage settings → "
+            "Clear saved session…** to remove it."
         )
     return f"{location} {recovery}"
 

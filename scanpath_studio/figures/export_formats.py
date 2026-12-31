@@ -1,7 +1,8 @@
-"""The file formats an export bundle writes its tables in.
+"""The file formats an export bundle writes its figures, videos and tables in.
 
-The Export panel, the CLI's ``--table-format`` and `api.export_bundle` take the
-same three words from here, and the CLI reads them without loading the app.
+The Export panel, the CLI's ``--formats`` and ``--table-format`` and
+`api.export_bundle` take the same words from here, and the CLI reads them
+without loading the app.
 """
 
 from __future__ import annotations
@@ -23,14 +24,22 @@ TABLE_FORMAT_LABELS: dict[ExportTableFormat, str] = {
     "both": "Both",
 }
 
-#: ``export --formats``' words, as `ExportOptions` fields.
+#: The replay videos' formats, as `ExportOptions` fields.
+VIDEO_FORMAT_FIELDS = {
+    "mp4": "include_mp4",
+    "gif": "include_gif",
+}
+#: ``export --formats``' words, likewise.
 FORMAT_FIELDS = {
     "png": "include_png",
     "tiff": "include_tiff",
     "svg": "include_svg",
     "pdf": "include_pdf",
     "html": "include_html",
+    **VIDEO_FORMAT_FIELDS,
 }
+#: The sizes a replay video can be drawn at, against its size on screen.
+VIDEO_SCALE_BOUNDS = (0.5, 2.0)
 #: ``export --tables``' words, likewise.
 TABLE_FIELDS = {
     "fixations": "include_fixations",

@@ -1,0 +1,1 @@
+Export many trials' replays as videos: under Export bundle, choose MP4 or GIF for a video of each trial in the ZIP, made with your Playback settings. Also `ExportOptions(include_mp4=True)` and `scanpath-studio export --formats mp4`.

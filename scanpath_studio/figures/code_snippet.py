@@ -61,7 +61,7 @@ from ..dataio.multipart import COMBINED_SCREEN, SCREEN_INDEX
 from ..dataio.selection import write_names
 from ..shared.link_names import RENAMED_LOADER_OPTIONS
 from .compared_readings import ComparedReading
-from .figure_defaults import expand_palette, figure_options
+from .figure_defaults import REPLAY_ONLY_PARAMS, expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
     FIELDS,
@@ -3065,11 +3065,45 @@ def cli_option_args(
             continue
         if second_scanpath_only(key) and (state.mode is Mode.REPLAY):
             continue  # a single replay takes these and draws nothing with them
-        emit = _CLI_EMITTERS.get(key)
-        if emit is None:
-            unsupported.append(key)
-            continue
-        argv += emit(value)
+        argv += _flag_args(key, value, unsupported)
+    return argv
+
+
+def _flag_args(key: str, value: object, unsupported: list[str]) -> list[str]:
+    """One option's flags. One ``render`` has no flag for goes to
+    ``unsupported``."""
+    emit = _CLI_EMITTERS.get(key)
+    if emit is None:
+        unsupported.append(key)
+        return []
+    return cast("list[str]", emit(value))
+
+
+def replay_only_options(state: ViewRequest, *, explicit: bool) -> dict[str, Any]:
+    """The options that change one reading's replay and no still figure, which
+    ``state`` sets: those that differ from the builder's defaults (all of them
+    when ``explicit``)."""
+    kwargs = figure_kwargs(state.settings, Mode.REPLAY, explicit=explicit)
+    return {k: v for k, v in kwargs.items() if k in REPLAY_ONLY_PARAMS}
+
+
+def replay_only_python(state: ViewRequest, *, explicit: bool) -> list[str]:
+    """The replay's speed and `replay_only_options`, as a call's arguments."""
+    options = replay_only_options(state, explicit=explicit)
+    if explicit or state.playback_speed != 1.0:
+        options = {"playback_speed": state.playback_speed, **options}
+    return [f"    {k}={python_literal(v)}," for k, v in options.items()]
+
+
+def replay_only_cli(
+    state: ViewRequest, unsupported: list[str], *, explicit: bool
+) -> list[str]:
+    """`replay_only_python` as flags."""
+    argv: list[str] = []
+    if explicit or state.playback_speed != 1.0:
+        argv += ["--playback-speed", _num(state.playback_speed)]
+    for name, value in replay_only_options(state, explicit=explicit).items():
+        argv += _flag_args(name, value, unsupported)
     return argv
 
 

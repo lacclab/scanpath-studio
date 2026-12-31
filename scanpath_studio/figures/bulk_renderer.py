@@ -24,12 +24,14 @@ _MAX_PAGE_FIGURES = 16
 # Chromium can retain native raster buffers across page reloads.
 _MAX_BROWSER_FIGURES = 256
 _BROWSER_TIMEOUT = 90
+#: Starts that may fail in a row before every later draw fails at once.
+_MAX_FAILED_STARTS = 3
 
 
 def _page_pixels(fig: Figure, opts: dict[str, Any]) -> int:
-    """Charge an embedded image, a dense plot or a WebGL scene a whole page."""
+    """Charge a dense plot or a WebGL scene a whole page."""
     pixels = cast("int", math.ceil(opts["width"] * opts["height"] * opts["scale"] ** 2))
-    if pixels >= MAX_RGBA_PIXELS or fig.layout.images:
+    if pixels >= MAX_RGBA_PIXELS:
         return MAX_RGBA_PIXELS
     marks = len(fig.layout.shapes) + len(fig.layout.annotations)
     for trace in fig.data:
@@ -55,6 +57,7 @@ class _BulkBrowser(Kaleido):
         self._tab = None
         self._draws = 0
         self._pixels = 0
+        self._images: tuple[Any, ...] = ()
         self._previous_format = None
 
     async def _return_kaleido_tab(self, tab: _KaleidoTab) -> None:
@@ -65,11 +68,15 @@ class _BulkBrowser(Kaleido):
 
     async def draw(self, fig: Figure, opts: dict[str, Any]) -> bytes:
         pixels = _page_pixels(fig, opts)
+        images = tuple(image.source for image in fig.layout.images)
         fmt = opts["format"]
         if self._tab is not None:
             if (
                 self._draws >= _MAX_PAGE_FIGURES
                 or self._pixels + pixels > MAX_RGBA_PIXELS
+                # A page decodes one stimulus image: the frames of a video
+                # share theirs, another trial's starts a new page.
+                or images != self._images
                 # Each PDF replaces Kaleido's print image and page stylesheet.
                 # Other formats draw on the standard page.
                 or (self._previous_format == "pdf" and fmt != "pdf")
@@ -79,6 +86,7 @@ class _BulkBrowser(Kaleido):
                 self._draws = self._pixels = 0
             else:
                 self._tab.js_logger.reset()
+        self._images = images
         try:
             data = await self.calc_fig(fig, opts=cast("LayoutOpts", opts))
         except BaseException:
@@ -110,20 +118,26 @@ def bulk_renderer(
     # Keep Chrome's pipe reader and watchdog running while the caller writes
     # the archive. Open, draw and close on this one event loop.
     with start_blocking_portal() as portal:
-        browser = portal.call(start)
+        browser: _BulkBrowser | None = portal.call(start)
         count = 0
+        failed_starts = 0
 
         def draw(fig: Figure, opts: dict[str, Any]) -> bytes:
-            nonlocal browser, count
+            nonlocal browser, count, failed_starts
+            if browser is not None and (
+                count >= _MAX_BROWSER_FIGURES or browser.subprocess.poll() is not None
+            ):
+                stopping, browser = browser, None
+                with suppress(Exception):
+                    portal.call(stopping.close)
             if browser is None:
-                raise RendererStoppedError(
-                    "The browser could not restart during figure export."
-                )
-            if count >= _MAX_BROWSER_FIGURES or browser.subprocess.poll() is not None:
-                portal.call(browser.close)
-                browser = None
+                if failed_starts >= _MAX_FAILED_STARTS:
+                    raise RendererStoppedError(
+                        "The browser could not restart during figure export."
+                    )
+                failed_starts += 1
                 browser = portal.call(start)
-                count = 0
+                count = failed_starts = 0
             count += 1
             try:
                 return portal.call(browser.draw, fig, opts)

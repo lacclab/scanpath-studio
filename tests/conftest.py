@@ -673,3 +673,72 @@ def empty_corpus_folders(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(
         dataset_registry, "download_target", lambda folder: str(tmp_path / folder)
     )
+
+
+@pytest.fixture
+def minimal_combos():
+    """One reader's two trials, with the frames and settings below."""
+    return pd.DataFrame(
+        {
+            "participant_id": ["p1", "p1"],
+            "trial_id": ["t1", "t2"],
+            "text_id": ["para1", "para2"],
+        }
+    )
+
+
+@pytest.fixture
+def minimal_words():
+    return pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 4,
+            "trial_id": ["t1", "t1", "t2", "t2"],
+            "text_id": ["para1", "para1", "para2", "para2"],
+            "word_id": [1, 2, 1, 2],
+            "text": ["the", "cat", "the", "dog"],
+            "line_idx": [1, 1, 1, 1],
+            "x": [100, 200, 100, 200],
+            "y": [50, 50, 50, 50],
+            "width": [80, 80, 80, 80],
+            "height": [40, 40, 40, 40],
+        }
+    )
+
+
+@pytest.fixture
+def minimal_fixations():
+    return pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 4,
+            "trial_id": ["t1", "t1", "t2", "t2"],
+            "text_id": ["para1", "para1", "para2", "para2"],
+            "x": [140, 240, 140, 240],
+            "y": [70, 70, 70, 70],
+            "duration_ms": [200, 250, 220, 230],
+            "timestamp_ms": [0, 200, 0, 220],
+            "order_in_trial": [1, 2, 1, 2],
+        }
+    )
+
+
+@pytest.fixture
+def base_settings():
+    return dict(
+        show_word_boxes=True,
+        show_text=False,
+        show_fixations=True,
+        show_fixation_index=False,
+        show_saccades=True,
+        show_heatmap=False,
+        color_by="duration_ms",
+        heatmap_metric=None,
+        marker_size_range=(8, 24),
+        fixation_index_font_size=10,
+        fixation_index_font_color="#111111",
+        show_fixation_colorbar=False,
+        show_heatmap_colorbar=False,
+        fixation_color_range=None,
+        heatmap_color_range=None,
+        fixation_colorscale="Blues",
+        heatmap_colorscale="Oranges",
+    )

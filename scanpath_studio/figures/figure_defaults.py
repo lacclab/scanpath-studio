@@ -20,6 +20,7 @@ from .figure_fields import (
     accepted,
     limits,
     parse_all,
+    second_scanpath_only,
     value_type,
 )
 from .figure_fields import choices as option_choices
@@ -73,6 +74,14 @@ ANIMATION_FIGURE_PARAMS = (
     - EXTRA_SCANPATH_FIELDS
     - {"playback_speed", "autoplay"}
 ) | {"fixations_b", "words_b"}
+
+#: The options that change one reading's replay and no still figure: what an
+#: export bundle's videos take beside the options of its figures.
+REPLAY_ONLY_PARAMS = frozenset(
+    name
+    for name in ANIMATION_FIGURE_PARAMS - STATIC_FIGURE_PARAMS
+    if not second_scanpath_only(name)
+)
 
 #: Every figure option at the app's default *Scanpath* design: the builders'
 #: own default (`FigureSettings`), and below, the ones the app opens on with

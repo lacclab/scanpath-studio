@@ -323,6 +323,7 @@ STREAMLIT_FREE = frozenset(
         "export_formats",
         "export_png",
         "export_retry",
+        "export_video",
         "export_status",
         "eyelink",
         "fields",

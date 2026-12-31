@@ -1,27 +1,31 @@
 """MECO, the Multilingual Eye-movement Corpus: its loader, and what the app
 says about it (`MECO`).
 
-https://meco-read.com: MECO L2, whose two waves are a dataset each. In wave 1
-(Kuperman et al. 2023) 542 readers in 12 labs, and in wave 2 (Kuperman et al.
-2025) 663 readers in 16 labs, read the same 12 English texts, in their second
-language everywhere but in the English-speaking labs (``en``, ``en_uk``). OSF
-holds the data as popEye reports in R data files. The fixation report has a row
-per fixation, with its screen position and the word, line and letter it was
-assigned to; the word report has reading measures for part of the readings.
+https://meco-read.com. In MECO L1 readers read 12 texts in their first language,
+a dataset per language: wave 1 (Siegelman et al. 2022) has 13. In MECO L2 they
+read the same 12 English texts, in their second language everywhere but in the
+English-speaking labs (``en``, ``en_uk``), a dataset per wave: 542 readers in 12
+labs in wave 1 (Kuperman et al. 2023), and 663 in 16 labs in wave 2 (Kuperman et
+al. 2025).
+
+OSF holds the data as popEye reports in R data files. The fixation report has a
+row per fixation, with its screen position and the word, line and letter it was
+assigned to; the word report has the reading measures, for part of the L2
+readings.
 
 The release has no table of word positions, but the fixations settle them. popEye
-laid each text out letter by letter from one left margin, and assigned each
+laid each text out letter by letter from one side of the text, and assigned each
 fixation to a line and to the nearest letter of it. ``line.let`` counts that
 letter on its line, ``word.land`` in its word, and ``ym`` is the y of the line's
 middle. All readers of a lab agree on where a word starts (`_meco_words`). The
-Beijing lab of wave 2 (``ch_s``) justified its texts, which popEye cannot lay out.
-Its report comes from Data Viewer and names a fixation's word but not its line or
-letter, so its readings have no word boxes.
+Beijing lab of L2's wave 2 (``ch_s``) justified its texts, which popEye cannot lay
+out. Its report comes from Data Viewer and names a fixation's word but not its line
+or letter, so its readings have no word boxes.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,12 +41,8 @@ from .datasets import OsfFile, fetch_to_file
 if TYPE_CHECKING:
     from ..api import ScanpathData
 
-#: popEye's layout, in px: where a line starts, and the width of a letter.
-_MECO_MARGIN = 100
-_MECO_LETTER = 15
-
-#: The Serbian lab's letters have widths of their own: popEye's for Arial at
-#: 20 pt, for every character of the texts.
+#: popEye's letter widths in px for Arial at 20 pt, the Serbian lab's font, for
+#: every character of the texts.
 _ARIAL_20 = {
     letter: width
     for width, letters in {
@@ -69,18 +69,43 @@ _ARIAL_20 = {
 }
 
 
+def _korean_letter(letter: str) -> int:
+    """The width in px of a letter of the Korean texts: a Hangul syllable's, or
+    half of it."""
+    return 32 if "가" <= letter <= "힣" else 16
+
+
+@dataclass(frozen=True)
+class LabLayout:
+    """Where popEye laid out a lab's lines, in px."""
+
+    #: The x a line starts at.
+    start: int = 100
+    #: The width of every letter, or of a given one.
+    letter: int | Callable[[str], int] = 15
+    #: Lines run from ``start`` to the left.
+    right_to_left: bool = False
+
+    def width(self, text: str) -> int:
+        """The width of ``text``."""
+        if isinstance(self.letter, int):
+            return len(text) * self.letter
+        return sum(map(self.letter, text))
+
+
 @dataclass(frozen=True)
 class MecoRelease:
-    """One wave: its two reports in OSF project q9h43, and its labs' layouts.
+    """One wave of MECO L1 or L2: its two reports on OSF and its labs' layouts.
 
     The pins' ids are the files' storage paths."""
 
     fixations: str
     words: str
     pins: tuple[OsfFile, OsfFile]
-    #: The letter width of each lab that did not use `_MECO_LETTER`, or its
-    #: widths by letter.
-    letters: Mapping[str, int | Mapping[str, int]] = field(default_factory=dict)
+    #: The layout of each lab that did not use the default one.
+    layouts: Mapping[str, LabLayout] = field(default_factory=dict)
+    #: MECO L1's languages, a dataset each, and the lab that read in each.
+    languages: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def reports(self) -> dict[str, OsfFile]:
@@ -94,6 +119,34 @@ class MecoRelease:
 
 
 MECO_RELEASES = {
+    "l1_wave1": MecoRelease(
+        fixations="joint_l1_fixation_report_2.1.rda",
+        words="joint_l1_data_trimmed_version2.1.rda",
+        pins=(
+            OsfFile("6996d73200304e86926568cf", 1, 29_635_196),
+            OsfFile("6996d71d00304e86926568b7", 1, 8_591_504),
+        ),
+        layouts={
+            "du": LabLayout(letter=16),
+            "he": LabLayout(start=1820, letter=16, right_to_left=True),
+            "ko": LabLayout(start=200, letter=_korean_letter),
+        },
+        languages={
+            "dutch": "du",
+            "english": "en",
+            "estonian": "ee",
+            "finnish": "fi",
+            "german": "ge",
+            "greek": "gr",
+            "hebrew": "he",
+            "italian": "it",
+            "korean": "ko",
+            "norwegian": "no",
+            "russian": "ru",
+            "spanish": "sp",
+            "turkish": "tr",
+        },
+    ),
     "l2_wave1": MecoRelease(
         fixations="joint_l2_fixation_trimmed_report_2.2.rda",
         words="joint_data_l2_trimmed_version2.2.rda",
@@ -101,7 +154,7 @@ MECO_RELEASES = {
             OsfFile("6996dc0e7c812d2f5a7b0844", 1, 32_816_760),
             OsfFile("6996dc0aecb34f4a8b656644", 1, 6_352_908),
         ),
-        letters={"du": 16},
+        layouts={"du": LabLayout(letter=16)},
     ),
     "l2_wave2": MecoRelease(
         fixations="joint_fix_trimmed_L2_wave2_version2.2.rda",
@@ -110,14 +163,20 @@ MECO_RELEASES = {
             OsfFile("6996dd587ea230b367655f0a", 1, 38_399_136),
             OsfFile("6996dd567c812d2f5a7b09b9", 1, 7_358_216),
         ),
-        letters={"ge_zu": 11, "ru_mo": 16, "se": _ARIAL_20},
+        layouts={
+            "ge_zu": LabLayout(letter=11),
+            "ru_mo": LabLayout(letter=16),
+            "se": LabLayout(letter=_ARIAL_20.__getitem__),
+        },
     ),
 }
 _DEFAULT_RELEASE = "l2_wave1"
 
 #: The screen the texts are drawn on, most labs' monitor (supplement S3 of the
-#: wave 1 paper, S2 of the wave 2 one). It holds every lab's text.
+#: wave 1 papers, S2 of L2's wave 2 one). It holds every lab's text.
 MECO_MONITOR = (1920, 1080)
+#: The Russian lab's monitor in wave 1.
+_RUSSIAN_MONITOR = (1600, 1024)
 
 #: The fixation report's columns a load reads, under their popEye names.
 _MECO_FIXATION_COLUMNS = [
@@ -146,25 +205,52 @@ def _meco_release(release: str) -> MecoRelease:
     return MECO_RELEASES[release]
 
 
-def meco_present(root: str | Path, *, release: str = _DEFAULT_RELEASE) -> bool:
+def _meco_lab(release: str, language: str | None) -> str | None:
+    """The lab whose rows a load keeps, or ``None`` for every lab's.
+
+    An L1 release needs its ``language``: the labs number their own texts, so
+    text ``"1"`` of one language is not that of another."""
+    languages = _meco_release(release).languages
+    if language is None and not languages:
+        return None
+    if not languages:
+        raise ValueError(f"MECO's {release} is all in English: leave out language.")
+    if language is None or language not in languages:
+        raise ValueError(
+            f"MECO's {release} has a dataset per language: pass one of "
+            f"{', '.join(languages)} as language, not {language!r}."
+        )
+    return languages[language]
+
+
+def meco_present(
+    root: str | Path, *, release: str = _DEFAULT_RELEASE, language: str | None = None
+) -> bool:
     """True when ``root`` holds both reports of a MECO release."""
+    del language  # The languages of a release share its reports.
     found = meco_files(root, release=release)
     return len(found) == len(_meco_release(release).reports)
 
 
-def meco_files(root: str | Path, *, release: str = _DEFAULT_RELEASE) -> list[Path]:
+def meco_files(
+    root: str | Path, *, release: str = _DEFAULT_RELEASE, language: str | None = None
+) -> list[Path]:
     """The files :func:`download_meco` writes that ``root`` holds now."""
+    del language  # The languages of a release share its reports.
     paths = (Path(root) / name for name in _meco_release(release).reports)
     return [path for path in paths if path.is_file()]
 
 
-def download_meco(root: str | Path, *, release: str = _DEFAULT_RELEASE) -> Path:
+def download_meco(
+    root: str | Path, *, release: str = _DEFAULT_RELEASE, language: str | None = None
+) -> Path:
     """Download a release's fixation and word reports from OSF into ``root``.
 
     Skips a report already there, so it is safe to call again. Each file is
     pinned to one OSF version and its size, and a download of any other size is
     refused.
     """
+    del language  # The languages of a release share its reports.
     reports = _meco_release(release).reports
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -204,7 +290,9 @@ _LAB_TEXT = ["lang", "itemid"]
 
 
 def _meco_words(
-    fixations: pd.DataFrame, letters: Mapping[str, int | Mapping[str, int]]
+    fixations: pd.DataFrame,
+    names: pd.DataFrame,
+    layouts: Mapping[str, LabLayout],
 ) -> pd.DataFrame:
     """Every word of every reading, with its box, which is the same for all of a
     lab's readers of the text.
@@ -212,20 +300,20 @@ def _meco_words(
     A fixation on letter ``word.land`` of a word (0 is the blank before it) and
     letter ``line.let`` of its line puts the word's first letter at their
     difference. The box spans the cells of the word's letters and the height of
-    one line.
+    one line. ``names`` has every word of each lab's texts, fixated or not.
     """
     on_letter = fixations[fixations["word.land"] >= 1]
     words = on_letter[[*_LAB_TEXT, "ianum", "ia", "line", "ym"]].assign(
         before=on_letter["line.let"] - on_letter["word.land"]
     )
-    words = _with_unread_words(words.drop_duplicates())
+    words = _with_unread_words(words.drop_duplicates(), names)
     if words.duplicated([*_LAB_TEXT, "ianum"]).any():
         raise ValueError("MECO's fixation report places a word at more than one spot.")
     line_height = words.groupby(_LAB_TEXT)["ym"].transform(
         lambda y: y.drop_duplicates().diff().median()
     )
     words = words.assign(
-        **_word_edges(words, letters),
+        **_word_edges(words, layouts),
         top=words["ym"] - line_height / 2,
         bottom=words["ym"] + line_height / 2,
     )
@@ -233,53 +321,69 @@ def _meco_words(
     return readings.merge(words, on=_LAB_TEXT)
 
 
-def _with_unread_words(words: pd.DataFrame) -> pd.DataFrame:
-    """``words`` in reading order, with those no reader of a lab fixated.
+def _with_unread_words(words: pd.DataFrame, names: pd.DataFrame) -> pd.DataFrame:
+    """``words`` in reading order, with those of ``names`` no reader fixated.
 
-    Other labs' readers fixated them, which gives the word. It goes one blank
-    after the word before it, where it must leave one blank before the next."""
-    texts = words[["itemid", "ianum", "ia"]].drop_duplicates()
-    every = words[_LAB_TEXT].drop_duplicates().merge(texts, on="itemid")
-    every = every.merge(words, on=[*_LAB_TEXT, "ianum", "ia"], how="left")
+    An unread word goes one blank after the word before it, or at the start of
+    the next word's line, where it must end right before that word."""
+    names = names.merge(words[_LAB_TEXT].drop_duplicates(), on=_LAB_TEXT)
+    every = names.merge(words, on=[*_LAB_TEXT, "ianum", "ia"], how="left")
     every = every.sort_values([*_LAB_TEXT, "ianum"], ignore_index=True)
     unread = every["before"].isna()
-    every["end"] = every["before"] + every["ia"].str.len()
+    length = every["ia"].str.len()
+    every["end"] = every["before"] + length
     by_text = every.groupby(_LAB_TEXT)
     previous, following = by_text.shift(1)[unread], by_text.shift(-1)[unread]
-    before = previous["end"] + 1
-    fits = (previous["line"] == following["line"]) & (
-        following["before"] == before + every.loc[unread, "ia"].str.len() + 1
-    )
-    if not fits.fillna(False).all():
+    # A word can hold the blank after it, as a no-break space.
+    blank = 1 - every.loc[unread, "ia"].str[-1].str.isspace().astype(int)
+    before = following["before"] - blank - length[unread]
+    on_next_line = previous["line"] != following["line"]
+    fits = before == (previous["end"] + 1).mask(on_next_line, 0)
+    if not fits.all():
         raise ValueError("MECO's fixation report leaves a word without a position.")
     every.loc[unread, "before"] = before
-    every.loc[unread, ["line", "ym"]] = previous[["line", "ym"]]
+    every.loc[unread, ["line", "ym"]] = following[["line", "ym"]]
     return every.drop(columns="end")
 
 
 def _word_edges(
-    words: pd.DataFrame, letters: Mapping[str, int | Mapping[str, int]]
+    words: pd.DataFrame, layouts: Mapping[str, LabLayout]
 ) -> dict[str, pd.Series]:
-    """The x each word starts and ends at."""
-    left = pd.Series(np.nan, index=words.index)
-    right = left.copy()
-    for lab, rows in words.groupby("lang"):
-        width = letters.get(str(lab), _MECO_LETTER)
-        if isinstance(width, int):
-            left[rows.index] = _MECO_MARGIN + rows["before"] * width
-            right[rows.index] = left[rows.index] + rows["ia"].str.len() * width
-            continue
-        for _, line in rows.groupby(["itemid", "line"]):
-            x, written = _MECO_MARGIN, 0
-            for index, before, word in zip(
-                line.index, line["before"], line["ia"], strict=True
-            ):
-                x += int(before - written) * width[" "]
-                left[index] = x
-                x += sum(width[letter] for letter in word)
-                right[index] = x
-                written = before + len(word)
-    return {"left": left, "right": right}
+    """The left and right x of each word, given in reading order."""
+    starts, ends = [], []
+    order: list[int] = []
+    for (lab, _, _), line in words.groupby([*_LAB_TEXT, "line"]):
+        layout = layouts.get(str(lab), LabLayout())
+        x, written = 0, 0
+        for before, word in zip(line["before"], line["ia"], strict=True):
+            x += layout.width(" " * int(before - written))
+            starts.append(
+                layout.start - x if layout.right_to_left else layout.start + x
+            )
+            width = layout.width(word)
+            x += width
+            ends.append(
+                starts[-1] - width if layout.right_to_left else starts[-1] + width
+            )
+            written = before + len(word)
+        order.extend(line.index)
+    edges = pd.DataFrame({"start": starts, "end": ends}, index=order, dtype=float)
+    return {"left": edges.min(axis=1), "right": edges.max(axis=1)}
+
+
+def _meco_names(report: pd.DataFrame) -> pd.DataFrame:
+    """Every word of each lab's texts, from the word report, which numbers a
+    second blank in a row as a word too."""
+    names = report[["lang", "itemid", "wordnum", "word"]].drop_duplicates()
+    names = names[names["word"].str.strip() != ""]
+    return pd.DataFrame(
+        {
+            "lang": names["lang"],
+            "itemid": names["itemid"].astype(int).astype(str),
+            "ianum": names["wordnum"].astype("Int64"),
+            "ia": names["word"],
+        }
+    )
 
 
 def _meco_measures(report: pd.DataFrame) -> pd.DataFrame:
@@ -302,13 +406,18 @@ def _meco_measures(report: pd.DataFrame) -> pd.DataFrame:
 
 
 def meco_raw_frames(
-    root: str | Path, *, release: str = _DEFAULT_RELEASE, download: bool = False
+    root: str | Path,
+    *,
+    release: str = _DEFAULT_RELEASE,
+    language: str | None = None,
+    download: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Raw (pre-normalization) MECO ``(words, fixations)`` frames, from the same
     inputs as :func:`load_meco`."""
     from .rda import read_rda
 
     wave = _meco_release(release)
+    lab = _meco_lab(release, language)
     if download:
         download_meco(root, release=release)
     if not meco_present(root, release=release):
@@ -321,9 +430,12 @@ def meco_raw_frames(
         progress.report(done, 2, unit="reports", detail=f"Reading {name}")
         reports.extend(read_rda(Path(root) / name).values())
     progress.report(2, 2, unit="reports")
-    fixation_report, word_report = reports
+    fixation_report, word_report = (
+        report if lab is None else report[report["lang"] == lab] for report in reports
+    )
     fixations = _meco_fixations(fixation_report)
-    words = _meco_words(fixations, wave.letters).merge(
+    names = _meco_names(word_report)
+    words = _meco_words(fixations, names, wave.layouts).merge(
         _meco_measures(word_report), on=["trial", "ianum"], how="left"
     )
     return words, fixations
@@ -373,35 +485,43 @@ def load_meco(
     root: str | Path,
     *,
     release: str = _DEFAULT_RELEASE,
+    language: str | None = None,
     download: bool = False,
     names: str = "source",
 ) -> ScanpathData:
-    """Load a wave of MECO's second-language reading data (MECO L2), ready to plot.
+    """Load a dataset of MECO, the Multilingual Eye-movement Corpus, ready to plot.
 
-    A participant is MECO's ``uniform_id`` (``"du_10"``), its lab's code and a number. The
-    code is also in the fixations' ``lang``. The participants of ``en`` (wave 1) and
-    ``en_uk`` (wave 2) are native readers of English, all others read it as a second
-    language. All read the same 12 English texts, ``"1"`` to ``"12"``, though a lab can
-    have line breaks and letter sizes of its own. A trial is one participant's reading of
-    one, ``<participant>-<text>`` (``"du_10-1"``).
+    - **MECO L1**, a dataset per language: participants reading 12 texts in their first
+      language. ``release="l1_wave1"`` has 13 languages.
+    - **MECO L2**, a dataset per wave: ``"l2_wave1"`` (the default) and ``"l2_wave2"``.
+      All participants read the same 12 English texts. English is the first language of
+      those of ``en`` (wave 1) and ``en_uk`` (wave 2) and a second language for the others.
+
+    A participant is MECO's ``uniform_id`` (``"du_13"``), its lab's code and a number. Many
+    of MECO L1 read for MECO L2 too, under the same name. The code is also in the
+    fixations' ``lang``. A trial is one participant's reading of one text,
+    ``<participant>-<text>`` (``"du_13-1"``). A lab can have line breaks and letter sizes
+    of its own.
 
     MECO has no table of word positions. The word boxes are worked out from its fixation
     report, which gives the screen position of every fixation, the letter MECO's analysis
     assigned it to and the middle of each line. The report has neither letters nor lines
-    for the Beijing lab of wave 2 (``ch_s``), so its 355 trials have fixations but no
-    words or measures. Reading measures are MECO's own, which it publishes for 4,765 of
-    the 6,501 trials of wave 1 and 5,262 of the other 7,400 of wave 2. Fixations are
-    where they were recorded.
+    for the Beijing lab of L2's wave 2 (``ch_s``), so its 355 trials have fixations but no
+    words or measures. Reading measures are MECO's own. It publishes them for all of
+    MECO L1, for 4,765 of the 6,501 trials of L2's wave 1 and for 5,262 of the other 7,400
+    of its wave 2. Fixations are where they were recorded.
 
     Texts fit a 1920×1080 screen, the monitor of most labs. Pass that as ``canvas_size``
     to [`plot_scanpath`][scanpath_studio.api.plot_scanpath] for true-to-scale rendering.
-    The Russian lab of wave 1 (``ru``) had one of 1600×1024.
+    The Russian lab of both first waves (``ru``) had one of 1600×1024.
 
     Args:
         root: The folder holding MECO's fixation and word reports, or to download them
-            into. Both waves can share it.
-        release: ``"l2_wave1"`` or ``"l2_wave2"``.
-        download: Fetch the wave's reports on first use, 37 or 44 MB.
+            into. All releases can share it.
+        release: ``"l1_wave1"``, ``"l2_wave1"`` or ``"l2_wave2"``.
+        language: The language of a MECO L1 dataset, such as ``"dutch"``; required there.
+            An unknown one's error lists them all.
+        download: Fetch the release's two reports on first use, 36 to 44 MB.
         names: ``"source"`` for popEye's column names, ``"canonical"`` for the
             internal ones (see `api.load_scanpath_data`).
 
@@ -414,13 +534,17 @@ def load_meco(
         ```python
         import scanpath_studio as sps
 
-        words, fixations = sps.load_meco("data/MECO", download=True)
+        words, fixations = sps.load_meco(
+            "data/MECO", release="l1_wave1", language="dutch", download=True
+        )
         fig = sps.plot_scanpath(
-            words, fixations, "du_10", "du_10-1", canvas_size=(1920, 1080)
+            words, fixations, "du_13", "du_13-1", canvas_size=(1920, 1080)
         )
         ```
     """
-    words_raw, fixations_raw = meco_raw_frames(root, release=release, download=download)
+    words_raw, fixations_raw = meco_raw_frames(
+        root, release=release, language=language, download=download
+    )
     return normalize_meco(words_raw, fixations_raw, names=names)
 
 
@@ -439,7 +563,8 @@ def normalize_meco(
     )
 
 
-def _expected_files(release: str) -> str:
+def _expected_files(release: str, language: str | None = None) -> str:
+    del language  # The languages of a release share its reports.
     wave = _meco_release(release)
     return f"""\
 **Expected files**: MECO's fixation and word reports from OSF, directly in the
@@ -452,7 +577,54 @@ folder or fetched by **Download**:
 """
 
 
-_WAVE_1_PAPER = CorpusCitation(
+_L1_WAVE_1_PAPER = CorpusCitation(
+    key="siegelman2022meco",
+    name="MECO L1 wave 1",
+    authors=(
+        ("Noam", "Siegelman"),
+        ("Sascha", "Schroeder"),
+        ("Cengiz", "Acartürk"),
+        ("Hee-Don", "Ahn"),
+        ("Svetlana", "Alexeeva"),
+        ("Simona", "Amenta"),
+        ("Raymond", "Bertram"),
+        ("Rolando", "Bonandrini"),
+        ("Marc", "Brysbaert"),
+        ("Daria", "Chernova"),
+        ("Sara Maria", "Da Fonseca"),
+        ("Nicolas", "Dirix"),
+        ("Wouter", "Duyck"),
+        ("Argyro", "Fella"),
+        ("Ram", "Frost"),
+        ("Carolina A.", "Gattei"),
+        ("Areti", "Kalaitzi"),
+        ("Nayoung", "Kwon"),
+        ("Kaidi", "Lõo"),
+        ("Marco", "Marelli"),
+        ("Timothy C.", "Papadopoulos"),
+        ("Athanassios", "Protopapas"),
+        ("Satu", "Savo"),
+        ("Diego E.", "Shalom"),
+        ("Natalia", "Slioussar"),
+        ("Roni", "Stein"),
+        ("Longjiao", "Sui"),
+        ("Analí", "Taboh"),
+        ("Veronica", "Tønnesen"),
+        ("Kerem Alp", "Usal"),
+        ("Victor", "Kuperman"),
+    ),
+    title=(
+        "Expanding horizons of cross-linguistic research on reading: The "
+        "Multilingual Eye-movement Corpus (MECO)"
+    ),
+    year=2022,
+    journal="Behavior Research Methods",
+    volume=54,
+    number=6,
+    pages="2843--2863",
+    doi="10.3758/s13428-021-01772-6",
+)
+_L2_WAVE_1_PAPER = CorpusCitation(
     key="kuperman2023meco",
     name="MECO L2 wave 1",
     authors=(
@@ -498,7 +670,7 @@ _WAVE_1_PAPER = CorpusCitation(
     pages="3--37",
     doi="10.1017/S0272263121000954",
 )
-_WAVE_2_PAPER = CorpusCitation(
+_L2_WAVE_2_PAPER = CorpusCitation(
     key="kuperman2025meco",
     name="MECO L2 wave 2",
     authors=(
@@ -571,10 +743,61 @@ _BOXES_NOTE = (
     "settle where each letter was. "
 )
 
+#: MECO L1 wave 1's participants, trials, words and fixations, by language.
+_L1_WAVE_1_COUNTS = {
+    "dutch": (45, 363, 67595, 86241),
+    "english": (46, 482, 84610, 97736),
+    "estonian": (52, 462, 60064, 109063),
+    "finnish": (49, 534, 66064, 105984),
+    "german": (45, 447, 75631, 111555),
+    "greek": (45, 355, 61524, 81401),
+    "hebrew": (47, 406, 66381, 95429),
+    "italian": (54, 491, 86915, 122451),
+    "korean": (32, 238, 35585, 43713),
+    "norwegian": (42, 359, 63291, 85241),
+    "russian": (46, 447, 68331, 82222),
+    "spanish": (48, 432, 87275, 118166),
+    "turkish": (29, 224, 31930, 58333),
+}
+
+
+def _l1_wave_1_dataset(language: str) -> PublicDataset:
+    """One language of MECO L1's wave 1."""
+    name = language.title()
+    participants, trials, words, fixations = _L1_WAVE_1_COUNTS[language]
+    russian = language == "russian"
+    return PublicDataset(
+        choice=f"MECO — L1 · {name} · Wave 1",
+        short=f"MECO L1 · {name} · Wave 1",
+        variant=f"l1_wave1_{language}",
+        variant_label=f"L1 · {name} · Wave 1",
+        options={"release": "l1_wave1", "language": language},
+        language=f"{name} (L1)",
+        size=f"{participants} participants · 12 texts",
+        description=f"Multilingual Eye-movement Corpus: native readers of {name}, "
+        "reading 12 encyclopedic texts in their language.",
+        reading_note=_BOXES_NOTE.rstrip(),
+        published_counts={
+            "Participants": participants,
+            "Texts": 12,
+            "Trials": trials,
+            "Words": words,
+            "Fixations": fixations,
+        },
+        published_counts_source="Counted from the OSF reports.",
+        download_size=MECO_RELEASES["l1_wave1"].size,
+        download_name="MECO L1 · Wave 1",
+        screen=_RUSSIAN_MONITOR if russian else None,
+        citation=_L1_WAVE_1_PAPER,
+        citation_name="meco_l1_wave1",
+    )
+
+
 MECO = PublicCorpus(
     key="meco",
     short="MECO",
     datasets=(
+        *map(_l1_wave_1_dataset, MECO_RELEASES["l1_wave1"].languages),
         PublicDataset(
             choice="MECO — L2 · Wave 1",
             short="MECO L2 · Wave 1",
@@ -623,24 +846,24 @@ MECO = PublicCorpus(
             },
             published_counts_source="Counted from the OSF reports.",
             download_size=MECO_RELEASES["l2_wave2"].size,
-            citation=_WAVE_2_PAPER,
+            citation=_L2_WAVE_2_PAPER,
         ),
     ),
     family=CorpusFamily(
         name="MECO — Multilingual Eye-movement Corpus",
-        variant_kind="wave",
-        language="English (mostly L2)",
+        variant_kind="language and wave",
+        language="13 languages",
         download_size=sum(wave.size for wave in MECO_RELEASES.values()),
-        published_counts={"Participants": 1205, "Texts": 12},
+        published_counts={"Participants": 1339, "Texts": 168},
         published_counts_source=(
-            "Counted from the OSF reports. The waves share their 12 texts and no "
-            "participants."
+            "Counted from the OSF reports. 446 participants read for both MECO L1 "
+            "and L2. Each L1 language has 12 texts, and the two L2 waves share 12."
         ),
     ),
     link="https://meco-read.com",
     provides="Fixations with their recorded positions and per-word reading "
     "measures. Word boxes are worked out from the letter each fixation fell on.",
-    citation=_WAVE_1_PAPER,
+    citation=_L2_WAVE_1_PAPER,
     screen=MECO_MONITOR,
     # The app's Trial ID is the headless one: reader + text.
     schemas=(MECO_WORD_SCHEMA, MECO_FIX_SCHEMA),
@@ -648,20 +871,27 @@ MECO = PublicCorpus(
     folder_help="The folder to download the MECO reports into. They stay "
     "there, so only the first load downloads them.",
     expected_files=_expected_files,
-    cli_help="Load MECO, the Multilingual Eye-movement Corpus, from DIR, "
-    "downloading its two reports (37 or 44 MB) on first use: MECO L2, readers "
-    "with many first languages reading English texts, in the wave --meco-release "
-    "names. A participant is MECO's uniform_id, the lab's code "
-    "and a number (e.g. du_10). A trial is one participant reading one of the 12 "
-    "texts, named <participant>-<text> (e.g. du_10-1). Texts fit a 1920x1080 "
-    "screen; the Russian lab's of wave 1 was 1600x1024 (--canvas).",
+    cli_help="Load a dataset of MECO, the Multilingual Eye-movement Corpus, from "
+    "DIR, downloading its two reports (36 to 44 MB) on first use. --meco-release "
+    "and --meco-language name it. A participant is MECO's uniform_id, the lab's code "
+    "and a number (e.g. du_13). A trial is one participant reading one of the 12 "
+    "texts, named <participant>-<text> (e.g. du_13-1). Texts fit a 1920x1080 "
+    "screen; the Russian lab's of wave 1 was 1600x1024 (--canvas in MECO L2).",
     options=(
         LoaderOption(
             keyword="release",
             flag="release",
             choices=tuple(MECO_RELEASES),
             default=_DEFAULT_RELEASE,
-            help="MECO release for --meco: MECO L2's wave 1 (the default) or wave 2.",
+            help="MECO release for --meco: wave 1 of MECO L1, reading in the first "
+            "language, or wave 1 (the default) or 2 of MECO L2, reading in English.",
+        ),
+        LoaderOption(
+            keyword="language",
+            flag="language",
+            choices=tuple(MECO_RELEASES["l1_wave1"].languages),
+            help="The language of a MECO L1 dataset, required with --meco-release "
+            "l1_wave1.",
         ),
     ),
 )

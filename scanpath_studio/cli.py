@@ -4205,7 +4205,7 @@ def _render_corpus(args: argparse.Namespace, *, corpus: PublicCorpus) -> _Render
     except (ValueError, FileNotFoundError, OSError) as exc:
         raise SystemExit(str(exc)) from exc
     words, fixations = data
-    return words, fixations, dict(data.column_names), corpus.screen
+    return words, fixations, dict(data.column_names), corpus.screen_for(options)
 
 
 def _render_multipleye(args: argparse.Namespace) -> _RenderTables:

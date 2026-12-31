@@ -242,6 +242,34 @@ def test_a_corpus_download_is_measured_and_deleted_whole(monkeypatch, tmp_path):
     assert not folder.exists()
 
 
+def _meco_delete_dialog():
+    from scanpath_studio.ui import app
+    from scanpath_studio.ui.dataset_table import corpus_row_token
+
+    app._delete_download_dialog(corpus_row_token("meco"))
+
+
+def test_languages_that_share_a_download_are_deleted_as_one(monkeypatch, tmp_path):
+    """MECO L1's languages read the same two reports, so none can go alone."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.dataio import meco
+
+    _fresh_folder_state(monkeypatch, tmp_path)
+    folder = tmp_path / "MECO"
+    l1, l2 = (
+        [_write(folder / name, 10) for name in meco.MECO_RELEASES[release].reports]
+        for release in ("l1_wave1", "l2_wave1")
+    )
+    at = AppTest.from_function(_meco_delete_dialog).run()
+    assert at.pills[0].options == ["MECO L1 · Wave 1", "MECO L2 · Wave 1"]
+    at.pills[0].set_value(["MECO L1 · Wave 1"]).run()
+    assert "2 files of **MECO L1 · Wave 1**" in at.markdown[0].value
+    at.button(key="download_delete_confirm").click().run()
+    assert not any(path.exists() for path in l1)
+    assert all(path.exists() for path in l2)
+
+
 def test_removing_files_stays_inside_the_folder(tmp_path):
     from scanpath_studio.dataio import datasets
 

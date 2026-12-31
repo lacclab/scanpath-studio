@@ -170,15 +170,18 @@ class TestCatalogue:
             "Fixations": 1000,
         }
 
-    def test_a_corpus_screen_is_its_variants_shared_one(self):
+    def test_a_corpus_lists_each_screen_of_its_variants_once(self):
         solo, multi = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)
-        assert solo.screen == (1680, 1050)
-        assert multi.screen == (2560, 1440)
-        registry = {
-            **self.REGISTRY,
-            "Multi — Second": {**self.REGISTRY["Multi — Second"], "monitor": None},
-        }
-        assert dt.catalogue_entries(registry, self.FAMILIES)[1].screen is None
+        assert solo.screens == ((1680, 1050),)
+        assert multi.screens == ((2560, 1440),)
+        for monitor, screens in (
+            ((1600, 1024), ((2560, 1440), (1600, 1024))),
+            (None, ()),
+        ):
+            second = {**self.REGISTRY["Multi — Second"], "monitor": monitor}
+            registry = {**self.REGISTRY, "Multi — Second": second}
+            multi = dt.catalogue_entries(registry, self.FAMILIES)[1]
+            assert multi.screens == screens
 
     def test_a_corpus_row_token_is_never_a_dataset_name(self):
         """A dataset name is typed text; the row's NUL prefix is not."""

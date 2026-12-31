@@ -69,6 +69,24 @@ def _report(
     return pd.DataFrame(rows)
 
 
+def _names(
+    lab: str, reader: str, lines: dict[float, list[str]] = LINES
+) -> pd.DataFrame:
+    """The word report's rows of a reader with no fixations here, which name
+    every word of the lab's text."""
+    words = [word for row in lines.values() for word in row]
+    return pd.DataFrame(
+        {
+            "uniform_id": reader,
+            "lang": lab,
+            "itemid": "3",
+            "wordnum": [float(number) for number, _ in enumerate(words, start=1)],
+            "word": words,
+            **dict.fromkeys(meco._MECO_MEASURES.values(), float("nan")),
+        }
+    )
+
+
 @pytest.fixture
 def report() -> pd.DataFrame:
     """Three readers of two labs, one saved twice, out of time order."""
@@ -85,19 +103,23 @@ def report() -> pd.DataFrame:
 def word_report() -> pd.DataFrame:
     """One reader's word report: "The" read for 200 ms, "wood-" never fixated,
     "based" skipped at first and read later, with a go-past time of 0. Its
-    rows are saved twice, and MECO has none for the other readers."""
+    rows are saved twice, and MECO has none for the other readers it has
+    fixations of."""
     rows = pd.DataFrame(
         {
             "uniform_id": "en_1",
+            "lang": "en",
             "itemid": "3",
             "wordnum": [1.0, 2.0, 3.0],
+            "word": ["The", "wood-", "based"],
             **{name: [200.0, None, 200.0] for name in meco._MECO_MEASURES.values()},
             "nfix": [1.0, None, 1.0],
             "firstrun.skip": [0.0, 1.0, 1.0],
             "firstrun.gopast": [200.0, None, 0.0],
         }
     )
-    return pd.concat([rows, rows], ignore_index=True)
+    others = [_names("en", "en_9"), _names("du", "du_9")]
+    return pd.concat([rows, rows, *others], ignore_index=True)
 
 
 @pytest.fixture
@@ -151,34 +173,118 @@ class TestWordBoxes:
             meco.meco_raw_frames(meco_root)
 
 
+class TestUnreadWords:
+    """Words no reader of a lab fixated, which the word report names."""
+
+    @pytest.fixture
+    def place(self, tmp_path, monkeypatch):
+        """The boxes of a text whose given words no one fixated."""
+
+        def place(lines: dict[float, list[str]], *unread: str):
+            report = _report("en", "en_1", lines=lines)
+            report = report[~report["ia"].isin(unread)]
+            _save(tmp_path, monkeypatch, WAVE_1, report, _names("en", "en_9", lines))
+            words, _ = meco.meco_raw_frames(tmp_path)
+            return _boxes(words, "en_1-3")
+
+        return place
+
+    def test_one_goes_between_its_neighbors(self, place):
+        lines = {101.0: ["Such", "a", "tree"], 150.0: ["It", "fell"]}
+        assert place(lines, "a") == place(lines)
+        assert place(lines, "a")["a"] == (175, 190, 76.5, 125.5)
+
+    def test_one_goes_at_the_start_of_the_next_line(self, place):
+        lines = {101.0: ["Such", "trees"], 150.0: ["A", "forest"]}
+        assert place(lines, "A") == place(lines)
+        assert place(lines, "A")["A"] == (100, 115, 125.5, 174.5)
+
+    def test_one_that_does_not_fit_is_refused(self, place):
+        lines = {101.0: ["Such", "a-", "tree"], 150.0: ["It", "fell"]}
+        with pytest.raises(ValueError, match="without a position"):
+            place(lines, "a-")
+
+    def test_a_second_blank_is_no_word(self, tmp_path, monkeypatch, report):
+        """The word report numbers it as one."""
+        names = [_names(lab, f"{lab}_9") for lab in ("en", "du")]
+        blank = names[0].tail(1).assign(wordnum=6.0, word=" ")
+        _save(tmp_path, monkeypatch, WAVE_1, report, pd.concat([*names, blank]))
+        words, _ = meco.meco_raw_frames(tmp_path)
+        assert set(words["ia"]) == {"The", "wood-", "based", "It", "was"}
+
+
+class TestFirstLanguages:
+    """MECO L1, whose release holds a dataset per language."""
+
+    @pytest.fixture
+    def load(self, tmp_path, monkeypatch):
+        """Load one language of a release where two labs read a text each."""
+
+        def load(language: str, lab: str, lines: dict[float, list[str]]):
+            readers = [_report("en", "en_1"), _report(lab, f"{lab}_1", lines=lines)]
+            names = [_names("en", "en_9"), _names(lab, f"{lab}_9", lines)]
+            wave = meco.MECO_RELEASES["l1_wave1"]
+            _save(tmp_path, monkeypatch, wave, pd.concat(readers), pd.concat(names))
+            return meco.meco_raw_frames(tmp_path, release="l1_wave1", language=language)
+
+        return load
+
+    def test_a_dataset_holds_its_languages_readers_alone(self, load):
+        words, fixations = load("greek", "gr", LINES)
+        assert set(fixations["uniform_id"]) == set(words["uniform_id"]) == {"gr_1"}
+
+    def test_hebrew_runs_from_the_right(self, load):
+        words, _ = load("hebrew", "he", {101.0: ["שלום", "לך"], 150.0: ["גם", "לי"]})
+        boxes = _boxes(words, "he_1-3")
+        assert boxes["שלום"][:2] == (1820 - 4 * 16, 1820)
+        assert boxes["לך"][:2] == (1820 - 7 * 16, 1820 - 5 * 16)
+
+    def test_a_korean_syllable_is_two_letters_wide(self, load):
+        words, _ = load("korean", "ko", {101.0: ["야누스,", "문"], 150.0: ["신", "12"]})
+        boxes = _boxes(words, "ko_1-3")
+        assert boxes["야누스,"][:2] == (200, 200 + 3 * 32 + 16)
+        assert boxes["문"][:2] == (200 + 3 * 32 + 2 * 16, 200 + 4 * 32 + 2 * 16)
+        assert boxes["12"][:2] == (200 + 32 + 16, 200 + 32 + 3 * 16)
+
+    @pytest.mark.parametrize("language", [None, "klingon"])
+    def test_a_language_there_is_none_of_lists_them(self, tmp_path, language):
+        with pytest.raises(ValueError, match="dutch, english"):
+            meco.load_meco(tmp_path, release="l1_wave1", language=language)
+
+    def test_meco_l2_takes_no_language(self, tmp_path):
+        with pytest.raises(ValueError, match="leave out language"):
+            meco.load_meco(tmp_path, language="english")
+
+    def test_every_language_has_its_counts_and_the_one_paper(self):
+        datasets = [d for d in meco.MECO.datasets if "language" in d.options]
+        languages = [dataset.options["language"] for dataset in datasets]
+        assert languages == list(meco.MECO_RELEASES["l1_wave1"].languages)
+        assert {corpora.citation_key(d.choice) for d in datasets} == {"meco_l1_wave1"}
+
+    def test_the_russian_lab_had_a_screen_of_its_own(self):
+        screens = {
+            language: meco.MECO.screen_for(
+                {"release": "l1_wave1", "language": language}
+            )
+            for language in ("russian", "dutch")
+        }
+        assert screens == {"russian": (1600, 1024), "dutch": (1920, 1080)}
+
+
 class TestWave2:
     """What wave 2's reports hold and wave 1's do not."""
 
     @pytest.fixture
-    def load(self, tmp_path, monkeypatch, word_report):
+    def load(self, tmp_path, monkeypatch):
         """Load a report made of the given readers' fixations as wave 2."""
 
         def load(*readers: pd.DataFrame):
             report = pd.concat(readers, ignore_index=True)
-            _save(tmp_path, monkeypatch, WAVE_2, report, word_report)
+            names = [_names(lab, f"{lab}_9") for lab in report["lang"].unique()]
+            _save(tmp_path, monkeypatch, WAVE_2, report, pd.concat(names))
             return meco.meco_raw_frames(tmp_path, release="l2_wave2")
 
         return load
-
-    def test_a_word_no_reader_of_a_lab_fixated_goes_between_its_neighbors(self, load):
-        """Another lab's readers fixated it, which names it."""
-        lines = {101.0: ["Such", "a", "tree"], 150.0: ["fell"]}
-        every = _report("bp", "bp_1", lines=lines)
-        all_but_one = _report("tr", "tr_1", lines=lines).query("ia != 'a'")
-        words, _ = load(every, all_but_one)
-        assert _boxes(words, "tr_1-3") == _boxes(words, "bp_1-3")
-        assert _boxes(words, "tr_1-3")["a"][:2] == (175, 190)
-
-    def test_a_word_that_does_not_fit_between_its_neighbors_is_refused(self, load):
-        unread = _report("tr", "tr_1")
-        unread = unread[unread["ia"] != "wood-"]
-        with pytest.raises(ValueError, match="without a position"):
-            load(_report("bp", "bp_1"), unread)
 
     def test_the_serbian_labs_letters_have_widths_of_their_own(self, load):
         words, _ = load(_report("se", "se_1"))
@@ -303,7 +409,11 @@ class TestFiles:
             meco.load_meco(tmp_path, release="l3")
 
     def test_each_wave_cites_its_own_paper(self):
-        first, second = (dataset.choice for dataset in meco.MECO.datasets)
+        first, second = (
+            dataset.choice
+            for dataset in meco.MECO.datasets
+            if dataset.options["release"].startswith("l2")
+        )
         assert corpora.citation_key(first) == "meco"
         assert corpora.citation_key(second) == "meco_l2_wave2"
         assert corpora.in_text_citation([first, second]) == (

@@ -7071,7 +7071,7 @@ def _snippet_canvas(
     its dataset was recorded on, when ``figure_code`` names it by ``source``."""
     from .figures.code_snippet import source_canvas
 
-    canvas = canvas or source_canvas(files.loader)
+    canvas = canvas or source_canvas(files.loader, files.loader_options)
     return (int(canvas[0]), int(canvas[1])) if canvas else None
 
 
@@ -7296,7 +7296,7 @@ def figure_code(
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
-        canvas_size = _snippet.source_canvas(source)
+        canvas_size = _snippet.source_canvas(source, source_options)
     target = (
         _snippet.Comparison(
             b=ComparedReading(

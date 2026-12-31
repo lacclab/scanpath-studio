@@ -145,8 +145,8 @@ class CatalogueEntry:
     token); one published as several, one per variant, is one entry whose
     ``members`` are the variants' tokens and ``variants`` their labels, in the
     registry's order. ``counts`` are what the corpus publishes, by
-    :data:`DATASET_COUNT_FIELDS`, and ``screen`` the recording screen in px
-    (its variants', when they share one).
+    :data:`DATASET_COUNT_FIELDS`, and ``screens`` the recording screens in px,
+    in the order its variants first name them.
     """
 
     token: str
@@ -162,7 +162,7 @@ class CatalogueEntry:
     provides: str = ""
     license: str = ""
     link: str = ""
-    screen: tuple[int, int] | None = None
+    screens: tuple[tuple[int, int], ...] = ()
 
     @property
     def variant_labels(self) -> dict[str, str]:
@@ -172,13 +172,14 @@ class CatalogueEntry:
         return dict(zip(self.members, self.variants, strict=True))
 
 
-def _screen(specs: Sequence[Mapping[str, Any]]) -> tuple[int, int] | None:
-    """The recording screen every one of ``specs`` declares, else ``None``."""
-    screens = {tuple(spec["monitor"]) for spec in specs if spec.get("monitor")}
-    if len(screens) != 1 or not all(spec.get("monitor") for spec in specs):
-        return None
-    width, height = next(iter(screens))
-    return int(width), int(height)
+def _screens(specs: Sequence[Mapping[str, Any]]) -> tuple[tuple[int, int], ...]:
+    """The recording screens ``specs`` declare, or none unless each declares one."""
+    monitors = [spec.get("monitor") for spec in specs]
+    if not all(monitors):
+        return ()
+    return tuple(
+        dict.fromkeys((int(m[0]), int(m[1])) for m in monitors if m is not None)
+    )
 
 
 def _entry_text(spec: Mapping[str, Any], key: str) -> str:
@@ -232,7 +233,7 @@ def catalogue_entries(
                     provides=_entry_text(spec, "provides"),
                     license=_entry_text(spec, "license"),
                     link=_entry_text(spec, "link"),
-                    screen=_screen([spec]),
+                    screens=_screens([spec]),
                 )
             )
             continue
@@ -259,7 +260,7 @@ def catalogue_entries(
                 provides=_entry_text(about, "provides"),
                 license=_entry_text(about, "license"),
                 link=_entry_text(about, "link"),
-                screen=_screen(specs),
+                screens=_screens(specs),
             )
         )
     return entries

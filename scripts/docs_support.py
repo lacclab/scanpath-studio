@@ -103,7 +103,8 @@ def _public_dataset_row(entry: CatalogueEntry) -> list[str]:
         count("Participants"),
         count("Texts"),
         _cell(entry.download_size),
-        "{} × {} px".format(*entry.screen) if entry.screen else "Not reported",
+        ", ".join(f"{width} × {height} px" for width, height in entry.screens)
+        or "Not reported",
         _cell(entry.provides),
         _cell(entry.license or "Not stated; see its home page"),
         f"[{html.escape(host)}]({entry.link})" if entry.link else "",

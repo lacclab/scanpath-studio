@@ -77,18 +77,10 @@ class PublicDataset:
     published_counts_source: str = ""
     #: On disk once downloaded: bytes, or text where they aren't pinned.
     download_size: int | str = ""
-    #: What the delete dialog calls the download, where several datasets read
-    #: the same files. The dataset's own name when empty.
-    download_name: str = ""
     #: What the Download button says instead of ``download_size``.
     download_hint: str = ""
-    #: The presentation monitor in px, where it is not the corpus' ``screen``.
-    screen: tuple[int, int] | None = None
-    #: The paper to cite, where the corpus' datasets don't share one.
+    #: The paper to cite, where the corpus' datasets have one each.
     citation: CorpusCitation | None = None
-    #: What ``cite`` calls that paper, where several datasets share it.
-    #: ``<corpus>_<variant>`` when empty.
-    citation_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -115,9 +107,8 @@ class PublicCorpus:
     short: str
     datasets: tuple[PublicDataset, ...]
     link: str
-    #: The presentation monitor in px, of every dataset that names none of its
-    #: own. ``screen_assumed`` marks a canvas the data fits, for a corpus that
-    #: does not record its monitor.
+    #: The presentation monitor in px. ``screen_assumed`` marks a canvas the
+    #: data fits, for a corpus that does not record its monitor.
     screen: tuple[int, int]
     #: The default folder, ``data/<corpus>``.
     folder: str
@@ -149,15 +140,6 @@ class PublicCorpus:
     def folder_prefix(self) -> str:
         """The prefix of the folder box's session keys."""
         return self.folder_key or self.key
-
-    def screen_for(self, options: Mapping[str, Any]) -> tuple[int, int]:
-        """The screen of the dataset these loader keywords load."""
-        given = {option.keyword: option.default for option in self.options}
-        given.update({k: v for k, v in options.items() if v is not None})
-        for dataset in self.datasets:
-            if dataset.screen and dataset.options.items() <= given.items():
-                return dataset.screen
-        return self.screen
 
     def _function(self, name: str) -> Callable[..., Any]:
         module = import_module(f"{__package__}.{self.key}")

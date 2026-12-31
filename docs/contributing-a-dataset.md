@@ -237,7 +237,6 @@ The corpora already there show each part on real data. Each is one file.
 | --- | --- |
 | **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations with **no coordinates**. Their x/y is reconstructed from the character each fixation landed on. |
 | **OneStop** | Picking the right regime × part files out of the OSF release, and keeping the parts of one trial from colliding. The columns themselves are already fine. |
-| **MECO** | Reports saved only as R data files, which `rda.py` reads, and **no table of word positions**. The fixation report names the letter each fixation fell on, and the word boxes are worked out from those. A layout per lab, and languages that share one download. |
 
 ### PoTeC: a corpus in one dataset
 

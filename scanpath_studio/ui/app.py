@@ -1135,7 +1135,7 @@ class DownloadedDataset:
     """A public dataset whose files are on this computer."""
 
     choice: str  # its registry label
-    name: str  # its ``download_name``, else as the source picker shows it
+    name: str  # as the source picker shows it
     folder: str
     #: The files its download wrote, with their sizes in bytes; another
     #: download may use some of them too.
@@ -1185,10 +1185,7 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
         rows.append(
             DownloadedDataset(
                 choice=choice,
-                name=str(
-                    registry[choice].get("download_name")
-                    or picker_name_for(choice, registry)
-                ),
+                name=picker_name_for(choice, registry),
                 folder=folder,
                 files=files,
             )
@@ -1280,20 +1277,20 @@ def _delete_download_dialog(token: str) -> None:
         return
     corpus = _library_corpus(token)
     name = corpus.short if corpus is not None else rows[0].name
-    # Datasets that read the same files are one download, under one name.
-    names = list(dict.fromkeys(row.name for row in rows))
+    names = {row.choice: row.name for row in rows}
     going = rows
-    if len(names) > 1:
+    if len(rows) > 1:
         picked = st.pills(
             "Downloads to delete",
-            names,
-            default=names,
+            list(names),
+            default=list(names),
+            format_func=lambda choice: names[choice],
             selection_mode="multi",
             key=f"download_delete_which_{_dataset_row_slug(token)}",
         )
-        going = [row for row in rows if row.name in picked]
-        if len(picked) == 1:
-            name = picked[0]
+        going = [row for row in rows if row.choice in picked]
+        if len(going) == 1:
+            name = going[0].name
     left = _all_files(row for row in downloaded_public_datasets() if row not in going)
     files = _all_files(going)
     deleted = [size for path, size in files.items() if path not in left]

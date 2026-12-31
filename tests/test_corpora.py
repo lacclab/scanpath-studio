@@ -117,9 +117,8 @@ def test_it_is_drawn_on_the_screen_it_declares(corpus, dataset):
     width, height, authoritative = resolve_source_monitor(
         dataset.choice, None, None, own_setup=False
     )
-    screen = dataset.screen or corpus.screen
-    assert ((width, height), authoritative) == (screen, True)
-    assert code_snippet.source_canvas(corpus.key, dataset.options) == screen
+    assert ((width, height), authoritative) == (corpus.screen, True)
+    assert code_snippet.source_canvas(corpus.key) == corpus.screen
 
 
 @EVERY_DATASET

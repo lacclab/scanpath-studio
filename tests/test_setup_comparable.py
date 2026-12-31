@@ -215,9 +215,8 @@ def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
     publishes_screen = {"demo", *(corpus.key for corpus in CORPORA)}
     compared = set()
     for token in tokens:
-        source = url_state._snippet_source(token)
-        kind = source.kind
-        screen = source_canvas(kind, source.options)
+        kind = url_state._snippet_source(token).kind
+        screen = source_canvas(kind)
         assert (screen is not None) == (kind in publishes_screen), token
         if screen is None:
             continue

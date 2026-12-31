@@ -81,8 +81,6 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.dataio.onestop.load_onestop
 
-::: scanpath_studio.dataio.meco.load_meco
-
 ## Draw a scanpath
 
 ::: scanpath_studio.api.build_authored_scanpath

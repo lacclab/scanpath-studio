@@ -4773,7 +4773,7 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_meco&lt;/span&gt;" href="#scanpath_studio.dataio.meco.load_meco"><code>load_meco</code></a></td>
-<td>Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.</td>
+<td>Load a wave of MECO's second-language reading data (MECO L2), ready to plot.</td>
 </tr>
 <tr>
 <td><strong>Draw a scanpath</strong></td>
@@ -6802,24 +6802,30 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 
 
 <a href="#scanpath_studio.dataio.meco.load_meco" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_meco</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s1">'source'</span><span class="p">)</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_meco</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">root</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">release</span><span class="o">=</span><span class="n">_DEFAULT_RELEASE</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s2">"source"</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.</p>
-<p>A participant is MECO's <code>uniform_id</code> (<code>"du_1"</code>), its lab's code and a number. The
-code, which is also in the fixations' <code>lang</code>, stands for the participants' first
-language, which is English in <code>en</code> alone. All read the same 12 English texts, <code>"1"</code>
-to <code>"12"</code>, though a lab can have line breaks and letter sizes of its own. A trial is
-one participant's reading of one, <code>&lt;participant&gt;-&lt;text&gt;</code> (<code>"du_1-1"</code>).</p>
+        <p>Load a wave of MECO's second-language reading data (MECO L2), ready to plot.</p>
+<p>A participant is MECO's <code>uniform_id</code> (<code>"du_10"</code>), its lab's code and a number. The
+code is also in the fixations' <code>lang</code>. The participants of <code>en</code> (wave 1) and
+<code>en_uk</code> (wave 2) are native readers of English, all others read it as a second
+language. All read the same 12 English texts, <code>"1"</code> to <code>"12"</code>, though a lab can
+have line breaks and letter sizes of its own. A trial is one participant's reading of
+one, <code>&lt;participant&gt;-&lt;text&gt;</code> (<code>"du_10-1"</code>).</p>
 <p>MECO has no table of word positions. The word boxes are worked out from its fixation
 report, which gives the screen position of every fixation, the letter MECO's analysis
-assigned it to and the middle of each line. Reading measures are MECO's own, which it
-publishes for 4,765 of the 6,501 trials. Fixations are where they were recorded.</p>
-<p>The monitor was 1920×1080, and 1600×1024 in the Russian lab (<code>ru</code>). Pass that as
-<code>canvas_size</code> to <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> for
-true-to-scale rendering.</p>
+assigned it to and the middle of each line. The report has neither letters nor lines
+for the Beijing lab of wave 2 (<code>ch_s</code>), so its 355 trials have fixations but no
+words or measures. Reading measures are MECO's own, which it publishes for 4,765 of
+the 6,501 trials of wave 1 and 5,262 of the other 7,400 of wave 2. Fixations are
+where they were recorded.</p>
+<p>Texts fit a 1920×1080 screen, the monitor of most labs. Pass that as <code>canvas_size</code>
+to <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> for true-to-scale rendering.
+The Russian lab of wave 1 (<code>ru</code>) had one of 1600×1024.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -6830,7 +6836,17 @@ true-to-scale rendering.</p>
           –
           <div class="doc-md-description">
             <p>The folder holding MECO's fixation and word reports, or to download them
-into.</p>
+into. Both waves can share it.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>release</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
+                  <code><span title="scanpath_studio.dataio.meco._DEFAULT_RELEASE">_DEFAULT_RELEASE</span></code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>"l2_wave1"</code> or <code>"l2_wave2"</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6840,7 +6856,7 @@ into.</p>
 )
           –
           <div class="doc-md-description">
-            <p>Fetch the reports on first use, 37 MB.</p>
+            <p>Fetch the wave's reports on first use, 37 or 44 MB.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6888,7 +6904,7 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 <a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-2" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-2" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-2"></a>
 <a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-3" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-3" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_meco</span><span class="p">(</span><span class="s2">"data/MECO"</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 <a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-4" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-4" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span>
-<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-5"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"du_1"</span><span class="p">,</span> <span class="s2">"du_1-1"</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">)</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-5"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"du_10"</span><span class="p">,</span> <span class="s2">"du_10-1"</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">)</span>
 <a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-6" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-6" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-6"></a><span class="p">)</span>
 </code></pre></div>
 

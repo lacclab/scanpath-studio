@@ -36,7 +36,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | download_sample_data                                                                       | Download the sample data unless it is already here; the folder holding it.                                                                                                                                                                                                                                                                  |
 | load_potec                                                                                 | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                        |
 | load_onestop                                                                               | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                      |
-| load_meco                                                                                  | Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.                                                                                                                                                                                                                                                                |
+| load_meco                                                                                  | Load a wave of MECO's second-language reading data (MECO L2), ready to plot.                                                                                                                                                                                                                                                                |
 | **Draw a scanpath**                                                                        |                                                                                                                                                                                                                                                                                                                                             |
 | build_authored_scanpath                                                                    | Build normalized Words and Fixations frames from a hand-drawn scanpath.                                                                                                                                                                                                                                                                     |
 | load_authored_scanpath                                                                     | Load every trial in a drawing draft as normalized Words and Fixations.                                                                                                                                                                                                                                                                      |
@@ -628,21 +628,24 @@ fig = sps.plot_scanpath(words, fixations, pid, tid, canvas_size=(2560, 1440))
 ### load_meco
 
 ```
-load_meco(root, *, download=False, names='source')
+load_meco(
+    root, *, release=_DEFAULT_RELEASE, download=False, names="source"
+)
 ```
 
-Load wave 1 of MECO's second-language reading data (MECO L2), ready to plot.
+Load a wave of MECO's second-language reading data (MECO L2), ready to plot.
 
-A participant is MECO's `uniform_id` (`"du_1"`), its lab's code and a number. The code, which is also in the fixations' `lang`, stands for the participants' first language, which is English in `en` alone. All read the same 12 English texts, `"1"` to `"12"`, though a lab can have line breaks and letter sizes of its own. A trial is one participant's reading of one, `<participant>-<text>` (`"du_1-1"`).
+A participant is MECO's `uniform_id` (`"du_10"`), its lab's code and a number. The code is also in the fixations' `lang`. The participants of `en` (wave 1) and `en_uk` (wave 2) are native readers of English, all others read it as a second language. All read the same 12 English texts, `"1"` to `"12"`, though a lab can have line breaks and letter sizes of its own. A trial is one participant's reading of one, `<participant>-<text>` (`"du_10-1"`).
 
-MECO has no table of word positions. The word boxes are worked out from its fixation report, which gives the screen position of every fixation, the letter MECO's analysis assigned it to and the middle of each line. Reading measures are MECO's own, which it publishes for 4,765 of the 6,501 trials. Fixations are where they were recorded.
+MECO has no table of word positions. The word boxes are worked out from its fixation report, which gives the screen position of every fixation, the letter MECO's analysis assigned it to and the middle of each line. The report has neither letters nor lines for the Beijing lab of wave 2 (`ch_s`), so its 355 trials have fixations but no words or measures. Reading measures are MECO's own, which it publishes for 4,765 of the 6,501 trials of wave 1 and 5,262 of the other 7,400 of wave 2. Fixations are where they were recorded.
 
-The monitor was 1920×1080, and 1600×1024 in the Russian lab (`ru`). Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering.
+Texts fit a 1920×1080 screen, the monitor of most labs. Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering. The Russian lab of wave 1 (`ru`) had one of 1600×1024.
 
 Parameters:
 
-- **`root`** (`str | Path`) – The folder holding MECO's fixation and word reports, or to download them into.
-- **`download`** (`bool`, default: `False` ) – Fetch the reports on first use, 37 MB.
+- **`root`** (`str | Path`) – The folder holding MECO's fixation and word reports, or to download them into. Both waves can share it.
+- **`release`** (`str`, default: `_DEFAULT_RELEASE` ) – "l2_wave1" or "l2_wave2".
+- **`download`** (`bool`, default: `False` ) – Fetch the wave's reports on first use, 37 or 44 MB.
 - **`names`** (`str`, default: `'source'` ) – "source" for popEye's column names, "canonical" for the internal ones (see api.load_scanpath_data).
 
 Returns:
@@ -658,7 +661,7 @@ import scanpath_studio as sps
 
 words, fixations = sps.load_meco("data/MECO", download=True)
 fig = sps.plot_scanpath(
-    words, fixations, "du_1", "du_1-1", canvas_size=(1920, 1080)
+    words, fixations, "du_10", "du_10-1", canvas_size=(1920, 1080)
 )
 ```
 

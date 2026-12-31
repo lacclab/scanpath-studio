@@ -51,8 +51,8 @@ doi: "10.5281/zenodo.22933884"
 repository-code: "https://github.com/lacclab/scanpath-studio"
 url: "https://scanpath-studio.streamlit.app"
 license: GPL-3.0-only
-version: 0.55.1
-date-released: "2026-12-28"
+version: 0.55.2
+date-released: "2026-12-31"
 keywords:
   - eye-tracking
   - eye movements

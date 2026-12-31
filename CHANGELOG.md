@@ -8,6 +8,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.55.2] - 2026-12-31
+<!-- change-counts {"Added": 3, "Changed": 5} -->
+
+### Feature highlights
+
+**A spotlight on the current gaze.** In a replay, tick Playback settings → Current gaze → Spotlight → **Shade the rest** to shade the whole screen except a circle around where the reader is looking. The rest of the Playback settings menu is now sorted into groups.
+
+![A replay paused partway through a paragraph, with the screen shaded except for a white circle around the current fixation](https://raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/.github/release-highlights/gaze-spotlight.png)
+
+**Arrows at the end of each saccade.** Under Saccades, tick **Direction arrows**, then set Line and arrow appearance → Arrows → **Position** to **End**. Each arrow then touches the fixation that the saccade lands on.
+
+![A scanpath over a paragraph with an arrowhead at the end of every saccade, touching the fixation it lands on](https://raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/.github/release-highlights/arrows-at-the-end.png)
+
+**Charts without error bars.** In Corpus Analysis, set **Spread** or **Error bars** to **None** to draw the values alone.
+
+**New places and names.** Saved figures are now under Scanpath View → **Export**, and Data Management → **Dataset library** shows what is saved and how much space it takes. The Animation preset is called **Replay**, and Favorite is called **Star**. Links and settings files work as before, but a script that reads the `favorite` column of an annotations table needs the new name, `star`.
+
+### Added
+- The replay can shade the whole screen except a circle around the current gaze (Playback settings → Current gaze → Spotlight), on every surface: `gaze_spotlight`, `spotlight_size` and `spotlight_shade` in a link and in Python, `--gaze-spotlight`, `--spotlight-size` and `--spotlight-shade` on the command line. ([#1121](https://github.com/lacclab/scanpath-studio/issues/1121))
+- Direction arrows can sit at the end of each saccade, touching the fixation it lands on, instead of at its middle: Saccades → Line and arrow appearance → Arrows → Position, `render --saccade-arrow-position end`, `saccade_arrow_position="End"` in Python. ([#1123](https://github.com/lacclab/scanpath-studio/issues/1123))
+- In Corpus Analysis, Spread and Error bars can be set to None, which draws a chart without its band or error bars, and Group trend and Fixation duration over time have a Spread menu. ([#1128](https://github.com/lacclab/scanpath-studio/issues/1128))
+
+### Changed
+- The Playback settings menu is grouped (current gaze, earlier fixations, raw gaze, timing), and each tick box shares its row with its amount, which is grayed while the box is off. ([#1121](https://github.com/lacclab/scanpath-studio/issues/1121))
+- Data Management has two tabs: the Dataset library now also shows the space each dataset takes on this computer, deletes a public dataset's download from its row (all of OneStop's at once, or one reading regime), and says under the table whether your work is saved, in place of the separate Saved work tab. ([#1122](https://github.com/lacclab/scanpath-studio/issues/1122))
+- The import form's Fixations, Words and Raw gaze rows no longer explain what a row of the table is; until a file is in, they say only what the table needs. ([#1122](https://github.com/lacclab/scanpath-studio/issues/1122))
+- Saved figures moved from Data Management to Scanpath View → Export, under Prepare figure for export; the list shows a figure as soon as you save it, and opens without a dataset too. ([#1125](https://github.com/lacclab/scanpath-studio/issues/1125))
+- The Animation preset is now called Replay, and Favorite on a trial is now Star. Share links and settings files are unchanged. A saved replay's file name starts with `replay_` instead of `animation_`. An annotations table (`read_annotations`, a CSV export) names its column `star` instead of `favorite`; tables with a `favorite` column can still be imported. ([#1126](https://github.com/lacclab/scanpath-studio/issues/1126))
+
 ## [0.55.1] - 2026-12-28
 <!-- change-counts {"Added": 3} -->
 

@@ -79,7 +79,7 @@ from scanpath_studio.shared.session_keys import (
     PARAM_MATCH,
 )
 from scanpath_studio.ui import loading
-from scanpath_studio.ui.fields import LABEL_GAP, PANEL_LABEL_W, panel_field, row_label
+from scanpath_studio.ui.fields import panel_field, row_label, switch
 from scanpath_studio.ui.tabs import (
     ChipReading,
     figure_alt,
@@ -1187,20 +1187,25 @@ def _comparison_refusal(reading: SelectedReading, *, on_chart: bool) -> str | No
     return None
 
 
+#: The widths of the *Match field* menu and the *Columns* slider, in px.
+_MATCH_FIELD_PX = 250
+_COLUMNS_SLIDER_PX = 110
+
+
 class _MatchRow(NamedTuple):
-    """The Comparisons subtab's top rows, as the user set it."""
+    """The Comparisons subtab's top row, as the user set it."""
 
     choice: str
     labels: dict[str, str]
     overlay_chosen: bool
     n_cols: int
-    #: Where *Show selected trial* goes, once it is known whether the page is
-    #: an overlay (`_render_show_selected`).
-    show_selected_row: DeltaGenerator
+    #: The row's last place, for *Show selected trial* once it is known whether
+    #: the page is an overlay (`_render_show_selected`).
+    show_selected_host: DeltaGenerator
 
 
 def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow:
-    """The *Match field*, *View* and *Columns* row, and the place under it for
+    """The *Match field*, *View* and *Columns* row, with a place at its end for
     *Show selected trial*; publishes the field to Share."""
     match_labels = {
         **names.option_labels(match_options, roles=True),
@@ -1211,20 +1216,23 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     if st.session_state.get("multi_gen_col") not in match_options:
         st.session_state.pop("multi_gen_col", None)
 
-    # One `label | field` row whose first label sits in the subtabs' own
-    # label column (`PANEL_LABEL_W`); what *Match field* does is its hover help,
-    # not a caption beside it repeating the same thing.
-    match_label_col, match_col, view_label_col, view_col, cols_label_col, cols_col = (
-        st.columns(
-            [PANEL_LABEL_W, 0.3, 0.06, 0.16, 0.08, 0.2],
-            gap=LABEL_GAP,
-            vertical_alignment="center",
+    # What *Match field* does is its hover help, not a caption beside it
+    # repeating the same thing. The menu and the slider have fixed widths and
+    # the rest fit their content, so in a narrow window the last settings wrap
+    # onto the next line instead of losing part of their labels.
+    settings = st.container(horizontal=True, vertical_alignment="center", gap="medium")
+
+    def _setting() -> DeltaGenerator:
+        """A place in the row for one label and its widget, kept together."""
+        return settings.container(
+            horizontal=True, vertical_alignment="center", width="content", gap="small"
         )
-    )
+
+    match_host = _setting()
     match_help = "Shows the other trials that share the selected trial's value here."
-    row_label(match_label_col, "Match field", match_help)
+    row_label(match_host, "Match field", match_help)
     choice = ModelMenu(owner=dataset_owner).draw(
-        match_col.selectbox,
+        match_host.selectbox,
         "Match field",
         vocabulary=tuple((value, match_labels[value]) for value in match_options),
         options=match_options,
@@ -1232,6 +1240,7 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         key="multi_gen_col",
         help=match_help,
         label_visibility="collapsed",
+        width=_MATCH_FIELD_PX,
     )
     # A required selectbox always has a choice from this nonempty list.
     if choice is None:
@@ -1243,12 +1252,13 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         "Grid draws each match in its own panel. Overlay draws the selected "
         "trial and the page's matches on one figure, each in its own colour."
     )
-    row_label(view_label_col, "View", view_help)
+    view_host = _setting()
+    row_label(view_host, "View", view_help)
     # A deselected segment (or no choice yet) is the grid.
     if st.session_state.get(MULTI_VIEW) not in _COMPARISON_VIEWS:
         st.session_state[MULTI_VIEW] = _VIEW_GRID
     edit_model(
-        view_col.segmented_control,
+        view_host.segmented_control,
         "View",
         options=list(_COMPARISON_VIEWS),
         key=MULTI_VIEW,
@@ -1257,9 +1267,10 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     )
     overlay_chosen = st.session_state.get(MULTI_VIEW) == _VIEW_OVERLAY
     cols_help = "Panels per row, in the grid."
-    row_label(cols_label_col, "Columns", cols_help)
+    cols_host = _setting()
+    row_label(cols_host, "Columns", cols_help)
     n_cols = edit_model(
-        cols_col.slider,
+        cols_host.slider,
         "Columns",
         min_value=MATCH_COLUMN_BOUNDS[0],
         max_value=MATCH_COLUMN_BOUNDS[1],
@@ -1267,9 +1278,9 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         key=MULTI_N_COLS,
         help=cols_help,
         label_visibility="collapsed",
+        width=_COLUMNS_SLIDER_PX,
     )
-    # A row of its own: beside the slider, a narrow window would cut the labels.
-    return _MatchRow(choice, match_labels, overlay_chosen, n_cols, st.container())
+    return _MatchRow(choice, match_labels, overlay_chosen, n_cols, _setting())
 
 
 def _render_show_selected(row: _MatchRow, *, overlay_drawn: bool) -> bool:
@@ -1277,11 +1288,12 @@ def _render_show_selected(row: _MatchRow, *, overlay_drawn: bool) -> bool:
     own panel. Grey under an overlay, which always draws that trial, but not
     under the grid that stands in for a refused one."""
     return bool(
-        panel_field(
-            row.show_selected_row,
+        switch(
+            row.show_selected_host,
             "checkbox",
             "Show selected trial",
-            model_key=MULTI_SHOW_SELECTED,
+            editor=ModelMenu(),
+            key=MULTI_SHOW_SELECTED,
             disabled=overlay_drawn,
             help="Draws the selected trial as the grid's first panel, before its "
             "matches. The overlay always draws it.",

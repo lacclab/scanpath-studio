@@ -6795,6 +6795,13 @@ def _open_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="Panels per row in the Comparisons grid for --match, 1 to 4.",
     )
+    parser.add_argument(
+        "--match-selected",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Draw the selected trial as the first panel of the Comparisons grid "
+        "for --match, before the trials that match it (off by default).",
+    )
     summary = parser.add_mutually_exclusive_group()
     summary.add_argument(
         "--trial-summary-fields",
@@ -6905,6 +6912,7 @@ def open_link(argv: list[str]) -> None:
             match=args.match,
             match_view=args.match_view,
             match_columns=args.match_columns,
+            match_selected=args.match_selected,
             trial_summary_fields=args.trial_summary_fields,
             eye=args.eye,
             **options,

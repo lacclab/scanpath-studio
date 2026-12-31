@@ -14,8 +14,10 @@ import pytest
 from scanpath_studio.shared.session_keys import (
     MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
+    MATCH_SELECTED_PARAM,
     MATCH_SHARE_STATE_KEY,
     MULTI_N_COLS,
+    MULTI_SHOW_SELECTED,
     MULTI_VIEW,
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
@@ -199,6 +201,20 @@ def test_a_match_link_lays_out_its_grid_and_share_keeps_it():
     at.run()
     query, _caveats = at.session_state["_share_query_current"]
     assert MATCH_COLUMNS_PARAM not in parse_qs(query)
+
+
+def test_a_match_link_puts_the_selected_trial_in_its_grid_and_share_keeps_it():
+    """`match_selected=` ticks the grid's *Show selected trial*; Share writes it
+    back beside `match=` only."""
+    at = _boot("same_text", match_selected="1")
+    assert at.session_state[MULTI_SHOW_SELECTED] is True
+    for subtab, shared in ((tabs.SUBTAB_SHARE, ["1"]), (tabs.SUBTAB_EXPORT, None)):
+        at.session_state[SUBTAB_KEY] = subtab
+        at.run()
+        at.session_state[SUBTAB_KEY] = tabs.SUBTAB_SHARE
+        at.run()
+        query, _caveats = at.session_state["_share_query_current"]
+        assert parse_qs(query).get(MATCH_SELECTED_PARAM) == shared
 
 
 def test_a_column_count_past_the_slider_is_held_to_it():

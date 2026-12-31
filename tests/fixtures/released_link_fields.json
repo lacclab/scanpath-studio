@@ -130,6 +130,7 @@
     "heatmap_sigma_auto": "global_heatmap_sigma_auto",
     "highlight_current_word": "global_highlight_current_word",
     "hollow_fixations": "global_hollow_fixations",
+    "match_selected": "multi_show_selected",
     "preproc_blink_adjacent": "global_preproc_blink_adjacent",
     "preproc_enabled": "global_preproc_enabled",
     "redact_text": "global_redact_text",

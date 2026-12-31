@@ -199,7 +199,11 @@ def test_saved_settings_stay_out_of_a_short_link_only():
         "single_animate",
     } <= kept_out
     assert "single_compare_toggle" in kept_out
-    assert not kept_out & {*SETUP_PARAMS.values(), "multi_n_cols"}
+    assert not kept_out & {
+        *SETUP_PARAMS.values(),
+        "multi_n_cols",
+        "multi_show_selected",
+    }
     assert "cmp1_fixation_color" in comparing - kept_out
 
 

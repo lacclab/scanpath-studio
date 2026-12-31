@@ -8496,6 +8496,7 @@ def app_link(
     match: str | None = None,
     match_view: str | None = None,
     match_columns: int | None = None,
+    match_selected: bool | None = None,
     trial_summary_fields: Sequence[str] | None = None,
     illustration: bool = False,
     eye: str | None = None,
@@ -8539,6 +8540,9 @@ def app_link(
             (the default) or ``"overlay"``, every match on one figure.
         match_columns: Panels per row in the Comparisons grid for ``match``,
             1 to 4 (its *Columns*).
+        match_selected: Whether the Comparisons grid for ``match`` draws the
+            selected trial as its first panel, before the trials that match it
+            (its *Show selected trial*, off by default).
         trial_summary_fields: The fields the trial summary above the plot
             shows, in order, by the app's field names: canonical columns
             such as ``"participant_id"`` or ``"text_id"``, other columns as
@@ -8608,6 +8612,7 @@ def app_link(
         match=match,
         match_view=match_view,
         match_columns=match_columns,
+        match_selected=match_selected,
         trial_summary_fields=trial_summary_fields,
         aliases=_persistence.stored_dataset_aliases() if saving else None,
     )

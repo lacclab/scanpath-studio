@@ -3356,7 +3356,8 @@ def app_code(
     ``view.settings`` holds the keywords `api.app_link` takes
     (`view_links.state_options`), not a figure's. ``page`` holds the ones for
     the page around the figure: ``trial_summary_fields``, and ``match``,
-    ``match_view`` and ``match_columns`` for the Comparisons subtab."""
+    ``match_view``, ``match_columns`` and ``match_selected`` for the
+    Comparisons subtab."""
     named: dict[str, object] = {
         "screen": view.screen if view.trial else None,
         "eye": view.eye,
@@ -3418,6 +3419,9 @@ def _app_code_cli(
         if name == "trial_summary_fields":
             # One word, so a field that starts with a hyphen is no flag.
             argv.append("=".join(_hover_fields(field_flag(name))(value)))
+        elif isinstance(value, bool):
+            flag = field_flag(name)
+            argv.append(flag if value else f"--no-{flag[2:]}")
         else:
             argv += id_argument(field_flag(name), str(value))
     argv += flags

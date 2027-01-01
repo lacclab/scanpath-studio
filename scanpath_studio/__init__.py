@@ -38,6 +38,7 @@ __all__ = [
     "list_texts",
     "list_trials",
     "load_authored_scanpath",
+    "load_meco",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -101,6 +102,7 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 #: The dataset loaders and the module each is in.
 _DATASET_EXPORTS = {
     "download_sample_data": "dataio.datasets",
+    "load_meco": "dataio.meco",
     "load_multipleye": "dataio.datasets",
     "load_onestop": "dataio.onestop",
     "load_potec": "dataio.potec",

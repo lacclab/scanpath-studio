@@ -164,7 +164,7 @@ scanpath_studio/
 │  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
 │  │                     names, link tokens, citations. A new corpus is one module and one line here
 │  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
-│  ├─ potec.py, onestop.py  one public corpus each: its loader and its `PublicCorpus`
+│  ├─ potec.py, onestop.py, meco.py  one public corpus each: its loader and its `PublicCorpus`
 │  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
 │  │                     reader
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
@@ -228,9 +228,10 @@ scanpath_studio/
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ bundle_snippet.py  the Python / CLI code that writes an export bundle
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
-│  ├─ export.py          bulk export (figures + tables, per trial or combined)
+│  ├─ export.py          bulk export (figures, replay videos + tables, per trial or combined)
 │  ├─ bulk_renderer.py   Kaleido page reuse and browser recycling for bulk figures
 │  ├─ animation_export.py GIF / MP4 from the replay (warm Kaleido + Pillow / imageio-ffmpeg)
+│  ├─ export_video.py    one reading's replay video in an export bundle
 │  ├─ export_status.py   shared export stages and byte signatures
 │  ├─ chart_axes.py      coordinates shared by fixation charts and their raw-gaze layer
 │  ├─ replay_frames.py   a replay as completed traces plus each reading's fixation onsets
@@ -239,9 +240,9 @@ scanpath_studio/
 │  ├─ export_archive.py  disk-backed bulk downloads, served one ZIP piece per request
 │  ├─ export_dictionary.py
 │  │                     the types and units of the CSV columns an export bundle writes
-│  ├─ export_formats.py  the table formats a bundle writes (csv / parquet / both), for panel, CLI and API
+│  ├─ export_formats.py  the figure, video and table formats a bundle writes, for panel, CLI and API
 │  ├─ export_png.py      lossless compression of the browser-drawn PNGs for bulk export
-│  ├─ export_retry.py    retries a bundle's failed figure files within the session
+│  ├─ export_retry.py    retries a bundle's failed figure and video files within the session
 │  ├─ authoring.py       the editable path in one trial
 │  ├─ authored_trials.py multi-trial drafts
 │  └─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place

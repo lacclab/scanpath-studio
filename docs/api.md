@@ -81,6 +81,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.dataio.onestop.load_onestop
 
+::: scanpath_studio.dataio.meco.load_meco
+
 ## Draw a scanpath
 
 ::: scanpath_studio.api.build_authored_scanpath
@@ -199,7 +201,7 @@ sps.save_publication(recipe, "figure-2.svg")
 
 ### Export bundles
 
-`export_bundle` writes many trials' figures and tables into one ZIP: the
+`export_bundle` writes many trials' figures, replay videos and tables into one ZIP: the
 bundle the app's :material/file_export: **Export** → **Export bundle** builds.
 An `ExportOptions` holds the panel's choices, and its `scope` the trials, as
 `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`,
@@ -219,6 +221,27 @@ sps.export_bundle(
         scope=sps.OneParticipant("l7_183"),
         dataset_name="Sample data",
     ),
+)
+```
+
+For a video of each trial's replay, set `include_mp4` or `include_gif`. The playback
+options of [`animate_scanpath`][scanpath_studio.api.animate_scanpath], such as
+`playback_speed` and `trail_fixations`, then apply to the videos:
+
+```python
+sps.export_bundle(
+    words,
+    fixations,
+    "videos.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_svg=False,
+        include_mp4=True,
+        video_frame_cap=250,
+        scope=sps.OneParticipant("l7_183"),
+        screens=("Paragraph",),
+    ),
+    playback_speed=2,
 )
 ```
 

@@ -808,9 +808,9 @@ class TestBulkExportFlow:
         next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
         at.session_state["single_selected_fixations"] = ["7"]
         at.run(timeout=60)
-        next(
-            b for b in at.button if b.label == "Retry failed figure files"
-        ).click().run(timeout=60)
+        next(b for b in at.button if b.label == "Retry failed files").click().run(
+            timeout=60
+        )
         _clean(at, "after the retry:")
         assert requests == [["2"], ["2"]]
         assert any("since this bundle" in c.value for c in at.caption)
@@ -844,15 +844,15 @@ class TestBulkExportFlow:
             yield None  # The cancellation checkpoint fires before rendering.
 
         monkeypatch.setattr(export, "_figure_renderer", stopped)
-        next(
-            b for b in at.button if b.label == "Retry failed figure files"
-        ).click().run(timeout=60)
+        next(b for b in at.button if b.label == "Retry failed files").click().run(
+            timeout=60
+        )
         at.run(timeout=60)
         _clean(at, "after stopping the retry:")
         assert any("Retry stopped" in str(w.value) for w in at.warning)
         assert at.session_state["_bulk_export_cache"]["data"] == original
         assert "⬇ Download bundle (zip)" in self._download_labels(at)
-        assert any(b.label == "Retry failed figure files" for b in at.button)
+        assert any(b.label == "Retry failed files" for b in at.button)
 
     def test_the_plan_is_said_and_a_stopped_build_offers_no_bundle(self, monkeypatch):
         """Before the build, the panel says what it will write; Stop mid-build

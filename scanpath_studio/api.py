@@ -27,6 +27,7 @@ from __future__ import annotations
 import difflib
 import json
 import logging
+import math
 import os
 import sys
 import warnings
@@ -35,6 +36,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
 from functools import partial
+from numbers import Integral
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, NamedTuple, Self, assert_never, cast
@@ -194,6 +196,7 @@ from .figures.figure_defaults import (  # noqa: E402
     ANIMATION_FIGURE_PARAMS,
     CANONICAL_FIGURE_DEFAULTS,
     COMPARISON_FIGURE_PARAMS,
+    REPLAY_ONLY_PARAMS,
     STATIC_FIGURE_PARAMS,
     animation_defaults,
     check_colorscales,
@@ -6486,16 +6489,19 @@ def export_bundle(
     column_names: dict[str, Any] | None = None,
     illustration: bool = False,
     illustration_label: str = "auto",
+    playback_speed: float = 1.0,
     **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> Path:
-    """Write many trials' figures and tables into one ZIP, as the app's Export bundle.
+    """Write many trials' figures, replay videos and tables into one ZIP, as the
+    app's Export bundle.
 
     The bundle is the one the app's :material/file_export: **Export** →
     **Export bundle** builds from the same data and choices: a figure per trial
-    (and per screen of a multipart trial) in each chosen format, the chosen
-    tables, each figure's settings file, ``index.csv`` listing every file,
-    ``README.md``, ``CITATION.bib`` and, for CSV tables, ``columns.json`` and
-    ``read_csv.R``. A figure that fails to render is listed in ``index.csv``
+    (and per screen of a multipart trial) in each chosen format, a video of each
+    trial's replay as MP4 or GIF when asked, the chosen tables, each figure's
+    settings file, ``index.csv`` listing every file, ``README.md``,
+    ``CITATION.bib`` and, for CSV tables, ``columns.json`` and
+    ``read_csv.R``. A figure or video that fails is listed in ``index.csv``
     and the rest of the bundle is still written.
 
     Args:
@@ -6540,10 +6546,18 @@ def export_bundle(
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         illustration_label: ``"auto"``, ``"show"`` or ``"hide"``, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
+        playback_speed: The videos' speed, as in
+            [`animate_scanpath`][scanpath_studio.api.animate_scanpath]: 2 plays
+            each trial twice as fast as it was read.
         **figure_overrides: Any [figure option](#figure-options), as
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath] takes it, for
             every figure in the bundle, except ``connector_y`` and
-            ``show_connectors``, which describe one reading's fixations.
+            ``show_connectors``, which describe one reading's fixations. With
+            ``options.include_mp4`` or ``include_gif``, also the options of
+            [`animate_scanpath`][scanpath_studio.api.animate_scanpath] that
+            change one scanpath's replay, such as ``trail_fixations``.
+            ``estimate_onsets=True`` makes videos of trials whose fixations have
+            no recorded start times, and ``index.csv`` notes each of them.
 
     Returns:
         The path written.
@@ -6560,8 +6574,8 @@ def export_bundle(
 
     Warns:
         UserWarning: Some files failed to render. ``index.csv`` in the bundle
-            lists them with the reason; PNG, SVG and PDF figures need Chrome,
-            Chromium or Edge (see the [export FAQ](faq.md#export-fails)).
+            lists them with the reason; videos and PNG, SVG and PDF figures need
+            Chrome, Chromium or Edge (see the [export FAQ](faq.md#export-fails)).
 
     Examples:
         ```python
@@ -6584,8 +6598,9 @@ def export_bundle(
     """
     options = _bundle_options(options, annotations)
     path = _bundle_path(path)
+    playback_speed = _bundle_playback_speed(playback_speed, options)
     figure_overrides = _bundle_figure_overrides(
-        figure_overrides, illustration=illustration
+        figure_overrides, illustration=illustration, options=options
     )
     _check_canvas_size(canvas_size)
     label_mode = _label_mode(illustration_label)
@@ -6632,6 +6647,8 @@ def export_bundle(
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
     )
+    if options.video_formats():
+        settings["playback_speed"] = playback_speed
     if raw_gaze is not None:
         settings.setdefault(
             "show_raw_gaze", not illustration or illustration_shows_raw_gaze(fixations)
@@ -6700,16 +6717,40 @@ def _bundle_path(path: str | Path) -> Path:
     return path
 
 
+#: What a bundle without a video says to a replay's own option.
+_NO_VIDEO = (
+    "changes only the replay videos, and the bundle has none. Set "
+    "options=ExportOptions(include_mp4=True) (on the command line, --formats "
+    "mp4) to add them."
+)
+
+
+def _bundle_playback_speed(speed: float, options: ExportOptions) -> float:
+    """The speed of a bundle's videos, refused where ``options`` ask for none."""
+    speed = float(speed)
+    if not math.isfinite(speed) or speed <= 0:
+        raise ValueError(f"playback_speed is a number above 0; got {speed:g}.")
+    if speed != 1.0 and not options.video_formats():
+        raise ValueError(f"playback_speed {_NO_VIDEO}")
+    return speed
+
+
 def _bundle_figure_overrides(
-    figure_overrides: dict[str, Any], *, illustration: bool
+    figure_overrides: dict[str, Any], *, illustration: bool, options: ExportOptions
 ) -> dict[str, Any]:
     """A bundle's figure options, over the Illustration design when asked
-    for, refusing an unknown one and the one-reading drift connectors."""
+    for, refusing an unknown one, a replay's own where ``options`` ask for no
+    video, and the one-reading drift connectors."""
     if illustration:
         figure_overrides = {**ILLUSTRATION_PRESET, **figure_overrides}
     _reject_unknown_options(
-        figure_overrides, STATIC_FIGURE_PARAMS | {"palette"}, "export_bundle"
+        figure_overrides,
+        STATIC_FIGURE_PARAMS | REPLAY_ONLY_PARAMS | {"palette"},
+        "export_bundle",
     )
+    replay_only = sorted(REPLAY_ONLY_PARAMS & figure_overrides.keys())
+    if replay_only and not options.video_formats():
+        raise ValueError(f"{', '.join(replay_only)} {_NO_VIDEO}")
     if {"show_connectors", "connector_y"} & figure_overrides.keys():
         raise ValueError(
             "show_connectors and connector_y describe one reading's fixations. "
@@ -6823,9 +6864,26 @@ def _check_bundle_option_values(options: ExportOptions) -> None:
         ("png_scale", options.png_scale, 1, 4),
         ("dpi", options.dpi, 50, 1200),
         ("width_mm", options.width_mm, 1, 1000),
+        ("video_scale", options.video_scale, *_export_formats.VIDEO_SCALE_BOUNDS),
+        ("video_frame_cap", options.video_frame_cap, 1, math.inf),
     ):
         if value is not None and not low <= value <= high:
-            raise ValueError(f"options.{name} is {low} to {high}; got {value}.")
+            bounds = f"at least {low}" if high == math.inf else f"{low} to {high}"
+            raise ValueError(f"options.{name} is {bounds}; got {value}.")
+    _check_video_options(options)
+
+
+def _check_video_options(options: ExportOptions) -> None:
+    """Refuse a frame cap that is not a whole number, and a size or cap for
+    videos the bundle has none of."""
+    cap = options.video_frame_cap
+    if cap is not None and (isinstance(cap, bool) or not isinstance(cap, Integral)):
+        raise ValueError(f"options.video_frame_cap is a whole number; got {cap!r}.")
+    if options.video_formats():
+        return
+    for name, unset in (("video_scale", 1.0), ("video_frame_cap", None)):
+        if getattr(options, name) != unset:
+            raise ValueError(f"options.{name} {_NO_VIDEO}")
 
 
 def _bundle_annotations(annotations: object) -> list[dict[str, Any]] | None:
@@ -7160,7 +7218,7 @@ def figure_code(
         kind: ``"static"``, ``"animation"`` or ``"comparison"``: the builder the snippet
             calls.
         source: How the data is loaded: ``"demo"``, ``"synthetic"``, ``"files"``,
-            ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
+            ``"potec"``, ``"onestop"``, ``"meco"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
@@ -7401,12 +7459,13 @@ def bundle_code(
     annotations: str | Path | None = None,
     illustration: bool = False,
     illustration_label: str = "auto",
+    playback_speed: float = 1.0,
     flavor: str = "python",
     explicit: bool = False,
     output: str = "scanpath_export.zip",
     **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> str:
-    """Write the API or CLI code that exports many trials' figures.
+    """Write the API or CLI code that exports many trials' figures and videos.
 
     The headless form of **Code for this bundle** in the app's
     :material/file_export: **Export** → **Export bundle**, and
@@ -7428,6 +7487,7 @@ def bundle_code(
         annotations: The annotations file, as ``export_bundle`` takes it.
         illustration: As ``export_bundle`` takes it.
         illustration_label: As ``export_bundle`` takes it.
+        playback_speed: As ``export_bundle`` takes it.
         flavor: ``"python"``, ``"cli"``, or ``"both"`` (separated by a blank line).
         explicit: Write every option at its current value, not only the ones that
             differ from the defaults.
@@ -7463,8 +7523,9 @@ def bundle_code(
     if options is None:
         options = ExportOptions(include_annotations=annotations is not None)
     _check_bundle_option_values(options)
+    playback_speed = _bundle_playback_speed(playback_speed, options)
     figure_overrides = _bundle_figure_overrides(
-        figure_overrides, illustration=illustration
+        figure_overrides, illustration=illustration, options=options
     )
     _label_mode(illustration_label)
     files = metadata or {}
@@ -7491,6 +7552,7 @@ def bundle_code(
             font_family=font_family or "",
             font_named=font_family is not None,
             illustration_label=illustration_label,
+            playback_speed=playback_speed,
         ),
         options,
         _bundle.BundleFiles(

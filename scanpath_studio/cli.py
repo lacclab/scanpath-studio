@@ -59,7 +59,12 @@ from .figures.compared_readings import (
     ReadingFiles,
     parse_compare_value,
 )
-from .figures.export_formats import FORMAT_FIELDS, TABLE_FIELDS, TABLE_FORMATS
+from .figures.export_formats import (
+    FORMAT_FIELDS,
+    TABLE_FIELDS,
+    TABLE_FORMATS,
+    VIDEO_SCALE_BOUNDS,
+)
 from .figures.figure_defaults import expand_palette, figure_options, resolve_palette
 from .figures.figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figures.figure_fields import (
@@ -2012,7 +2017,7 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
-        help="Replay speed multiplier for --animate (default: 1.0 = real time).",
+        help="The replay's speed multiplier (default: 1.0 = real time).",
     )
     _add_switch(
         viz, "autoplay", "Start the replay when its HTML file opens.", default=True
@@ -7019,50 +7024,30 @@ _EXPORT_INPUT_FLAGS = (
     "font_size",
     "font_family",
 )
-#: render's figure flags `export` has no use for: a replay's, one file's size
-#: and text (a bundle has its own), the stimulus image given as a file, and
-#: the experimental drift correction, which the bundle takes from the app's
-#: panel alone.
+#: render's figure flags `export` has no use for: an HTML replay's autoplay, one
+#: file's size and text (a bundle has its own), the stimulus image given as a
+#: file, and the experimental drift correction, which the bundle takes from the
+#: app's panel alone.
 _EXPORT_SKIPPED_FLAGS = frozenset(
     {
-        "anim_grid_step_ms",
-        "anim_max_frames",
         "autoplay",
         "caption",
         "compact_png",
         "dpi",
         "drift_connectors",
         "drift_correction",
-        "fade_fixations",
-        "fade_opacity",
         "fixation_index_range",
-        "estimate_onsets",
-        "fixation_gap_ms",
-        "gaze_history",
-        "gaze_trail_ms",
         *SELECTION_STATE_KEYS,
-        "gaze_hold",
-        "gaze_fade",
-        "gaze_spotlight",
-        "frame_cap",
-        "grow_fixations",
-        "grow_start",
         "height",
-        "highlight_current_word",
-        "playback_speed",
         "print_code",
         "print_code_explicit",
         "proof_width_mm",
         "scale",
         "separable_layers",
-        "spotlight_shade",
-        "spotlight_size",
         "stimulus_image",
         "stimulus_image_origin",
         "stimulus_image_size",
         "title",
-        "trail_fixations",
-        "trail_length",
         "width",
         "width_in",
         "width_mm",
@@ -7094,10 +7079,11 @@ def _export_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio export",
         allow_abbrev=False,
-        description="Write many trials' figures and tables into one ZIP, the "
-        "bundle the app's Export → Export bundle builds. Same as "
-        "api.export_bundle. HTML figures need nothing else; PNG, SVG, PDF and "
-        "TIFF need Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once.",
+        description="Write many trials' figures, replay videos and tables into "
+        "one ZIP, the bundle the app's Export → Export bundle builds. Same as "
+        "api.export_bundle. HTML figures need nothing else; PNG, SVG, PDF, TIFF, "
+        "MP4 and GIF need Chrome, Chromium or Edge, or run `plotly_get_chrome -y` "
+        "once.",
     )
     _export_bundle_flags(parser)
     src = parser.add_argument_group(
@@ -7171,8 +7157,10 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         "--formats",
         default="png,svg",
         metavar="LIST",
-        help="The figure formats, comma-separated: png, tiff, svg, pdf, html, or "
-        "none (default: png,svg).",
+        help="The file formats of each trial's figure (png, tiff, svg, pdf, html) "
+        "and of a video of its replay (mp4, gif), comma-separated, or none "
+        "(default: png,svg). The replay takes render's --animate flags, such as "
+        "--playback-speed and --trail-fixations.",
     )
     parser.add_argument(
         "--tables",
@@ -7286,6 +7274,15 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Embed the plotting library in each HTML figure, so it opens "
         "offline (about 4.8 MB more each).",
+    )
+    size.add_argument(
+        "--video-scale",
+        type=_bounded(float, *VIDEO_SCALE_BOUNDS),
+        default=defaults.video_scale,
+        metavar="X",
+        help="The MP4 and GIF size against the replay's size on screen, "
+        f"{VIDEO_SCALE_BOUNDS[0]:g} to {VIDEO_SCALE_BOUNDS[1]:g} "
+        f"(default: {defaults.video_scale:g}).",
     )
     code = parser.add_argument_group("code")
     code.add_argument(
@@ -7409,6 +7406,8 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         compact_png=args.compact_png,
         width_mm=args.width_mm,
         dpi=args.dpi,
+        video_scale=args.video_scale,
+        video_frame_cap=args.frame_cap,
     )
 
 
@@ -7600,8 +7599,8 @@ def export(argv: list[str]) -> None:
             if flag in _EXPORT_RENAMED_FLAGS
         ]
         parser.error(
-            f"{', '.join(refused)}: render's, not export's. A bundle holds still "
-            "figures and names its own files, titles and sizes"
+            f"{', '.join(refused)}: render's, not export's. A bundle draws one "
+            "trial at a time and names its own files, titles and sizes"
             + (f"; use {', '.join(hints)}." if hints else ".")
         )
     args = parser.parse_args(argv)
@@ -7649,7 +7648,9 @@ def export(argv: list[str]) -> None:
                 annotations=args.annotations,
                 illustration=args.illustration,
                 illustration_label=str(args.illustration_label or "auto").lower(),
+                playback_speed=args.playback_speed,
                 **_figure_overrides(args),
+                **_animation_only(args),
             )
         except (TypeError, ValueError, OSError, api._BundleFailureWarning) as exc:
             raise SystemExit(str(exc)) from exc
@@ -7676,9 +7677,11 @@ def _print_bundle_code(
         **figure_options("static"),
         "show_raw_gaze": shows_samples,
         **expand_palette(_figure_overrides(args)),
+        **_animation_only(args),
     }
     state = cs.ViewRequest(
         settings=settings,
+        playback_speed=args.playback_speed,
         canvas=_parse_canvas(args.canvas) or _setup_canvas(args),
         base_font_size=args.font_size or 16,
         font_family=args.font_family or "",

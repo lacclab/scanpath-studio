@@ -12,10 +12,11 @@ from types import MappingProxyType
 from ..shared.citation import CorpusCitation
 from ..shared.constants import FIXED_SOURCE_NAMES
 from .corpus_spec import PublicCorpus, PublicDataset
+from .meco import MECO
 from .onestop import ONESTOP
 from .potec import POTEC
 
-CORPORA: tuple[PublicCorpus, ...] = (POTEC, ONESTOP)
+CORPORA: tuple[PublicCorpus, ...] = (POTEC, ONESTOP, MECO)
 
 _DATASETS: Mapping[str, tuple[PublicCorpus, PublicDataset]] = MappingProxyType(
     {

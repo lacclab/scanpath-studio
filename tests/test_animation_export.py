@@ -337,18 +337,18 @@ class TestGifPixelBudget:
 
     def test_hosted_servers_get_the_lower_budget(self, monkeypatch):
         n, w, h, scale = 1000, 960, 600, 2.0  # 2.3 Gpx: fine locally, not shared
-        monkeypatch.setattr(ae, "_served_to_other_machines", lambda: False)
+        monkeypatch.setattr(ae, "served_to_other_machines", lambda: False)
         ae.check_gif_budget(n, w, h, scale)
-        monkeypatch.setattr(ae, "_served_to_other_machines", lambda: True)
+        monkeypatch.setattr(ae, "served_to_other_machines", lambda: True)
         with pytest.raises(ae.AnimationBudgetError, match="shared server"):
             ae.check_gif_budget(n, w, h, scale)
 
     def test_a_script_is_not_a_shared_server(self):
         # No Streamlit runtime → the caller's own machine, whatever the options.
-        assert ae._served_to_other_machines() is False
+        assert ae.served_to_other_machines() is False
 
     def test_export_refuses_before_rendering(self, monkeypatch, anim_fig):
-        monkeypatch.setattr(ae, "_served_to_other_machines", lambda: True)
+        monkeypatch.setattr(ae, "served_to_other_machines", lambda: True)
         monkeypatch.setattr(ae, "GIF_PIXEL_BUDGET_HOSTED", 1)
 
         def must_not_render(*args, **kwargs):
@@ -359,7 +359,7 @@ class TestGifPixelBudget:
             export_animation(anim_fig, fmt="gif", frame_duration_ms=40.0)
 
     def test_mp4_is_not_budgeted(self, monkeypatch, anim_fig):
-        monkeypatch.setattr(ae, "_served_to_other_machines", lambda: True)
+        monkeypatch.setattr(ae, "served_to_other_machines", lambda: True)
         monkeypatch.setattr(ae, "GIF_PIXEL_BUDGET_HOSTED", 1)
         monkeypatch.setattr(
             ae,
@@ -460,6 +460,7 @@ class TestDownsampleDurationPreserved:
             show_elapsed,
             frame_indices,
             reading_times=None,
+            draw=None,
             progress_callback=None,
         ):
             return [_png((0, 0, 0))] * len(frame_indices), (48, 32)
@@ -491,6 +492,7 @@ class TestDownsampleDurationPreserved:
             show_elapsed,
             frame_indices,
             reading_times=None,
+            draw=None,
             progress_callback=None,
         ):
             yield from (_png((1, 2, 3)) for _ in frame_indices)
@@ -524,6 +526,7 @@ class TestRealTimeClip:
             show_elapsed,
             frame_indices,
             reading_times=None,
+            draw=None,
             progress_callback=None,
         ):
             captured["indices"] = list(frame_indices)

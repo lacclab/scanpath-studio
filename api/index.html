@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.2</strong>
+      <strong>Stable documentation &middot; v0.55.3</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2564,6 +2564,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.dataio.meco.load_meco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_meco
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3756,6 +3767,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.dataio.meco.load_meco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_meco
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4757,6 +4779,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <td>Load OneStop as normalized <code>(words, fixations)</code> frames, ready to plot.</td>
 </tr>
 <tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_meco&lt;/span&gt;" href="#scanpath_studio.dataio.meco.load_meco"><code>load_meco</code></a></td>
+<td>Load a wave of MECO's second-language reading data (MECO L2), ready to plot.</td>
+</tr>
+<tr>
 <td><strong>Draw a scanpath</strong></td>
 <td></td>
 </tr>
@@ -4879,11 +4905,11 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="#scanpath_studio.api.export_bundle"><code>export_bundle</code></a></td>
-<td>Write many trials' figures and tables into one ZIP, as the app's Export bundle.</td>
+<td>Write many trials' figures, replay videos and tables into one ZIP, as the app's Export bundle.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;bundle_code&lt;/span&gt;" href="#scanpath_studio.api.bundle_code"><code>bundle_code</code></a></td>
-<td>Write the API or CLI code that exports many trials' figures.</td>
+<td>Write the API or CLI code that exports many trials' figures and videos.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ExportOptions&lt;/span&gt;
@@ -6768,6 +6794,124 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 <a id="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-5" name="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-5" href="#scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-5"></a><span class="p">)</span>
 <a id="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-6" name="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-6" href="#scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-6"></a><span class="n">pid</span><span class="p">,</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">)</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># one reading</span>
 <a id="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-7" name="scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-7" href="#scanpath_studio.dataio.onestop.load_onestop--__codelineno-0-7"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">pid</span><span class="p">,</span> <span class="n">tid</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">2560</span><span class="p">,</span> <span class="mi">1440</span><span class="p">))</span>
+</code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.dataio.meco.load_meco" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">load_meco</span>
+
+
+<a href="#scanpath_studio.dataio.meco.load_meco" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_meco</span><span class="p">(</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">root</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">release</span><span class="o">=</span><span class="n">_DEFAULT_RELEASE</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s2">"source"</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Load a wave of MECO's second-language reading data (MECO L2), ready to plot.</p>
+<p>A participant is MECO's <code>uniform_id</code> (<code>"du_10"</code>), its lab's code and a number. The
+code is also in the fixations' <code>lang</code>. The participants of <code>en</code> (wave 1) and
+<code>en_uk</code> (wave 2) are native readers of English, all others read it as a second
+language. All read the same 12 English texts, <code>"1"</code> to <code>"12"</code>. A trial is one
+participant's reading of one, <code>&lt;participant&gt;-&lt;text&gt;</code> (<code>"du_10-1"</code>).</p>
+<p>Fixations are where they were recorded. MECO publishes no positions of its words, so
+the words table is empty and a figure shows the fixations without the text. The word
+and line MECO's analysis assigned each fixation to are kept as <code>ia</code> and
+<code>assigned_line</code>.
+The report has no lines for the Beijing lab of wave 2 (<code>ch_s</code>).</p>
+<p>The screen was 1920×1080 in most labs. Pass that as <code>canvas_size</code> to
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> for true-to-scale rendering. The
+papers list 1600×1024 for <code>ru</code> in wave 1 and, in wave 2, 1600×1024 for <code>ba</code>,
+1280×1024 for <code>ge_zu</code> and <code>se</code>, and 1024×768 for <code>ch_s</code>. Part of the recorded
+fixations of <code>ba</code>, <code>se</code> and <code>ch_s</code> lie outside those.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>root</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The folder holding MECO's fixation report, or to download it into. Both
+waves can share it.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>release</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
+                  <code><span title="scanpath_studio.dataio.meco._DEFAULT_RELEASE">_DEFAULT_RELEASE</span></code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>"l2_wave1"</code> or <code>"l2_wave2"</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>download</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Fetch the wave's report on first use, 31 or 37 MB.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>names</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
+                  <code>&#39;source&#39;</code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>"source"</code> for popEye's column names, <code>"canonical"</code> for the
+internal ones (see <code>api.load_scanpath_data</code>).</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+<b><code>A</code></b> (              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+)          –
+          <div class="doc-md-description">
+            <p>class:<code>~scanpath_studio.api.ScanpathData</code>: the normalized</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+          –
+          <div class="doc-md-description">
+            <p><code>(words, fixations)</code> frames, with <code>.column_names</code> mapping the</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+          –
+          <div class="doc-md-description">
+            <p>dataset's own column names. <code>words</code> has no rows.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-1" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-1" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-2" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-2" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-2"></a>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-3" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-3" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_meco</span><span class="p">(</span><span class="s2">"data/MECO"</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-4" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-4" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-5" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-5"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"du_10"</span><span class="p">,</span> <span class="s2">"du_10-1"</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">)</span>
+<a id="scanpath_studio.dataio.meco.load_meco--__codelineno-0-6" name="scanpath_studio.dataio.meco.load_meco--__codelineno-0-6" href="#scanpath_studio.dataio.meco.load_meco--__codelineno-0-6"></a><span class="p">)</span>
 </code></pre></div>
 
 
@@ -10982,7 +11126,10 @@ code that rebuilds the figure on screen. Paste it into a notebook or a terminal
 to get the same figure. <code>figure_code</code> writes the same code without the app, and
 <code>render --print-code</code> prints it for a <code>render</code> command you already have.
 <strong>Open it in the app</strong>, on the same tab, shows the
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="#scanpath_studio.api.app_link"><code>app_link</code></a> call that opens the view in the app.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="#scanpath_studio.api.app_link"><code>app_link</code></a> call for the same view as <strong>Share</strong> →
+<strong>Link</strong>. The call keeps the reading and figure options editable. Its
+<code>link_params</code> dictionary carries additional settings such as the compared
+readings, their screens and the title pattern.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">print</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">sps</span><span class="o">.</span><span class="n">figure_code</span><span class="p">(</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>        <span class="n">participant</span><span class="o">=</span><span class="s2">"l7_183"</span><span class="p">,</span>
@@ -11088,7 +11235,7 @@ calls.</p>
           –
           <div class="doc-md-description">
             <p>How the data is loaded: <code>"demo"</code>, <code>"synthetic"</code>, <code>"files"</code>,
-<code>"potec"</code>, <code>"onestop"</code>, <code>"author"</code>, <code>"raw_gaze"</code> (a dataset
+<code>"potec"</code>, <code>"onestop"</code>, <code>"meco"</code>, <code>"author"</code>, <code>"raw_gaze"</code> (a dataset
 recorded as raw gaze alone, whose samples at <code>source_options["raw_gaze"]</code>
 are the data), or <code>"unknown"</code> for data a snippet can't name.</p>
           </div>
@@ -11899,7 +12046,7 @@ and the best to edit.</p>
     </div>
 
 </div><h3 id="export-bundles">Export bundles<a class="headerlink" href="#export-bundles" title="Permanent link">&para;</a></h3>
-<p><code>export_bundle</code> writes many trials' figures and tables into one ZIP: the
+<p><code>export_bundle</code> writes many trials' figures, replay videos and tables into one ZIP: the
 bundle the app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> builds.
 An <code>ExportOptions</code> holds the panel's choices, and its <code>scope</code> the trials, as
 <code>AllTrials</code>, <code>OneTrial</code>, <code>SomeTrials</code>, <code>OneParticipant</code> or <code>OneText</code>. Its <code>dataset_name</code>,
@@ -11918,6 +12065,24 @@ citation in the bundle's <code>README.md</code> and <code>CITATION.bib</code>.</
 <a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Sample data"</span><span class="p">,</span>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="p">),</span>
 <a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">)</span>
+</code></pre></div>
+<p>For a video of each trial's replay, set <code>include_mp4</code> or <code>include_gif</code>. The playback
+options of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a>, such as
+<code>playback_speed</code> and <code>trail_fixations</code>, then apply to the videos:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">export_bundle</span><span class="p">(</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">words</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">fixations</span><span class="p">,</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="s2">"videos.zip"</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">options</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">ExportOptions</span><span class="p">(</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>        <span class="n">include_png</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>        <span class="n">include_svg</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="n">include_mp4</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>        <span class="n">video_frame_cap</span><span class="o">=</span><span class="mi">250</span><span class="p">,</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>        <span class="n">screens</span><span class="o">=</span><span class="p">(</span><span class="s2">"Paragraph"</span><span class="p">,),</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>    <span class="p">),</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="p">)</span>
 </code></pre></div>
 <p>The app writes this code for you: set the figure and the bundle there, then copy
 <strong>Code for this bundle</strong> from the Export bundle panel. <code>bundle_code</code> writes the
@@ -11976,19 +12141,22 @@ for an <code>export</code> command you already have.</p>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">column_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">illustration_label</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="o">**</span><span class="n">figure_overrides</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="o">**</span><span class="n">figure_overrides</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Write many trials' figures and tables into one ZIP, as the app's Export bundle.</p>
+        <p>Write many trials' figures, replay videos and tables into one ZIP, as the
+app's Export bundle.</p>
 <p>The bundle is the one the app's :material/file_export: <strong>Export</strong> →
 <strong>Export bundle</strong> builds from the same data and choices: a figure per trial
-(and per screen of a multipart trial) in each chosen format, the chosen
-tables, each figure's settings file, <code>index.csv</code> listing every file,
-<code>README.md</code>, <code>CITATION.bib</code> and, for CSV tables, <code>columns.json</code> and
-<code>read_csv.R</code>. A figure that fails to render is listed in <code>index.csv</code>
+(and per screen of a multipart trial) in each chosen format, a video of each
+trial's replay as MP4 or GIF when asked, the chosen tables, each figure's
+settings file, <code>index.csv</code> listing every file, <code>README.md</code>,
+<code>CITATION.bib</code> and, for CSV tables, <code>columns.json</code> and
+<code>read_csv.R</code>. A figure or video that fails is listed in <code>index.csv</code>
 and the rest of the bundle is still written.</p>
 
 
@@ -12157,6 +12325,18 @@ are written under the dataset's own column names either way.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>playback_speed</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a></code>, default:
+                  <code>1.0</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The videos' speed, as in
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a>: 2 plays
+each trial twice as fast as it was read.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>**figure_overrides</code></b>
               (<code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a></code>, default:
                   <code>{}</code>
@@ -12166,7 +12346,12 @@ are written under the dataset's own column names either way.</p>
             <p>Any <a href="#scanpath_studio.api.export_bundle--figure-options">figure option</a>, as
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> takes it, for
 every figure in the bundle, except <code>connector_y</code> and
-<code>show_connectors</code>, which describe one reading's fixations.</p>
+<code>show_connectors</code>, which describe one reading's fixations. With
+<code>options.include_mp4</code> or <code>include_gif</code>, also the options of
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a> that
+change one scanpath's replay, such as <code>trail_fixations</code>.
+<code>estimate_onsets=True</code> makes videos of trials whose fixations have
+no recorded start times, and <code>index.csv</code> notes each of them.</p>
           </div>
         </li>
     </ul>
@@ -12216,8 +12401,8 @@ the computed measures while they are experimental.</p>
             –
           <div class="doc-md-description">
             <p>Some files failed to render. <code>index.csv</code> in the bundle
-lists them with the reason; PNG, SVG and PDF figures need Chrome,
-Chromium or Edge (see the <a href="../faq/#export-fails">export FAQ</a>).</p>
+lists them with the reason; videos and PNG, SVG and PDF figures need
+Chrome, Chromium or Edge (see the <a href="../faq/#export-fails">export FAQ</a>).</p>
           </div>
         </li>
     </ul>
@@ -12266,16 +12451,17 @@ Chromium or Edge (see the <a href="../faq/#export-fails">export FAQ</a>).</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">annotations</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">illustration_label</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">flavor</span><span class="o">=</span><span class="s2">"python"</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">explicit</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">output</span><span class="o">=</span><span class="s2">"scanpath_export.zip"</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="o">**</span><span class="n">figure_overrides</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">flavor</span><span class="o">=</span><span class="s2">"python"</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">explicit</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">output</span><span class="o">=</span><span class="s2">"scanpath_export.zip"</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="o">**</span><span class="n">figure_overrides</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>Write the API or CLI code that exports many trials' figures.</p>
+        <p>Write the API or CLI code that exports many trials' figures and videos.</p>
 <p>The headless form of <strong>Code for this bundle</strong> in the app's
 :material/file_export: <strong>Export</strong> → <strong>Export bundle</strong>, and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;figure_code&lt;/span&gt;" href="#scanpath_studio.api.figure_code"><code>figure_code</code></a> for more than one figure. It
@@ -12386,6 +12572,16 @@ differ from the defaults.</p>
             <b><code>illustration_label</code></b>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
                   <code>&#39;auto&#39;</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>As <code>export_bundle</code> takes it.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>playback_speed</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a></code>, default:
+                  <code>1.0</code>
 )
           –
           <div class="doc-md-description">
@@ -12526,7 +12722,11 @@ that <code>export_bundle</code> refuses.</p>
 <a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">width_mm</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">dpi</span><span class="o">=</span><span class="n">DEFAULT_PRINT_DPI</span><span class="p">,</span>
 <a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">include_tiff</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="p">)</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">include_mp4</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">include_gif</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">video_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">video_frame_cap</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -12570,8 +12770,8 @@ settings file, and no tables.</p>
           –
           <div class="doc-md-description">
             <p>An interactive HTML page of each figure. It needs no
-browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or
-Edge.</p>
+browser to build; PNG, SVG, PDF, TIFF and the videos need Chrome,
+Chromium or Edge.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -12824,6 +13024,42 @@ width in mm. <code>None</code> keeps each figure's own size.</p>
           –
           <div class="doc-md-description">
             <p>A TIFF of each figure.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.figures.export.ExportOptions.include_mp4">include_mp4</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>An MP4 video of each trial's replay, <code>replay.mp4</code>, as
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a> builds
+it. A trial with nothing to replay is listed in <code>index.csv</code> with
+the reason.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.figures.export.ExportOptions.include_gif">include_gif</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The same as an animated GIF.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.figures.export.ExportOptions.video_scale">video_scale</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The videos' size against their size on screen, 0.5 to 2.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+          <b><code><span title="scanpath_studio.figures.export.ExportOptions.video_frame_cap">video_frame_cap</span></code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#int">int</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p>The most frames drawn for each video, for a faster
+build. A video lasts as long either way. <code>None</code> for every frame.</p>
           </div>
         </li>
     </ul>
@@ -13213,13 +13449,14 @@ them, then run <code>scanpath-studio</code> and the app opens on them. <code>app
 a link that opens the app on one of them, at a reading, with the figure you
 describe in <code>plot_scanpath</code>'s options. <code>remove_dataset</code> takes one off the list
 again.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="s2">"Pilot 3"</span><span class="p">,</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">words</span><span class="o">=</span><span class="s2">"pilot3/ia_report.csv"</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"pilot3/fixation_report.csv"</span><span class="p">,</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">)</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="s2">"Pilot 3"</span><span class="p">,</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="n">words</span><span class="o">=</span><span class="s2">"pilot3/ia_report.csv"</span><span class="p">,</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"pilot3/fixation_report.csv"</span><span class="p">,</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="p">)</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">pair</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">link_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"compare"</span><span class="p">:</span> <span class="s2">"p08:t12"</span><span class="p">})</span>
 </code></pre></div>
 
 
@@ -13608,11 +13845,13 @@ added are not saved, as when two tabs change the same saved work.</p>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">match</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">match_view</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">match_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">trial_summary_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="o">**</span><span class="n">figure_options</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">match_selected</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">trial_summary_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">link_params</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="o">**</span><span class="n">figure_options</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -13629,9 +13868,11 @@ app has itself: the sample data or a public corpus, named as its list shows
 it. The same as <code>scanpath-studio open --print</code>.</p>
 <p>For a dataset saved on this computer the link also carries its share ID and
 a digest of its tables, as Share's does, so the app checks it is the same
-data; its tables are read to compute it. Settings the link leaves out keep
-the values the app has. A link whose dataset the app doesn't have opens
-nothing from it, and says which dataset is missing.</p>
+data. A script reads the saved tables to compute the digest. The
+versioned links from <strong>Share → Code</strong> already carry the sender's
+dataset reference, exact reading IDs and the defaults for omitted
+settings. Without a version, omitted settings keep their values in the
+app. The app reports a missing dataset when it opens the link.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -13735,6 +13976,18 @@ is ignored with a notice.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>match_selected</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Whether the Comparisons grid for <code>match</code> draws the
+selected trial as its first panel, before the trials that match it
+(its <em>Show selected trial</em>, off by default).</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>trial_summary_fields</code></b>
               (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
                   <code>None</code>
@@ -13747,6 +14000,21 @@ such as <code>"participant_id"</code> or <code>"text_id"</code>, other columns a
 the dataset names them, and summary fields such as
 <code>"@fixation_count"</code>. <code>[]</code> shows none. A field the dataset
 lacks is left out.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>link_params</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Mapping&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping">Mapping</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Additional <strong>Share → Link</strong> parameters as unescaped
+strings. <strong>Share → Code</strong> fills these in, including the version
+of the defaults and any explicitly compared readings. For example,
+<code>{"compare": "p08:t12", "cmp_screen": "Questions"}</code> adds a
+second reading from this dataset. Use <code>match</code> for the separate
+Comparisons subtab. Named figure options take precedence.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -13789,8 +14057,8 @@ value, except where it is a choice of its own (<code>heatmap_metric</code>
 counts fixations, <code>fixation_flags</code> turns them off). A link carries
 no file, so <code>stimulus_image</code> and its size and origin are
 refused (<code>show_stimulus_image=True</code> draws the dataset's own
-pages), and no <code>title</code> or <code>caption</code>, which the app writes from
-its own patterns.</p>
+pages). The app takes title and caption patterns in <code>link_params</code>
+instead of literal <code>title</code> and <code>caption</code> options.</p>
           </div>
         </li>
     </ul>
@@ -13823,8 +14091,10 @@ its own patterns.</p>
             –
           <div class="doc-md-description">
             <p>An empty dataset name or <code>match</code>, a screen without a
-trial, a port outside 1–65535, or a value the app would ignore or
-clamp.</p>
+trial, a port outside 1–65535, an unknown link parameter or a
+setting the app would ignore or clamp. For a versioned Share
+link the app checks the settings as it opens the view and warns
+about each invalid value.</p>
           </div>
         </li>
     </ul>
@@ -13940,10 +14210,10 @@ on a built-in or public one such as <code>"Sample data"</code>: stars, tags and 
 its trials, and flags and tags on its fixations and words. <code>write_annotations</code>
 tags what a script finds, so reviewers find it in the app, and
 <code>read_annotations</code> gives back what they marked, one table for each of the three.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Review"</span><span class="p">})</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">)</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"fixations"</span><span class="p">)</span>  <span class="c1"># or "words"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Review"</span><span class="p">})</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">)</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"fixations"</span><span class="p">)</span>  <span class="c1"># or "words"</span>
 </code></pre></div>
 
 

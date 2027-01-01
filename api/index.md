@@ -36,6 +36,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | download_sample_data                                                                       | Download the sample data unless it is already here; the folder holding it.                                                                                                                                                                                                                                                                  |
 | load_potec                                                                                 | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                        |
 | load_onestop                                                                               | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                      |
+| load_meco                                                                                  | Load a wave of MECO's second-language reading data (MECO L2), ready to plot.                                                                                                                                                                                                                                                                |
 | **Draw a scanpath**                                                                        |                                                                                                                                                                                                                                                                                                                                             |
 | build_authored_scanpath                                                                    | Build normalized Words and Fixations frames from a hand-drawn scanpath.                                                                                                                                                                                                                                                                     |
 | load_authored_scanpath                                                                     | Load every trial in a drawing draft as normalized Words and Fixations.                                                                                                                                                                                                                                                                      |
@@ -65,8 +66,8 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | save_publication                                                                           | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4.                                                                                                                                                                                                                                                       |
 | save_panel_proof                                                                           | Save a split comparison as an SVG with its manuscript width in millimetres.                                                                                                                                                                                                                                                                 |
 | save_figure_layers                                                                         | Save a scanpath figure as one file per layer, for editing.                                                                                                                                                                                                                                                                                  |
-| export_bundle                                                                              | Write many trials' figures and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                                             |
-| bundle_code                                                                                | Write the API or CLI code that exports many trials' figures.                                                                                                                                                                                                                                                                                |
+| export_bundle                                                                              | Write many trials' figures, replay videos and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                              |
+| bundle_code                                                                                | Write the API or CLI code that exports many trials' figures and videos.                                                                                                                                                                                                                                                                     |
 | ExportOptions                                                                              | What an export bundle holds: the choices of the app's **Export bundle**.                                                                                                                                                                                                                                                                    |
 | AllTrials                                                                                  | Every trial the bundle is given.                                                                                                                                                                                                                                                                                                            |
 | OneTrial                                                                                   | One participant's reading of one trial.                                                                                                                                                                                                                                                                                                     |
@@ -622,6 +623,46 @@ words, fixations = sps.load_onestop(
 )
 pid, tid = sps.list_trials(words, fixations).iloc[0]  # one reading
 fig = sps.plot_scanpath(words, fixations, pid, tid, canvas_size=(2560, 1440))
+```
+
+### load_meco
+
+```
+load_meco(
+    root, *, release=_DEFAULT_RELEASE, download=False, names="source"
+)
+```
+
+Load a wave of MECO's second-language reading data (MECO L2), ready to plot.
+
+A participant is MECO's `uniform_id` (`"du_10"`), its lab's code and a number. The code is also in the fixations' `lang`. The participants of `en` (wave 1) and `en_uk` (wave 2) are native readers of English, all others read it as a second language. All read the same 12 English texts, `"1"` to `"12"`. A trial is one participant's reading of one, `<participant>-<text>` (`"du_10-1"`).
+
+Fixations are where they were recorded. MECO publishes no positions of its words, so the words table is empty and a figure shows the fixations without the text. The word and line MECO's analysis assigned each fixation to are kept as `ia` and `assigned_line`. The report has no lines for the Beijing lab of wave 2 (`ch_s`).
+
+The screen was 1920×1080 in most labs. Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering. The papers list 1600×1024 for `ru` in wave 1 and, in wave 2, 1600×1024 for `ba`, 1280×1024 for `ge_zu` and `se`, and 1024×768 for `ch_s`. Part of the recorded fixations of `ba`, `se` and `ch_s` lie outside those.
+
+Parameters:
+
+- **`root`** (`str | Path`) – The folder holding MECO's fixation report, or to download it into. Both waves can share it.
+- **`release`** (`str`, default: `_DEFAULT_RELEASE` ) – "l2_wave1" or "l2_wave2".
+- **`download`** (`bool`, default: `False` ) – Fetch the wave's report on first use, 31 or 37 MB.
+- **`names`** (`str`, default: `'source'` ) – "source" for popEye's column names, "canonical" for the internal ones (see api.load_scanpath_data).
+
+Returns:
+
+- **`A`** ( `ScanpathData` ) – class:~scanpath_studio.api.ScanpathData: the normalized
+- `ScanpathData` – (words, fixations) frames, with .column_names mapping the
+- `ScanpathData` – dataset's own column names. words has no rows.
+
+Examples:
+
+```
+import scanpath_studio as sps
+
+words, fixations = sps.load_meco("data/MECO", download=True)
+fig = sps.plot_scanpath(
+    words, fixations, "du_10", "du_10-1", canvas_size=(1920, 1080)
+)
 ```
 
 ## Draw a scanpath
@@ -1630,7 +1671,7 @@ Every option not listed here changes all four views.
 
 ## Reproduce a figure in code
 
-The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call that opens the view in the app.
+The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call for the same view as **Share** → **Link**. The call keeps the reading and figure options editable. Its `link_params` dictionary carries additional settings such as the compared readings, their screens and the title pattern.
 
 ```
 print(
@@ -1707,7 +1748,7 @@ The headless form of the app's **Share** → **Code**. Give it the arguments you
 Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static", "animation" or "comparison": the builder the snippet calls.
-- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "meco", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
 - **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the sample data uses its own.
 - **`participant`** (`str`, default: `''` ) – The participant ID. Left empty, the snippet renders the first available trial, as render does.
 - **`trial`** (`str`, default: `''` ) – The trial ID, likewise.
@@ -1889,7 +1930,7 @@ Returns:
 
 ### Export bundles
 
-`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
+`export_bundle` writes many trials' figures, replay videos and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
 
 ```
 words, fixations = sps.load_sample_data()
@@ -1904,6 +1945,25 @@ sps.export_bundle(
         scope=sps.OneParticipant("l7_183"),
         dataset_name="Sample data",
     ),
+)
+```
+
+For a video of each trial's replay, set `include_mp4` or `include_gif`. The playback options of animate_scanpath, such as `playback_speed` and `trail_fixations`, then apply to the videos:
+
+```
+sps.export_bundle(
+    words,
+    fixations,
+    "videos.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_svg=False,
+        include_mp4=True,
+        video_frame_cap=250,
+        scope=sps.OneParticipant("l7_183"),
+        screens=("Paragraph",),
+    ),
+    playback_speed=2,
 )
 ```
 
@@ -1959,13 +2019,14 @@ export_bundle(
     column_names=None,
     illustration=False,
     illustration_label="auto",
+    playback_speed=1.0,
     **figure_overrides,
 )
 ```
 
-Write many trials' figures and tables into one ZIP, as the app's Export bundle.
+Write many trials' figures, replay videos and tables into one ZIP, as the app's Export bundle.
 
-The bundle is the one the app's :material/file_export: **Export** → **Export bundle** builds from the same data and choices: a figure per trial (and per screen of a multipart trial) in each chosen format, the chosen tables, each figure's settings file, `index.csv` listing every file, `README.md`, `CITATION.bib` and, for CSV tables, `columns.json` and `read_csv.R`. A figure that fails to render is listed in `index.csv` and the rest of the bundle is still written.
+The bundle is the one the app's :material/file_export: **Export** → **Export bundle** builds from the same data and choices: a figure per trial (and per screen of a multipart trial) in each chosen format, a video of each trial's replay as MP4 or GIF when asked, the chosen tables, each figure's settings file, `index.csv` listing every file, `README.md`, `CITATION.bib` and, for CSV tables, `columns.json` and `read_csv.R`. A figure or video that fails is listed in `index.csv` and the rest of the bundle is still written.
 
 Parameters:
 
@@ -1982,7 +2043,8 @@ Parameters:
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
 - **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design, as in plot_scanpath.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto", "show" or "hide", as in plot_scanpath.
-- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, as plot_scanpath takes it, for every figure in the bundle, except connector_y and show_connectors, which describe one reading's fixations.
+- **`playback_speed`** (`float`, default: `1.0` ) – The videos' speed, as in animate_scanpath: 2 plays each trial twice as fast as it was read.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, as plot_scanpath takes it, for every figure in the bundle, except connector_y and show_connectors, which describe one reading's fixations. With options.include_mp4 or include_gif, also the options of animate_scanpath that change one scanpath's replay, such as trail_fixations. estimate_onsets=True makes videos of trials whose fixations have no recorded start times, and index.csv notes each of them.
 
 Returns:
 
@@ -1995,7 +2057,7 @@ Raises:
 
 Warns:
 
-- `UserWarning` – Some files failed to render. index.csv in the bundle lists them with the reason; PNG, SVG and PDF figures need Chrome, Chromium or Edge (see the export FAQ).
+- `UserWarning` – Some files failed to render. index.csv in the bundle lists them with the reason; videos and PNG, SVG and PDF figures need Chrome, Chromium or Edge (see the export FAQ).
 
 Examples:
 
@@ -2032,6 +2094,7 @@ bundle_code(
     annotations=None,
     illustration=False,
     illustration_label="auto",
+    playback_speed=1.0,
     flavor="python",
     explicit=False,
     output="scanpath_export.zip",
@@ -2039,7 +2102,7 @@ bundle_code(
 )
 ```
 
-Write the API or CLI code that exports many trials' figures.
+Write the API or CLI code that exports many trials' figures and videos.
 
 The headless form of **Code for this bundle** in the app's :material/file_export: **Export** → **Export bundle**, and figure_code for more than one figure. It returns the code of an export_bundle call, or of the `scanpath-studio export` command, with the choices that differ from the defaults.
 
@@ -2055,6 +2118,7 @@ Parameters:
 - **`annotations`** (`str | Path | None`, default: `None` ) – The annotations file, as export_bundle takes it.
 - **`illustration`** (`bool`, default: `False` ) – As export_bundle takes it.
 - **`illustration_label`** (`str`, default: `'auto'` ) – As export_bundle takes it.
+- **`playback_speed`** (`float`, default: `1.0` ) – As export_bundle takes it.
 - **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
 - **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
 - **`output`** (`str`, default: `'scanpath_export.zip'` ) – The ZIP the code writes.
@@ -2112,6 +2176,10 @@ ExportOptions(
     width_mm=None,
     dpi=DEFAULT_PRINT_DPI,
     include_tiff=False,
+    include_mp4=False,
+    include_gif=False,
+    video_scale=1.0,
+    video_frame_cap=None,
 )
 ```
 
@@ -2124,7 +2192,7 @@ Attributes:
 - **`include_png`** (`bool`) – A PNG of each figure.
 - **`include_svg`** (`bool`) – An SVG of each figure.
 - **`include_pdf`** (`bool`) – A PDF of each figure.
-- **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge.
+- **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF, TIFF and the videos need Chrome, Chromium or Edge.
 - **`include_plot_config`** (`bool`) – Each figure's settings file, plot_config.json, which reopens the figure in the app.
 - **`include_annotations`** (`bool`) – The exported trials' annotations, and those on their fixations and words, as one annotations.json, the file 🗂️ Data → Annotations imports. The fixations and word tables then say what is annotated on each row (annotation_flagged, annotation_tags). Off by default, since notes can be personal.
 - **`include_fixations`** (`bool`) – Each trial's fixations table.
@@ -2149,6 +2217,10 @@ Attributes:
 - **`width_mm`** (`float | None`) – Size each PNG, TIFF, SVG and PDF figure to this print width in mm. None keeps each figure's own size.
 - **`dpi`** (`int`) – The PNG and TIFF resolution at width_mm.
 - **`include_tiff`** (`bool`) – A TIFF of each figure.
+- **`include_mp4`** (`bool`) – An MP4 video of each trial's replay, replay.mp4, as animate_scanpath builds it. A trial with nothing to replay is listed in index.csv with the reason.
+- **`include_gif`** (`bool`) – The same as an animated GIF.
+- **`video_scale`** (`float`) – The videos' size against their size on screen, 0.5 to 2.
+- **`video_frame_cap`** (`int | None`) – The most frames drawn for each video, for a faster build. A video lasts as long either way. None for every frame.
 
 ### AllTrials
 
@@ -2231,6 +2303,7 @@ sps.add_dataset(
     canvas_size=(1920, 1080),
 )
 url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
+pair = sps.app_link("Pilot 3", "p07", "t12", link_params={"compare": "p08:t12"})
 ```
 
 ### add_dataset
@@ -2335,7 +2408,9 @@ app_link(
     match=None,
     match_view=None,
     match_columns=None,
+    match_selected=None,
     trial_summary_fields=None,
+    link_params=None,
     illustration=False,
     eye=None,
     **figure_options,
@@ -2346,7 +2421,7 @@ A link that opens the local app on a dataset, a reading and a figure.
 
 The link names the dataset as the app's dataset list shows it, the reading by its participant and trial IDs, and the figure by the options plot_scanpath takes, written as 🔗 **Share → Link** writes the same view. Open it in a browser while the app runs on this computer (`scanpath-studio` serves it at `localhost:8501`), or let `scanpath-studio open` start the app and open it. The dataset is one added in the app or with add_dataset, or one the app has itself: the sample data or a public corpus, named as its list shows it. The same as `scanpath-studio open --print`.
 
-For a dataset saved on this computer the link also carries its share ID and a digest of its tables, as Share's does, so the app checks it is the same data; its tables are read to compute it. Settings the link leaves out keep the values the app has. A link whose dataset the app doesn't have opens nothing from it, and says which dataset is missing.
+For a dataset saved on this computer the link also carries its share ID and a digest of its tables, as Share's does, so the app checks it is the same data. A script reads the saved tables to compute the digest. The versioned links from **Share → Code** already carry the sender's dataset reference, exact reading IDs and the defaults for omitted settings. Without a version, omitted settings keep their values in the app. The app reports a missing dataset when it opens the link.
 
 Parameters:
 
@@ -2359,10 +2434,12 @@ Parameters:
 - **`match`** (`str | None`, default: `None` ) – Open the Comparisons subtab with this Match field: a column as the dataset names it (one kept with add_dataset's keep_columns, say), or "same_text" / "same_participant" for the two choices before the columns, which a dataset offers when it maps a Text ID. The link opens in Full, the only mode with that subtab. A field the dataset doesn't offer is ignored with a notice.
 - **`match_view`** (`str | None`, default: `None` ) – The Comparisons subtab's View for match: "grid" (the default) or "overlay", every match on one figure.
 - **`match_columns`** (`int | None`, default: `None` ) – Panels per row in the Comparisons grid for match, 1 to 4 (its Columns).
+- **`match_selected`** (`bool | None`, default: `None` ) – Whether the Comparisons grid for match draws the selected trial as its first panel, before the trials that match it (its Show selected trial, off by default).
 - **`trial_summary_fields`** (`Sequence[str] | None`, default: `None` ) – The fields the trial summary above the plot shows, in order, by the app's field names: canonical columns such as "participant_id" or "text_id", other columns as the dataset names them, and summary fields such as "@fixation_count". [] shows none. A field the dataset lacks is left out.
+- **`link_params`** (`Mapping[str, str] | None`, default: `None` ) – Additional Share → Link parameters as unescaped strings. Share → Code fills these in, including the version of the defaults and any explicitly compared readings. For example, {"compare": "p08:t12", "cmp_screen": "Questions"} adds a second reading from this dataset. Use match for the separate Comparisons subtab. Named figure options take precedence.
 - **`illustration`** (`bool`, default: `False` ) – The Illustration design, as plot_scanpath takes it; an option given beside it wins.
 - **`eye`** (`str | None`, default: `None` ) – One eye, "L" or "R", of a recording with both: the app's Eye filter (None or "Both" for every eye).
-- **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fixation_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, trail_fixations, trail_length, gaze_spotlight, spotlight_size, spotlight_shade, estimate_onsets, fixation_gap_ms, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so stimulus_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages), and no title or caption, which the app writes from its own patterns.
+- **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fixation_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, trail_fixations, trail_length, gaze_spotlight, spotlight_size, spotlight_shade, estimate_onsets, fixation_gap_ms, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so stimulus_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages). The app takes title and caption patterns in link_params instead of literal title and caption options.
 
 Returns:
 
@@ -2371,7 +2448,7 @@ Returns:
 Raises:
 
 - `TypeError` – An option a link can't carry, or no figure option at all. A match that is not a string.
-- `ValueError` – An empty dataset name or match, a screen without a trial, a port outside 1–65535, or a value the app would ignore or clamp.
+- `ValueError` – An empty dataset name or match, a screen without a trial, a port outside 1–65535, an unknown link parameter or a setting the app would ignore or clamp. For a versioned Share link the app checks the settings as it opens the view and warns about each invalid value.
 
 Examples:
 

@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.2</strong>
+      <strong>Stable documentation &middot; v0.55.3</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -3549,7 +3549,7 @@ and manage saved work without opening the app:</p>
 </tr>
 <tr>
 <td><a href="#export"><code>export</code></a></td>
-<td>Write many trials' figures and tables to one ZIP, as the app's Export bundle</td>
+<td>Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle</td>
 </tr>
 <tr>
 <td><a href="#publication"><code>publication</code></a></td>
@@ -3657,10 +3657,12 @@ has a flag.</p>
 <a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--potec<span class="w"> </span>./potec<span class="w"> </span>--list-trials
 <a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--onestop<span class="w"> </span>./onestop<span class="w"> </span>--onestop-variant<span class="w"> </span>public<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--meco<span class="w"> </span>./meco<span class="w"> </span>--meco-release<span class="w"> </span>l2_wave2<span class="w"> </span>--list-trials
 </code></pre></div>
 <p>The Python API loads the same datasets with
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.dataio.potec.load_potec"><code>load_potec</code></a> and
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="../api/#scanpath_studio.dataio.onestop.load_onestop"><code>load_onestop</code></a>.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.dataio.potec.load_potec"><code>load_potec</code></a>,
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="../api/#scanpath_studio.dataio.onestop.load_onestop"><code>load_onestop</code></a> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_meco&lt;/span&gt;" href="../api/#scanpath_studio.dataio.meco.load_meco"><code>load_meco</code></a>.</p>
 <h3 id="common-tasks">Common tasks<a class="headerlink" href="#common-tasks" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4300,6 +4302,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>Title</code>, <code>Question_Preview</code>, <code>Paragraph</code>, <code>Questions</code>, <code>Answers</code>, <code>QA</code>, <code>Feedback</code></td>
 <td>—</td>
 <td>OneStop trial part for <code>--onestop</code>. Repeatable (default: Paragraph). With several, each part is a screen of its trial.</td>
+</tr>
+<tr>
+<td><code>--meco</code></td>
+<td><code>DIR</code></td>
+<td>—</td>
+<td>Load MECO, the Multilingual Eye-movement Corpus, from DIR, downloading its fixation report (31 or 37 MB) on first use: MECO L2, readers with many first languages reading English texts, in the wave <code>--meco-release</code> names. A participant is MECO's uniform_id, the lab's code and a number (e.g. du_10). A trial is one participant reading one of the 12 texts, named &lt;participant&gt;-&lt;text&gt; (e.g. du_10-1). MECO publishes no word positions, so figures show the fixations without the text.</td>
+</tr>
+<tr>
+<td><code>--meco-release</code></td>
+<td><code>l2_wave1</code>, <code>l2_wave2</code></td>
+<td><code>l2_wave1</code></td>
+<td>MECO release for <code>--meco</code>: MECO L2's wave 1 (the default) or wave 2.</td>
 </tr>
 <tr>
 <td><code>--participant-metadata</code></td>
@@ -5490,7 +5504,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--playback-speed</code></td>
 <td><code>X</code></td>
 <td><code>1.0</code></td>
-<td>Replay speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
+<td>The replay's speed multiplier (default: 1.0 = real time).</td>
 </tr>
 <tr>
 <td><code>--autoplay</code><br><code>--no-autoplay</code></td>
@@ -6055,7 +6069,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </div>
 </p>
 <h2 id="export">export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
-<p><code>export</code> writes many trials' figures and tables into one ZIP: the bundle the
+<p><code>export</code> writes many trials' figures, replay videos and tables into one ZIP: the bundle the
 app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> builds from the same
 choices, with an <code>index.csv</code> of every file, a <code>README.md</code> and the citation. In
 Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="../api/#scanpath_studio.api.export_bundle"><code>export_bundle</code></a>.</p>
@@ -6066,13 +6080,17 @@ Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;do
 <a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>--heatmap
 <a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>two.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">  </span>--trials<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>l37_273:l37_273_2_2_2_Adv
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>videos.zip<span class="w"> </span>--formats<span class="w"> </span>mp4<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span>-p<span class="w"> </span>l7_183<span class="w"> </span>--screens<span class="w"> </span>Paragraph<span class="w"> </span>--playback-speed<span class="w"> </span><span class="m">2</span><span class="w"> </span>--frame-cap<span class="w"> </span><span class="m">250</span>
 </code></pre></div>
 <p>Every trial goes in unless <code>-p</code> (one participant's trials), <code>-p</code> with <code>-t</code>
 (one trial), <code>--text</code> (one text's readings) or <code>--trials</code> (the ones you list,
 as <code>PARTICIPANT:TRIAL</code>) narrows it. The figures take the
-figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. HTML figures
-need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
-figure that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
+figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. With <code>mp4</code> or <code>gif</code>
+in <code>--formats</code>, each trial's replay is written as a video, and the flags of an
+<code>--animate</code> replay apply to it. HTML figures
+need nothing else; PNG, SVG, PDF, TIFF and videos need Chrome, Chromium or Edge. A
+file that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
 and the command exits with an error that names it.</p>
 <p>In the app, <strong>Code for this bundle</strong> in the Export bundle panel shows the
 <code>export</code> command for the figure and the choices on screen. <code>--print-code python</code>
@@ -6100,7 +6118,7 @@ and the command exits with an error that names it.</p>
 <td><code>--formats</code></td>
 <td><code>LIST</code></td>
 <td><code>png,svg</code></td>
-<td>The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).</td>
+<td>The file formats of each trial's figure (png, tiff, svg, pdf, html) and of a video of its replay (mp4, gif), comma-separated, or none (default: png,svg). The replay takes render's <code>--animate</code> flags, such as <code>--playback-speed</code> and <code>--trail-fixations</code>.</td>
 </tr>
 <tr>
 <td><code>--tables</code></td>
@@ -6266,6 +6284,12 @@ and the command exits with an error that names it.</p>
 <td>switch</td>
 <td>—</td>
 <td>Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each).</td>
+</tr>
+<tr>
+<td><code>--video-scale</code></td>
+<td><code>X</code></td>
+<td><code>1.0</code></td>
+<td>The MP4 and GIF size against the replay's size on screen, 0.5 to 2 (default: 1).</td>
 </tr>
 </tbody>
 </table>
@@ -7503,25 +7527,31 @@ opens on its default dataset.</p>
 </div>
 <h2 id="open">open<a class="headerlink" href="#open" title="Permanent link">&para;</a></h2>
 <p><code>open</code> opens the app on a dataset you added, or one the app has itself (the
-sample data, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at a reading, with the figure set
 by the same flags <a href="#render-flags"><code>render</code></a> takes. If the app is running on this
 computer, the link opens in your browser. Otherwise <code>open</code> starts the app and
 opens the link once it is up. <code>--print</code> prints the link instead.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
 <a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
 </code></pre></div>
-<p><span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Code</strong> → <strong>Open it in the app</strong> writes this command
-for the view on screen, and names anything it leaves out. The link is the one
-<strong>Share</strong> → <strong>Link</strong> writes for the same reading and figure settings.
-Settings it leaves out keep the values the app has. It names the dataset, so a
-dataset you added opens only where it was added. A link carries no file: <code>render</code>'s
-input, output and <code>--stimulus-image</code> flags are refused, and
-<code>--show-stimulus-image</code> draws the dataset's own pages. <code>--match FIELD</code> opens the
+<p><span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Code</strong> → <strong>Open it in the app</strong> writes a command
+that opens the same view as <strong>Share</strong> → <strong>Link</strong>. It uses <code>--link-param</code> for
+settings such as a second reading or a title pattern. Repeat the flag for
+each setting, using plain text without URL encoding.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--link-param<span class="w"> </span><span class="nv">compare</span><span class="o">=</span>p08:t12<span class="w"> </span>--link-param<span class="w"> </span><span class="nv">layout</span><span class="o">=</span>Overlay
+</code></pre></div>
+<p>The generated command includes the link's version of the default settings.
+When you write a command without that version, omitted settings keep the
+values the app has. An imported dataset must already be in the app's list.
+A link carries no files. <code>open</code> refuses <code>render</code>'s input, output and
+<code>--stimulus-image</code> flags. <code>--show-stimulus-image</code> draws the dataset's own pages.</p>
+<p>To find readings by a shared field, <code>--match FIELD</code> opens the
 <strong>Comparisons</strong> tab on that match field, in Full: a column as the dataset names
 it, or <code>same_text</code> / <code>same_participant</code> (offered when the dataset maps a Text
 ID); <code>--match-view overlay</code> opens it
 with every match on one figure, and <code>--match-columns 3</code> lays the grid out three
-panels to a row. <code>--trial-summary-fields participant_id,@fixation_count</code> picks the
+panels to a row, and <code>--match-selected</code> draws the selected trial as its first
+panel. <code>--trial-summary-fields participant_id,@fixation_count</code> picks the
 trial summary's fields, in order (<code>--trial-summary-fields-json '[]'</code> hides it).
 In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="../api/#scanpath_studio.api.app_link"><code>app_link</code></a>.</p>
@@ -7583,6 +7613,12 @@ In Python, use
 <td>Open the replay of the reading.</td>
 </tr>
 <tr>
+<td><code>--link-param</code></td>
+<td><code>NAME=VALUE</code></td>
+<td>—</td>
+<td>An additional Share link parameter, e.g. <code>--link-param</code> compare=p08:t12 for a second scanpath. Repeat for other parameters. Use plain text without URL encoding.</td>
+</tr>
+<tr>
 <td><code>--match</code></td>
 <td><code>FIELD</code></td>
 <td>—</td>
@@ -7599,6 +7635,12 @@ In Python, use
 <td><code>N</code></td>
 <td>—</td>
 <td>Panels per row in the Comparisons grid for <code>--match</code>, 1 to 4.</td>
+</tr>
+<tr>
+<td><code>--match-selected</code><br><code>--no-match-selected</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the selected trial as the first panel of the Comparisons grid for <code>--match</code>, before the trials that match it (off by default).</td>
 </tr>
 <tr>
 <td><code>--trial-summary-fields</code></td>
@@ -7657,9 +7699,9 @@ file is in the dataset. Trials, fixations and words the dataset does not have ar
 listed and left out; on a public corpus or a hand-drawn sample, which are not
 loaded to check, everything in the file is saved. If the app is open, reload its
 browser tab to see the new ones.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--table<span class="w"> </span>fixations<span class="w"> </span>-o<span class="w"> </span>fixations.csv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--table<span class="w"> </span>fixations<span class="w"> </span>-o<span class="w"> </span>fixations.csv
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.read_annotations"><code>read_annotations</code></a>.</p>
@@ -7768,10 +7810,10 @@ compressed copy of the files a dataset was added from where it keeps one
 (<a href="../guides/loading-data/#manage-datasets">which keep one</a>), column
 mappings, view settings, saved designs, metadata tables and annotations.
 <code>cache</code> shows what is stored and can delete it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7835,8 +7877,8 @@ app closed.</p>
 <p><code>version</code> says which build this is and how it was installed. <code>--check</code> also
 asks GitHub whether a newer release is out and says how to update your install.
 Only <code>--check</code> uses the network.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7872,9 +7914,9 @@ app, open <strong><span class="sps-icon" data-icon="help" aria-hidden="true"></s
 <h2 id="cite">cite<a class="headerlink" href="#cite" title="Permanent link">&para;</a></h2>
 <p><code>cite</code> prints how to cite Scanpath Studio. <code>--corpus</code> adds the citation of the
 public corpus you used.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7895,7 +7937,7 @@ public corpus you used.</p>
 </tr>
 <tr>
 <td><code>--corpus</code></td>
-<td><code>potec</code>, <code>onestop</code></td>
+<td><code>potec</code>, <code>onestop</code>, <code>meco</code>, <code>meco_l2_wave2</code></td>
 <td>—</td>
 <td>Add this public corpus's citation after the software's.</td>
 </tr>

@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.2</strong>
+      <strong>Stable documentation &middot; v0.55.3</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1782,6 +1782,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#videos-of-many-trials" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Videos of many trials
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#code-for-a-bundle" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2639,6 +2650,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#videos-of-many-trials" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Videos of many trials
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#code-for-a-bundle" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2768,7 +2790,7 @@
 <td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Saved figures</strong></td>
 </tr>
 <tr>
-<td>Export many trials and their tables</td>
+<td>Export many trials' figures, replay videos and tables</td>
 <td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong></td>
 </tr>
 <tr>
@@ -2851,13 +2873,16 @@ own size. To edit the layers in a vector editor,
 save each layer to a separate file with <code>save_figure_layers</code> or
 <code>render --separable-layers</code>. In the app's export bundle, this is
 <strong>Layers as separate files</strong>.</p>
-<p>To open the app on the view instead, choose <strong>Open it in the app</strong> under
-<strong>Code</strong>. The command starts the app if it isn't running, and the Python code
-opens the view in an app that is. Change the participant and trial to go
-through readings from a script. The compact code lists the settings you
-changed, and <strong>Show every option</strong> sets the others too. The code opens a dataset by
-name, so an imported dataset has to be in the app's list. A comparison opens as
-scanpath A alone; share it as a <strong>Link</strong> instead. See
+<p>Choose <strong>Code</strong> → <strong>Open it in the app</strong> to reopen the same view as
+<strong>Share</strong> → <strong>Link</strong>. A comparison keeps the readings, screens, labels and
+layout that the link carries, along with the title, caption and font.
+The command starts the app if needed. The Python code opens the view in a
+running app.</p>
+<p>Edit the participant and trial to step through readings from a script.
+The compact code uses the link's version of the default settings.
+<strong>Show every option</strong> lists those settings individually. Both versions
+need the same data. For an imported dataset, send the files and the setup
+file from <strong>Edit dataset</strong> so the recipient can add it to their app. See
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="../../api/#scanpath_studio.api.app_link"><code>app_link</code></a> and <a href="../../cli/#open"><code>open</code></a>.</p>
 <h2 id="batch-pattern">Batch export<a class="headerlink" href="#batch-pattern" title="Permanent link">&para;</a></h2>
 <p>In the app, <strong>Export bundle</strong> → <strong>Trials to include</strong> picks the trials:
@@ -2872,8 +2897,8 @@ includes notes on those screens and their parent trials.</p>
 <p>When you export all screens, rows with no Screen ID are included once in the
 trial’s tables. Selecting specific screens includes only rows assigned to those
 screens. A screen with raw gaze alone has its own sample table.</p>
-<p>If a figure fails, the download includes the files that succeeded. With the same data
-and settings still open, choose <strong>Retry failed figure files</strong>. The app retries each
+<p>If a figure or video fails, the download includes the files that succeeded. With the same data
+and settings still open, choose <strong>Retry failed files</strong>. The app retries each
 missing format or layer and keeps the successful files. If it could not split a figure
 into layers, it tries that step again. Check <code>index.csv</code> for any files that still failed.
 Stopping a retry leaves the previous download available.</p>
@@ -2881,6 +2906,27 @@ Stopping a retry leaves the previous download available.</p>
 the working directory to the extracted bundle and run <code>source("read_csv.R")</code>
 with the jsonlite package installed. The example preserves reader IDs such as
 <code>01</code> and <code>1</code> as text. A blank measurement becomes <code>NA</code> and zero stays zero.</p>
+<h3 id="videos-of-many-trials">Videos of many trials<a class="headerlink" href="#videos-of-many-trials" title="Permanent link">&para;</a></h3>
+<p>Under <strong>Export bundle</strong> → <strong>Videos</strong>, choose <strong>MP4</strong>, <strong>GIF</strong> or both to add a video of
+each trial's replay, <code>replay.mp4</code> or <code>replay.gif</code>, beside its figures. A trial with
+several screens gets one video per screen; use <strong>Screens</strong> to export only some of them.
+To export videos alone, clear the formats under <strong>Figures</strong>.</p>
+<p>The videos play with the <strong>Playback settings</strong> in <strong>Plot controls</strong>: the speed, the
+trail, the spotlight and the frame timing. Turn on <strong>Playback</strong> to change them.
+<strong>Resolution</strong> and <strong>Frame cap</strong> work as they do for
+<a href="#replays-as-gif-or-mp4">one replay</a>. Creating videos requires Chrome, Chromium or Edge.</p>
+<p>Each frame is drawn separately, so videos take much longer than figures. The panel
+estimates the time before you start and counts frames while it works. For a quicker
+export, choose fewer trials or a coarser <strong>Smoothness</strong>.
+On a server that other people can reach, such as the web application, the videos of one
+export can take at most about 15 minutes by that estimate.</p>
+<p>A trial that can't be replayed has no video, and <code>index.csv</code> gives the reason. A trial
+without recorded start times is replayed at estimated ones only if you chose <strong>Replay
+with estimated times</strong> for the replay on screen; <code>index.csv</code> then says so.</p>
+<p>From Python, set <code>include_mp4</code> or <code>include_gif</code> in <code>ExportOptions</code> and pass the
+playback options to <code>export_bundle</code>. From the CLI, add <code>mp4</code> or <code>gif</code> to
+<code>export --formats</code>. Both draw every frame unless you set <code>video_frame_cap</code> or
+<code>--frame-cap</code>.</p>
 <h3 id="code-for-a-bundle">Code for a bundle<a class="headerlink" href="#code-for-a-bundle" title="Permanent link">&para;</a></h3>
 <p>To export the same bundle from a script, open <strong>Code for this bundle</strong> under
 <strong>Preview bundle contents</strong> and copy the Python or CLI code. It holds the

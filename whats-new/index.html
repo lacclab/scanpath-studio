@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.2</strong>
+      <strong>Stable documentation &middot; v0.55.3</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2401,15 +2401,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#exec-21--release-v0552" class="md-nav__link">
+  <a href="#exec-21--release-v0553" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Release v0.55.2
+        Release v0.55.3
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Release v0.55.2">
+    <nav class="md-nav" aria-label="Release v0.55.3">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2435,10 +2435,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--changed" class="md-nav__link">
+  <a href="#exec-21--fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Changed
+        Fixed
       
     </span>
   </a>
@@ -2512,15 +2512,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#exec-21--release-v0552" class="md-nav__link">
+  <a href="#exec-21--release-v0553" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Release v0.55.2
+        Release v0.55.3
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Release v0.55.2">
+    <nav class="md-nav" aria-label="Release v0.55.3">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2546,10 +2546,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--changed" class="md-nav__link">
+  <a href="#exec-21--fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Changed
+        Fixed
       
     </span>
   </a>
@@ -2590,27 +2590,26 @@
 
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
-<p><h2 id="exec-21--release-v0552">Release v0.55.2<a class="headerlink" href="#exec-21--release-v0552" title="Permanent link">&para;</a></h2>
+<p><h2 id="exec-21--release-v0553">Release v0.55.3<a class="headerlink" href="#exec-21--release-v0553" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>
-<p><strong>A spotlight on the current gaze.</strong> In a replay, tick Playback settings → Current gaze → Spotlight → <strong>Shade the rest</strong> to shade the whole screen except a circle around where the reader is looking. The rest of the Playback settings menu is now sorted into groups.</p>
-<p><img alt="A replay paused partway through a paragraph, with the screen shaded except for a white circle around the current fixation" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/_github/release-highlights/gaze-spotlight.png"></p>
-<p><strong>Arrows at the end of each saccade.</strong> Under Saccades, tick <strong>Direction arrows</strong>, then set Line and arrow appearance → Arrows → <strong>Position</strong> to <strong>End</strong>. Each arrow then touches the fixation that the saccade lands on.</p>
-<p><img alt="A scanpath over a paragraph with an arrowhead at the end of every saccade, touching the fixation it lands on" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/_github/release-highlights/arrows-at-the-end.png"></p>
-<p><strong>Charts without error bars.</strong> In Corpus Analysis, set <strong>Spread</strong> or <strong>Error bars</strong> to <strong>None</strong> to draw the values alone.</p>
-<p><strong>New places and names.</strong> Saved figures are now under Scanpath View → <strong>Export</strong>, and Data Management → <strong>Dataset library</strong> shows what is saved and how much space it takes. The Animation preset is called <strong>Replay</strong>, and Favorite is called <strong>Star</strong>. Links and settings files work as before, but a script that reads the <code>favorite</code> column of an annotations table needs the new name, <code>star</code>.</p>
+<p><strong>Replay videos of many trials at once.</strong> Under Scanpath View → Export → <strong>Export bundle</strong>, choose <strong>MP4</strong> or <strong>GIF</strong> under <strong>Videos</strong> to put a video of each trial's replay in the ZIP. The videos follow your Playback settings, and the panel says about how long they will take.</p>
+<p><img alt="The Export bundle panel set to all trials of one participant, with MP4 chosen under Videos above its Resolution and Frame cap" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/20daab78cdd13a6aa9555049aa79baa1bf6f0586/_github/release-highlights/videos-in-bundle.png"></p>
+<p><strong>The selected trial beside its matches.</strong> Under Scanpath View → <strong>Comparisons</strong>, tick <strong>Show selected trial</strong> to draw the trial you are looking at as the first panel of the grid.</p>
+<p><img alt="Comparisons with Show selected trial ticked: two readings of the same paragraph side by side, the first one marked as selected" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/20daab78cdd13a6aa9555049aa79baa1bf6f0586/_github/release-highlights/selected-trial-in-grid.png"></p>
+<p><strong>MECO as a public dataset.</strong> Next to Select dataset, choose <strong>+</strong> → <strong>Open a public dataset</strong> to open the two waves of MECO L2, the second-language part of the Multilingual Eye-movement Corpus: 1,205 participants who all read the same 12 English texts. MECO publishes no word positions, so the app shows the recorded fixations without the text.</p>
+<p><strong>Code that reopens the whole view.</strong> Under <strong>Share</strong> → Code → <strong>Open it in the app</strong>, the Python code and the command now open the same view as the shared link, including compared readings, labels, title and font. Settings without an argument of their own go in <code>link_params</code> in Python, or <code>--link-param</code> on the command line.</p>
 <h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
 <ul>
-<li>The replay can shade the whole screen except a circle around the current gaze (Playback settings → Current gaze → Spotlight), on every surface: <code>gaze_spotlight</code>, <code>spotlight_size</code> and <code>spotlight_shade</code> in a link and in Python, <code>--gaze-spotlight</code>, <code>--spotlight-size</code> and <code>--spotlight-shade</code> on the command line.</li>
-<li>Direction arrows can sit at the end of each saccade, touching the fixation it lands on, instead of at its middle: Saccades → Line and arrow appearance → Arrows → Position, <code>render --saccade-arrow-position end</code>, <code>saccade_arrow_position="End"</code> in Python.</li>
-<li>In Corpus Analysis, Spread and Error bars can be set to None, which draws a chart without its band or error bars, and Group trend and Fixation duration over time have a Spread menu.</li>
+<li>MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts. It shows the recorded fixations without the text, because MECO publishes no word positions (<code>load_meco</code>, <code>render --meco</code> with <code>--meco-release</code>, <code>cite --corpus meco</code> or <code>meco_l2_wave2</code>).</li>
+<li>Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick <strong>Show selected trial</strong>, or use <code>match_selected=1</code> in a link, <code>scanpath-studio open --match-selected</code> or <code>app_link(match_selected=True)</code>.</li>
+<li>Export many trials' replays as videos: under Export bundle, choose MP4 or GIF for a video of each trial in the ZIP, made with your Playback settings. Also <code>ExportOptions(include_mp4=True)</code> and <code>scanpath-studio export --formats mp4</code>.</li>
 </ul>
-<h3 id="exec-21--changed">Changed<a class="headerlink" href="#exec-21--changed" title="Permanent link">&para;</a></h3>
+<h3 id="exec-21--fixed">Fixed<a class="headerlink" href="#exec-21--fixed" title="Permanent link">&para;</a></h3>
 <ul>
-<li>The Playback settings menu is grouped (current gaze, earlier fixations, raw gaze, timing), and each tick box shares its row with its amount, which is grayed while the box is off.</li>
-<li>Data Management has two tabs: the Dataset library now also shows the space each dataset takes on this computer, deletes a public dataset's download from its row (all of OneStop's at once, or one reading regime), and says under the table whether your work is saved, in place of the separate Saved work tab.</li>
-<li>The import form's Fixations, Words and Raw gaze rows no longer explain what a row of the table is; until a file is in, they say only what the table needs.</li>
-<li>Saved figures moved from Data Management to Scanpath View → Export, under Prepare figure for export; the list shows a figure as soon as you save it, and opens without a dataset too.</li>
-<li>The Animation preset is now called Replay, and Favorite on a trial is now Star. Share links and settings files are unchanged. A saved replay's file name starts with <code>replay_</code> instead of <code>animation_</code>. An annotations table (<code>read_annotations</code>, a CSV export) names its column <code>star</code> instead of <code>favorite</code>; tables with a <code>favorite</code> column can still be imported.</li>
+<li>A fixations table whose true/false column, such as a blink flag, is empty in every row no longer fails to load.</li>
+<li>Overlay in Comparisons keeps the text at its true size when the plot is cropped to it, instead of drawing it too large with its words running together, and so does Compare when long names wrap its legend.</li>
+<li>A compared reading from another dataset without a Words table is now labeled with its text, as the first reading is.</li>
+<li>Share → Code → Open it in the app now restores the same view as a shared link, including compared readings, screens, labels, layout, title, caption and font.</li>
 </ul>
 </p>
 <p><a href="https://github.com/lacclab/scanpath-studio/releases">Browse earlier releases on GitHub</a></p>

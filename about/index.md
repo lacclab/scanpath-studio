@@ -13,7 +13,7 @@ In the app, **Help** → **About & citation** → **Citation** gives the APA ref
 Show BibTeX and APA
 
 ```
-@software{Shubi_Scanpath_Studio_2026,
+@software{Shubi_Scanpath_Studio_2027,
   author  = {Shubi, Omer and
              Grossman, Maya and
              Gruteke Klein, Keren and
@@ -24,15 +24,15 @@ Show BibTeX and APA
              J{\"a}ger, Lena and
              Berzak, Yevgeni},
   title   = {{Scanpath Studio}},
-  year    = {2026},
-  version = {0.55.2},
+  year    = {2027},
+  version = {0.55.3},
   doi     = {10.5281/zenodo.22933884},
   url     = {https://doi.org/10.5281/zenodo.22933884},
   license = {GPL-3.0-only},
 }
 ```
 
-Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.55.2) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2027). *Scanpath Studio* (Version 0.55.3) [Computer software]. https://doi.org/10.5281/zenodo.22933884
 
 ## License
 

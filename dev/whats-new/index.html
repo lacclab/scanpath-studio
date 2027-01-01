@@ -2664,7 +2664,7 @@
 <p><h2 id="exec-21--in-development">In development<a class="headerlink" href="#exec-21--in-development" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
 <ul>
-<li>MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts (<code>load_meco</code>, <code>render --meco</code> with <code>--meco-release</code>, <code>cite --corpus meco</code> or <code>meco_l2_wave2</code>).</li>
+<li>MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts. It shows the recorded fixations without the text, because MECO publishes no word positions (<code>load_meco</code>, <code>render --meco</code> with <code>--meco-release</code>, <code>cite --corpus meco</code> or <code>meco_l2_wave2</code>).</li>
 <li>Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick <strong>Show selected trial</strong>, or use <code>match_selected=1</code> in a link, <code>scanpath-studio open --match-selected</code> or <code>app_link(match_selected=True)</code>.</li>
 <li>Export many trials' replays as videos: under Export bundle, choose MP4 or GIF for a video of each trial in the ZIP, made with your Playback settings. Also <code>ExportOptions(include_mp4=True)</code> and <code>scanpath-studio export --formats mp4</code>.</li>
 </ul>
@@ -2672,6 +2672,7 @@
 <ul>
 <li>A fixations table whose true/false column, such as a blink flag, is empty in every row no longer fails to load.</li>
 <li>Overlay in Comparisons keeps the text at its true size when the plot is cropped to it, instead of drawing it too large with its words running together, and so does Compare when long names wrap its legend.</li>
+<li>A compared reading from another dataset without a Words table is now labeled with its text, as the first reading is.</li>
 </ul>
 <h2 id="exec-21--release-v0552">Release v0.55.2<a class="headerlink" href="#exec-21--release-v0552" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>

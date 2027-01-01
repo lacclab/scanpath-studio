@@ -635,24 +635,24 @@ load_meco(
 
 Load a wave of MECO's second-language reading data (MECO L2), ready to plot.
 
-A participant is MECO's `uniform_id` (`"du_10"`), its lab's code and a number. The code is also in the fixations' `lang`. The participants of `en` (wave 1) and `en_uk` (wave 2) are native readers of English, all others read it as a second language. All read the same 12 English texts, `"1"` to `"12"`, though a lab can have line breaks and letter sizes of its own. A trial is one participant's reading of one, `<participant>-<text>` (`"du_10-1"`).
+A participant is MECO's `uniform_id` (`"du_10"`), its lab's code and a number. The code is also in the fixations' `lang`. The participants of `en` (wave 1) and `en_uk` (wave 2) are native readers of English, all others read it as a second language. All read the same 12 English texts, `"1"` to `"12"`. A trial is one participant's reading of one, `<participant>-<text>` (`"du_10-1"`).
 
-MECO has no table of word positions. The word boxes are worked out from its fixation report, which gives the screen position of every fixation, the letter MECO's analysis assigned it to and the middle of each line. The report has neither letters nor lines for the Beijing lab of wave 2 (`ch_s`), so its 355 trials have fixations but no words or measures. Reading measures are MECO's own, which it publishes for 4,765 of the 6,501 trials of wave 1 and 5,262 of the other 7,400 of wave 2. Fixations are where they were recorded.
+Fixations are where they were recorded. MECO publishes no positions of its words, so the words table is empty and a figure shows the fixations without the text. The word and line MECO's analysis assigned each fixation to are kept as `ia` and `assigned_line`. The report has no lines for the Beijing lab of wave 2 (`ch_s`).
 
-Texts fit a 1920×1080 screen, the monitor of most labs. Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering. The Russian lab of wave 1 (`ru`) had one of 1600×1024.
+The screen was 1920×1080 in most labs. Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering. The papers list 1600×1024 for `ru` in wave 1 and, in wave 2, 1600×1024 for `ba`, 1280×1024 for `ge_zu` and `se`, and 1024×768 for `ch_s`. Part of the recorded fixations of `ba`, `se` and `ch_s` lie outside those.
 
 Parameters:
 
-- **`root`** (`str | Path`) – The folder holding MECO's fixation and word reports, or to download them into. Both waves can share it.
+- **`root`** (`str | Path`) – The folder holding MECO's fixation report, or to download it into. Both waves can share it.
 - **`release`** (`str`, default: `_DEFAULT_RELEASE` ) – "l2_wave1" or "l2_wave2".
-- **`download`** (`bool`, default: `False` ) – Fetch the wave's reports on first use, 37 or 44 MB.
+- **`download`** (`bool`, default: `False` ) – Fetch the wave's report on first use, 31 or 37 MB.
 - **`names`** (`str`, default: `'source'` ) – "source" for popEye's column names, "canonical" for the internal ones (see api.load_scanpath_data).
 
 Returns:
 
 - **`A`** ( `ScanpathData` ) – class:~scanpath_studio.api.ScanpathData: the normalized
 - `ScanpathData` – (words, fixations) frames, with .column_names mapping the
-- `ScanpathData` – dataset's own column names.
+- `ScanpathData` – dataset's own column names. words has no rows.
 
 Examples:
 

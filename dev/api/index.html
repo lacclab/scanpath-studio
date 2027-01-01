@@ -6813,19 +6813,18 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 <p>A participant is MECO's <code>uniform_id</code> (<code>"du_10"</code>), its lab's code and a number. The
 code is also in the fixations' <code>lang</code>. The participants of <code>en</code> (wave 1) and
 <code>en_uk</code> (wave 2) are native readers of English, all others read it as a second
-language. All read the same 12 English texts, <code>"1"</code> to <code>"12"</code>, though a lab can
-have line breaks and letter sizes of its own. A trial is one participant's reading of
-one, <code>&lt;participant&gt;-&lt;text&gt;</code> (<code>"du_10-1"</code>).</p>
-<p>MECO has no table of word positions. The word boxes are worked out from its fixation
-report, which gives the screen position of every fixation, the letter MECO's analysis
-assigned it to and the middle of each line. The report has neither letters nor lines
-for the Beijing lab of wave 2 (<code>ch_s</code>), so its 355 trials have fixations but no
-words or measures. Reading measures are MECO's own, which it publishes for 4,765 of
-the 6,501 trials of wave 1 and 5,262 of the other 7,400 of wave 2. Fixations are
-where they were recorded.</p>
-<p>Texts fit a 1920×1080 screen, the monitor of most labs. Pass that as <code>canvas_size</code>
-to <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> for true-to-scale rendering.
-The Russian lab of wave 1 (<code>ru</code>) had one of 1600×1024.</p>
+language. All read the same 12 English texts, <code>"1"</code> to <code>"12"</code>. A trial is one
+participant's reading of one, <code>&lt;participant&gt;-&lt;text&gt;</code> (<code>"du_10-1"</code>).</p>
+<p>Fixations are where they were recorded. MECO publishes no positions of its words, so
+the words table is empty and a figure shows the fixations without the text. The word
+and line MECO's analysis assigned each fixation to are kept as <code>ia</code> and
+<code>assigned_line</code>.
+The report has no lines for the Beijing lab of wave 2 (<code>ch_s</code>).</p>
+<p>The screen was 1920×1080 in most labs. Pass that as <code>canvas_size</code> to
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_scanpath&lt;/span&gt;" href="#scanpath_studio.api.plot_scanpath"><code>plot_scanpath</code></a> for true-to-scale rendering. The
+papers list 1600×1024 for <code>ru</code> in wave 1 and, in wave 2, 1600×1024 for <code>ba</code>,
+1280×1024 for <code>ge_zu</code> and <code>se</code>, and 1024×768 for <code>ch_s</code>. Part of the recorded
+fixations of <code>ba</code>, <code>se</code> and <code>ch_s</code> lie outside those.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -6835,8 +6834,8 @@ The Russian lab of wave 1 (<code>ru</code>) had one of 1600×1024.</p>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
           –
           <div class="doc-md-description">
-            <p>The folder holding MECO's fixation and word reports, or to download them
-into. Both waves can share it.</p>
+            <p>The folder holding MECO's fixation report, or to download it into. Both
+waves can share it.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6856,7 +6855,7 @@ into. Both waves can share it.</p>
 )
           –
           <div class="doc-md-description">
-            <p>Fetch the wave's reports on first use, 37 or 44 MB.</p>
+            <p>Fetch the wave's report on first use, 31 or 37 MB.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -6893,7 +6892,7 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
               <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
           –
           <div class="doc-md-description">
-            <p>dataset's own column names.</p>
+            <p>dataset's own column names. <code>words</code> has no rows.</p>
           </div>
         </li>
     </ul>

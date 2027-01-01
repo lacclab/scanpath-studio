@@ -1712,9 +1712,8 @@ def _render_group_definition(
         )
     # Independent filter sets.
     host.caption(
-        "Empty filters include all selected trials, even those in the other group."
-        if two_groups
-        else "Empty filters include all selected trials."
+        "A group with no filters includes all selected trials."
+        + (" Groups can overlap." if two_groups else "")
     )
     if two_groups:
         first, second = host.tabs(["Group A", "Group B"])

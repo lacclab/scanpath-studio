@@ -346,7 +346,7 @@ def reset_viz(page: Page) -> None:
     # The button opens a confirmation dialog. On a slow dataset the app may
     # not go idle before the dialog draws, so wait for the dialog itself
     # rather than for a quiet spell, and for it to close after confirming.
-    confirm = page.get_by_role("button", name="Reset it")
+    confirm = page.locator(".st-key-reset_viz_confirm button").first
     confirm.wait_for(state="visible", timeout=180_000)
     confirm.click()
     confirm.wait_for(state="hidden", timeout=180_000)

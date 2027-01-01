@@ -118,7 +118,8 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 | Subtab | Works when |
 | --- | --- |
 | Annotations | Star / tag / note a reading; it survives a dataset switch and comes back |
-| Stimulus & context | The text and its metadata for the reading |
+| Stimulus & context | Change the displayed fields, then use **Restore detected fields** to recover the defaults. |
+| More in Essentials | Each shortcut opens the selected tool in Full. Export bundle stays open while you edit the scope. |
 | Mark a phrase | In Full, select a highlighted span in AOIs, save the selected words, then find the mark in Stimulus & context and Word highlights. Check the reverse selection, including sorted rows and a gap. A matching reader sees the underline on a single static plot with visible words. Marks stay in this session and preserve every point. |
 | Comparisons | Full only; NLD similarity scores only with `SCANPATH_EXPERIMENTAL=1` |
 | Line assignment | Experimental only |

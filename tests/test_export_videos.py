@@ -302,6 +302,13 @@ def test_a_shared_server_limits_the_videos_of_one_export(monkeypatch):
     build = next(b for b in at.button if b.label == "Build export")
     assert build.disabled
     assert any("at most about 15 min" in warning.value for warning in at.warning)
+    at.text_input(key=editor_key(at, "bulk_export_path_pattern")).set_value(
+        "{missing}/{artifact}.{ext}"
+    ).run()
+    assert not at.exception
+    assert any("Open Placeholders" in c.value for c in at.caption)
+    assert not any(c.value.startswith("Exports ") for c in at.caption)
+    assert any("at most about 15 min" in warning.value for warning in at.warning)
 
 
 def test_a_bundle_whose_videos_all_failed_is_an_error(browser, request_):

@@ -80,8 +80,8 @@ from ..figures.rail_settings import (
 )
 from ..figures.view_request import ViewRequest
 from ..shared import progress
-from ..shared.constants import GENERATED_SOURCES, computed_measures_enabled
-from ..shared.icons import ICONS
+from ..shared.constants import GENERATED_SOURCES, computed_measures_enabled, plural
+from ..shared.icons import ICONS, md_literal
 from ..shared.session_keys import (
     EXPORT_SELECTION,
     SELECTION_READING,
@@ -186,13 +186,11 @@ def _render_scope_picker(
             "All trials, ignoring filters" if label == "All" else label
         ),
         horizontal=True,
-        help="Pick the trials to export. *All trials, ignoring filters* also "
-        "includes trials the trial filters hide.",
         label_visibility="collapsed",
     )
     active = combos_all if label == "All" and combos_all is not None else combos
-    # The plan beside Build export counts only trials that have a selected
-    # screen. A count here, before Screens, can promise files we won't write.
+    # Both the scope summary and the build plan need the screen selection
+    # before counting trials.
     return _pick_scope(
         st,
         label,
@@ -374,8 +372,9 @@ def _render_naming_options(
     )
     heading, fields_slot = st.columns([4, 1], vertical_alignment="bottom")
     heading.markdown("### File naming")
+    field_menu = "Placeholders"
     with fields_slot.popover(
-        "Placeholders", help="The `{…}` fields the path pattern can use."
+        field_menu, help="The `{…}` fields the path pattern can use."
     ):
         st.markdown(available)
     path_pattern = _bundle_field(
@@ -386,7 +385,9 @@ def _render_naming_options(
         key=f"{key_prefix}_path_pattern",
         help="Path inside the ZIP. Use `/` for folders and `{…}` placeholders.",
     )
-    error = path_structure_error(path_pattern) or pattern_error(path_pattern, fields)
+    error = path_structure_error(path_pattern) or pattern_error(
+        path_pattern, fields, field_menu=field_menu
+    )
     if error:
         st.error(error)
         return ""
@@ -625,7 +626,12 @@ def render_export_options(
     st = st_module
     # No expander — the options are always displayed.
     with st.container():
-        st.markdown("### Trials to include")
+        scope_help = (
+            "Trial filters apply to every choice except *All trials, ignoring filters*."
+        )
+        if screen_options:
+            scope_help += " The screen selection applies to all choices."
+        st.markdown("### Trials to include", help=scope_help)
         # The whole-dataset choice lives inside the scope radio.
         scope = _render_scope_picker(
             st,
@@ -850,10 +856,12 @@ def _bundle_expander(*, editing: bool) -> ExpanderContainer | None:
         bundle = st.expander(
             "Export bundle", key="publication_bundle", on_change="rerun"
         )
-        if not bundle.open:
-            return None
-        return bundle
-    return st.expander("Export bundle")
+        return bundle if bundle.open else None
+    # Outside the editor, opening and folding the panel stays in the browser.
+    # A rerun just to fold it could interrupt a build.
+    return st.expander(
+        "Export bundle", expanded=st.session_state.get("publication_bundle", False)
+    )
 
 
 def bundle_figure_settings(
@@ -1167,7 +1175,7 @@ def _render_build_button(
     with run_col:
         nothing_ticked = not options.writes_anything()
         blocked = (
-            "Correct the file path pattern above."
+            "Correct the file path pattern above. Open Placeholders for the list of fields."
             if not options.path_pattern
             else "Choose at least one file to include."
             if nothing_ticked
@@ -1184,8 +1192,11 @@ def _render_build_button(
             help=blocked,
         )
         stop_slot = st.empty()
-    if plan is not None:
-        summary = describe_plan(plan, total_trials=total_trials)
+    if plan is None:
+        if blocked:
+            info_col.caption(blocked)
+    else:
+        summary = blocked or describe_plan(plan, total_trials=total_trials)
         if minutes:
             longest = (
                 f"{minutes} min" if minutes < 60 else format_duration(minutes * 60)
@@ -1746,6 +1757,30 @@ def _render_bundle_download(cache: dict[str, Any], status_slot: DeltaGenerator) 
         )
 
 
+def _selection_summary(
+    scope: Scope, counts: tuple[int, int], *, multipart: bool
+) -> str:
+    """The scope after the screen selection, using the build's own counts."""
+    trials, screens = counts
+    parts = [f"**{plural(trials, 'trial')}**"]
+    if multipart:
+        parts.append(f"**{plural(screens, 'screen')}**")
+    if (
+        isinstance(scope, OneTrial)
+        and scope.participant is not None
+        and scope.trial is not None
+    ):
+        parts.extend(
+            [
+                f"Participant {md_literal(scope.participant)}",
+                f"Trial {md_literal(scope.trial)}",
+            ]
+        )
+    elif isinstance(scope, AllTrials) and scope.ignore_filters:
+        parts.append("Trial filters ignored")
+    return " · ".join(parts)
+
+
 def render_bulk_export(
     filtered: ExportPool,
     whole: ExportPool,
@@ -1775,6 +1810,7 @@ def render_bulk_export(
             metadata_rows_for=_metadata_mod.pattern_rows,
         )
 
+    summary = st.container()
     options = render_export_options(
         st,
         filtered.combos,
@@ -1790,6 +1826,12 @@ def render_bulk_export(
     )
     active = whole if options.export_unfiltered else filtered
     counts = _bundle_unit_count(active, options)
+    if counts is not None:
+        summary.caption(
+            _selection_summary(options.scope, counts, multipart=bool(screen_options))
+        )
+    bundle = _bundle_request(active, spec, options)
+    _render_bundle_preview(bundle, options, active, (x_field, y_field))
     row = _render_build_button(
         options,
         active,
@@ -1798,8 +1840,6 @@ def render_bulk_export(
         replay_frames=int(spec.replay_settings.get("anim_max_frames") or 360),
     )
     _handle_interrupted_build(row)
-    bundle = _bundle_request(active, spec, options)
-    _render_bundle_preview(bundle, options, active, (x_field, y_field))
     _render_bundle_code(options, filtered, whole, spec)
     sig = (
         *active.keys,
@@ -1920,7 +1960,9 @@ def render_bundle(
     spec_for: Callable[[], BundleSpec],
 ) -> None:
     """Collect the expensive whole-dataset settings only for an open bundle panel."""
-    st.divider()
+    st.caption(
+        "For a ZIP of figures, videos, tables or settings, choose the trials in **Export bundle**."
+    )
     bundle = _bundle_expander(editing=editing)
     if bundle is None:
         return

@@ -349,8 +349,8 @@ def render_trial_annotations(
             key=scope_key,
             horizontal=True,
             help=(
-                "**Whole trial** applies the annotation to every screen of this trial. "
-                "**This screen** applies it only to the screen you are viewing."
+                "Whole-trial and screen annotations are separate. Switch scope "
+                "to see or edit the other set."
             ),
         )
         if scope == _SCOPE_SCREEN:
@@ -391,8 +391,18 @@ def render_trial_annotations(
             st.html(
                 f'<p role="status" aria-live="polite">{html.escape(receipt[2])}</p>'
             )
-        elif receipt:
+        else:
             st.session_state.pop(RECEIPT_KEY, None)
+            target = f"Participant **{md_literal(participant_id)}** · Trial **{md_literal(trial_id)}**"
+            if scoped_screen is not None:
+                st.caption(
+                    f"{target} · Screen **{md_literal(scoped_screen)}** only. "
+                    "Trial filters ignore screen annotations."
+                )
+            else:
+                st.caption(
+                    f"{target} · Changes apply to the whole trial in this session."
+                )
         # `label | field` rows, so the five stacked controls fit under the
         # plot without scrolling. Unlike most of the rail's checkboxes, this one
         # is split too: here the label column is the row spine every other
@@ -417,9 +427,9 @@ def render_trial_annotations(
             | set(_tags(entry))
             | set(st.session_state.get(tags_key, []))
         )
-        tags_help = "Select tags or add one."
+        tags_help = "Reuse a tag from this dataset or type a new one and press Enter. Remove a tag with its ×."
         label_col, tags_col, add_col = st.columns(
-            [PANEL_LABEL_W, 0.52, 0.28],
+            [PANEL_LABEL_W, 0.48, 0.32],
             gap="xsmall",
             vertical_alignment="center",
         )
@@ -433,6 +443,7 @@ def render_trial_annotations(
             options=options,
             key=tags_key,
             help=tags_help,
+            placeholder="Choose existing tags",
             label_visibility="collapsed",
             wrap=True,
             on_change=_save_entry_callback,
@@ -441,7 +452,7 @@ def render_trial_annotations(
         add_col.text_input(
             "Add a tag",
             key=newtag_key,
-            placeholder="Add a new tag",
+            placeholder="Type a tag and press Enter",
             on_change=_add_tag_callback,
             args=(tags_key, newtag_key, save_args),
             label_visibility="collapsed",
@@ -478,14 +489,14 @@ def render_trial_annotations(
             gap="xsmall",
         )
         pointer.caption(
-            "To export, import or delete this dataset's annotations, go to",
+            "Review, export or import annotations for this dataset",
             width="content",
         )
         pointer.button(
             "Data Management → Annotations",
             icon=ICONS["view_data"],
             key="annotation_open_data_annotations",
-            help="Open the Data Management page on its Annotations panel.",
+            help="Review annotated trials and screens, download a copy, import annotations or delete them.",
             on_click=open_dataset_panel,
             args=("Annotations",),
         )

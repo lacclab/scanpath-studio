@@ -95,12 +95,37 @@ class TestConvertedFields:
         assert note.proto.label_visibility.value == COLLAPSED
 
         add_tag = at.text_input(key="annotrial_newtag_" + _SLUG)
-        assert add_tag.placeholder == "Add a new tag"
+        assert add_tag.placeholder == "Type a tag and press Enter"
+        assert "Review" in tags.options
+        add_tag.set_value("Check timing").run()
+        tags = at.multiselect(key="annotrial_tags_" + _SLUG)
+        assert not tags.disabled
+        assert tags.value == ["Check timing"]
+        assert at.text_input(key="annotrial_newtag_" + _SLUG).value == ""
         assert add_tag.proto.label_visibility.value == COLLAPSED
 
         rendered = _labels(at)
         assert any(">Tags</span>" in label for label in rendered)
         assert any(">Notes</span>" in label for label in rendered)
+
+    def test_annotation_scope_identifies_the_target_before_editing(self):
+        def app():
+            from scanpath_studio.ui.annotations_ui import render_trial_annotations
+
+            render_trial_annotations("p1", "t1", screen_id="Title", bare=True)
+
+        at = AppTest.from_function(app).run()
+        assert not at.exception
+        assert any(
+            "Participant **p1** · Trial **t1**" in c.value and "whole trial" in c.value
+            for c in at.caption
+        )
+        at.radio[0].set_value("This screen").run()
+        assert not at.exception
+        assert any("Screen **Title** only" in c.value for c in at.caption)
+        assert any(
+            "Trial filters ignore screen annotations" in c.value for c in at.caption
+        )
 
     def test_a_shortened_title_keeps_the_full_label_and_says_so_on_hover(self):
         """`display` shortens what is *drawn*, never the accessible name.
@@ -179,7 +204,11 @@ class TestConvertedFields:
             "the section heading is the only visible scope label"
         )
         headings = " ".join(m.value for m in at.markdown)
-        assert "### Trials to include" in headings
+        scope_heading = next(
+            m for m in at.markdown if m.value == "### Trials to include"
+        )
+        assert "Trial filters apply" in scope_heading.proto.help
+        assert "screen selection" not in scope_heading.proto.help
         assert "### Figures" in headings
         assert "### File naming" in headings
         assert [p for p in at.get("popover") if p.proto.popover.label == "Placeholders"]

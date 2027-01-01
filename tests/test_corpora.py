@@ -81,6 +81,11 @@ def test_no_two_corpora_or_datasets_share_a_name():
 
 
 @EVERY_CORPUS
+def test_corpus_definitions_are_importable_by_name(corpus):
+    assert getattr(corpora, corpus.key.upper()) is corpus
+
+
+@EVERY_CORPUS
 def test_the_package_exports_the_loader(corpus):
     """A printed Python snippet calls ``sps.load_<key>``."""
     assert callable(getattr(sps, f"load_{corpus.key}"))
@@ -162,6 +167,8 @@ def test_its_snippets_load_the_same_dataset(corpus, dataset, loader_calls):
     argv = shlex.split(code.cli.replace("\\\n", " "))
     ours = argv[argv.index(f"--{corpus.key}") + 2 :]
     loaded = loader_calls(corpus, *_corpus_argv(corpus, ours))
+    assert stated.get("download", False) is corpus.downloads(dataset.options)
+    assert loaded.get("download") == stated.get("download")
     for keyword, value in dataset.options.items():
         assert stated[keyword] == value
         assert loaded[keyword] == value

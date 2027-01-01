@@ -1331,11 +1331,12 @@ def test_every_documented_api_function_is_importable_from_the_root():
     from pathlib import Path
 
     import scanpath_studio as sps
+    from scripts.docs_support import expand_corpus_loaders
 
     page = Path(__file__).resolve().parents[1] / "docs" / "api.md"
     documented = re.findall(
-        r"^::: scanpath_studio\.\w+\.(\w+)$",
-        page.read_text(encoding="utf-8"),
+        r"^::: scanpath_studio\.(?:\w+\.)+(\w+)$",
+        expand_corpus_loaders(page.read_text(encoding="utf-8")),
         re.MULTILINE,
     )
     assert documented

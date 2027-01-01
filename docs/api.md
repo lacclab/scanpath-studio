@@ -77,11 +77,7 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.dataio.datasets.download_sample_data
 
-::: scanpath_studio.dataio.potec.load_potec
-
-::: scanpath_studio.dataio.onestop.load_onestop
-
-::: scanpath_studio.dataio.meco.load_meco
+<!-- public-corpus-loaders -->
 
 ## Draw a scanpath
 

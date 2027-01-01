@@ -22,10 +22,11 @@ description: "Analyze an eye-tracking reading corpus: compare participants on on
 
 ## Before you start
 
-Open a dataset and set the trial filters for your question. Word-level views
-need [reading measures in the Words table](../../guides/loading-data/index.md#reading-measures);
-the sample data includes them. To compare participants on one text, their
-trials of that text must share one text ID.
+Open **Sample data** to follow the examples, or use a dataset with
+[reading measures in the Words table](../../guides/loading-data/index.md#reading-measures).
+In **Corpus Analysis**, check the counts beside the dataset name. **Edit filters**
+changes the trial selection here and in the Scanpath View. To compare readers
+on one passage, map the same **Text ID** for each reading of it.
 
 Choose **Texts** to compare passages or **Participants** to compare readers.
 Under **Spread**, choose **Range**, **SD** or **None**. Select a dot to see its mean,

@@ -20,7 +20,7 @@ print(gallery_figure("title-caption-legend"))
 
 === "In the app"
 
-    1. Open your data in the :material/route: **Scanpath View** and pick a trial in **Select trial**.
+    1. In the :material/route: **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
     2. In :material/arrow_outward: **Saccades** → **Color**, choose **By type**.
     3. In :material/aspect_ratio: **Figure** → **Title & labels**, tick **Show title** and **Show caption**. Enter a title for your reading and a caption that explains the markers and colors. Under **Text size and color**, set each size, here 34 px and 20 px.
     4. Under **Legends**, tick **Show** for **Fixation sizes**. Open **Legend position and style** and set **Saccade types** to **Right, outside** and **Fixation sizes** to **Bottom right, outside**, both with text size 18.

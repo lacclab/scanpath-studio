@@ -11119,7 +11119,10 @@ code that rebuilds the figure on screen. Paste it into a notebook or a terminal
 to get the same figure. <code>figure_code</code> writes the same code without the app, and
 <code>render --print-code</code> prints it for a <code>render</code> command you already have.
 <strong>Open it in the app</strong>, on the same tab, shows the
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="#scanpath_studio.api.app_link"><code>app_link</code></a> call that opens the view in the app.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="#scanpath_studio.api.app_link"><code>app_link</code></a> call for the same view as <strong>Share</strong> →
+<strong>Link</strong>. The call keeps the reading and figure options editable. Its
+<code>link_params</code> dictionary carries additional settings such as the compared
+readings, their screens and the title pattern.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">print</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">sps</span><span class="o">.</span><span class="n">figure_code</span><span class="p">(</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>        <span class="n">participant</span><span class="o">=</span><span class="s2">"l7_183"</span><span class="p">,</span>
@@ -13446,6 +13449,7 @@ again.</p>
 <a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
 <a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="p">)</span>
 <a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">pair</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">link_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"compare"</span><span class="p">:</span> <span class="s2">"p08:t12"</span><span class="p">})</span>
 </code></pre></div>
 
 
@@ -13836,10 +13840,11 @@ added are not saved, as when two tabs change the same saved work.</p>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">match_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">match_selected</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">trial_summary_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="o">**</span><span class="n">figure_options</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">link_params</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="o">**</span><span class="n">figure_options</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -13856,9 +13861,11 @@ app has itself: the sample data or a public corpus, named as its list shows
 it. The same as <code>scanpath-studio open --print</code>.</p>
 <p>For a dataset saved on this computer the link also carries its share ID and
 a digest of its tables, as Share's does, so the app checks it is the same
-data; its tables are read to compute it. Settings the link leaves out keep
-the values the app has. A link whose dataset the app doesn't have opens
-nothing from it, and says which dataset is missing.</p>
+data. A script reads the saved tables to compute the digest. The
+versioned links from <strong>Share → Code</strong> already carry the sender's
+dataset reference, exact reading IDs and the defaults for omitted
+settings. Without a version, omitted settings keep their values in the
+app. The app reports a missing dataset when it opens the link.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -13989,6 +13996,21 @@ lacks is left out.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>link_params</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Mapping&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping">Mapping</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Additional <strong>Share → Link</strong> parameters as unescaped
+strings. <strong>Share → Code</strong> fills these in, including the version
+of the defaults and any explicitly compared readings. For example,
+<code>{"compare": "p08:t12", "cmp_screen": "Questions"}</code> adds a
+second reading from this dataset. Use <code>match</code> for the separate
+Comparisons subtab. Named figure options take precedence.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>illustration</code></b>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>, default:
                   <code>False</code>
@@ -14028,8 +14050,8 @@ value, except where it is a choice of its own (<code>heatmap_metric</code>
 counts fixations, <code>fixation_flags</code> turns them off). A link carries
 no file, so <code>stimulus_image</code> and its size and origin are
 refused (<code>show_stimulus_image=True</code> draws the dataset's own
-pages), and no <code>title</code> or <code>caption</code>, which the app writes from
-its own patterns.</p>
+pages). The app takes title and caption patterns in <code>link_params</code>
+instead of literal <code>title</code> and <code>caption</code> options.</p>
           </div>
         </li>
     </ul>
@@ -14062,8 +14084,10 @@ its own patterns.</p>
             –
           <div class="doc-md-description">
             <p>An empty dataset name or <code>match</code>, a screen without a
-trial, a port outside 1–65535, or a value the app would ignore or
-clamp.</p>
+trial, a port outside 1–65535, an unknown link parameter or a
+setting the app would ignore or clamp. For a versioned Share
+link the app checks the settings as it opens the view and warns
+about each invalid value.</p>
           </div>
         </li>
     </ul>

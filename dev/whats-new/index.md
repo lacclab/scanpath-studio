@@ -13,6 +13,7 @@
 - A fixations table whose true/false column, such as a blink flag, is empty in every row no longer fails to load.
 - Overlay in Comparisons keeps the text at its true size when the plot is cropped to it, instead of drawing it too large with its words running together, and so does Compare when long names wrap its legend.
 - A compared reading from another dataset without a Words table is now labeled with its text, as the first reading is.
+- Share → Code → Open it in the app now restores the same view as a shared link, including compared readings, screens, labels, layout, title, caption and font.
 
 ## Release v0.55.2
 

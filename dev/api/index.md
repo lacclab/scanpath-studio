@@ -1671,7 +1671,7 @@ Every option not listed here changes all four views.
 
 ## Reproduce a figure in code
 
-The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call that opens the view in the app.
+The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call for the same view as **Share** → **Link**. The call keeps the reading and figure options editable. Its `link_params` dictionary carries additional settings such as the compared readings, their screens and the title pattern.
 
 ```
 print(
@@ -2303,6 +2303,7 @@ sps.add_dataset(
     canvas_size=(1920, 1080),
 )
 url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
+pair = sps.app_link("Pilot 3", "p07", "t12", link_params={"compare": "p08:t12"})
 ```
 
 ### add_dataset
@@ -2409,6 +2410,7 @@ app_link(
     match_columns=None,
     match_selected=None,
     trial_summary_fields=None,
+    link_params=None,
     illustration=False,
     eye=None,
     **figure_options,
@@ -2419,7 +2421,7 @@ A link that opens the local app on a dataset, a reading and a figure.
 
 The link names the dataset as the app's dataset list shows it, the reading by its participant and trial IDs, and the figure by the options plot_scanpath takes, written as 🔗 **Share → Link** writes the same view. Open it in a browser while the app runs on this computer (`scanpath-studio` serves it at `localhost:8501`), or let `scanpath-studio open` start the app and open it. The dataset is one added in the app or with add_dataset, or one the app has itself: the sample data or a public corpus, named as its list shows it. The same as `scanpath-studio open --print`.
 
-For a dataset saved on this computer the link also carries its share ID and a digest of its tables, as Share's does, so the app checks it is the same data; its tables are read to compute it. Settings the link leaves out keep the values the app has. A link whose dataset the app doesn't have opens nothing from it, and says which dataset is missing.
+For a dataset saved on this computer the link also carries its share ID and a digest of its tables, as Share's does, so the app checks it is the same data. A script reads the saved tables to compute the digest. The versioned links from **Share → Code** already carry the sender's dataset reference, exact reading IDs and the defaults for omitted settings. Without a version, omitted settings keep their values in the app. The app reports a missing dataset when it opens the link.
 
 Parameters:
 
@@ -2434,9 +2436,10 @@ Parameters:
 - **`match_columns`** (`int | None`, default: `None` ) – Panels per row in the Comparisons grid for match, 1 to 4 (its Columns).
 - **`match_selected`** (`bool | None`, default: `None` ) – Whether the Comparisons grid for match draws the selected trial as its first panel, before the trials that match it (its Show selected trial, off by default).
 - **`trial_summary_fields`** (`Sequence[str] | None`, default: `None` ) – The fields the trial summary above the plot shows, in order, by the app's field names: canonical columns such as "participant_id" or "text_id", other columns as the dataset names them, and summary fields such as "@fixation_count". [] shows none. A field the dataset lacks is left out.
+- **`link_params`** (`Mapping[str, str] | None`, default: `None` ) – Additional Share → Link parameters as unescaped strings. Share → Code fills these in, including the version of the defaults and any explicitly compared readings. For example, {"compare": "p08:t12", "cmp_screen": "Questions"} adds a second reading from this dataset. Use match for the separate Comparisons subtab. Named figure options take precedence.
 - **`illustration`** (`bool`, default: `False` ) – The Illustration design, as plot_scanpath takes it; an option given beside it wins.
 - **`eye`** (`str | None`, default: `None` ) – One eye, "L" or "R", of a recording with both: the app's Eye filter (None or "Both" for every eye).
-- **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fixation_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, trail_fixations, trail_length, gaze_spotlight, spotlight_size, spotlight_shade, estimate_onsets, fixation_gap_ms, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so stimulus_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages), and no title or caption, which the app writes from its own patterns.
+- **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fixation_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, trail_fixations, trail_length, gaze_spotlight, spotlight_size, spotlight_shade, estimate_onsets, fixation_gap_ms, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so stimulus_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages). The app takes title and caption patterns in link_params instead of literal title and caption options.
 
 Returns:
 
@@ -2445,7 +2448,7 @@ Returns:
 Raises:
 
 - `TypeError` – An option a link can't carry, or no figure option at all. A match that is not a string.
-- `ValueError` – An empty dataset name or match, a screen without a trial, a port outside 1–65535, or a value the app would ignore or clamp.
+- `ValueError` – An empty dataset name or match, a screen without a trial, a port outside 1–65535, an unknown link parameter or a setting the app would ignore or clamp. For a versioned Share link the app checks the settings as it opens the view and warns about each invalid value.
 
 Examples:
 

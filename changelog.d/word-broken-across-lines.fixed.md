@@ -1,0 +1,1 @@
+A word whose box covers two lines, like the three words that PoTeC's texts b3, b4 and b5 break at a line end, no longer joins those lines into one. Line colors, saccade types and drift correction now see every line of these texts.

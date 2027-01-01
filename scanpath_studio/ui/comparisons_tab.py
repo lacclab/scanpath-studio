@@ -238,7 +238,7 @@ class _AlignmentPanels:
     screen: PanelScreen
     #: The rail's settings, pinned to a clean spatial view coloured by line.
     settings: dict[str, Any]
-    #: Each fixation's nearest line, which a panel counts its moves against.
+    #: Each fixation's line as loaded, which a panel counts its moves against.
     baseline: pd.Series
     show_connectors: bool
 
@@ -432,8 +432,8 @@ def render_alignment_comparison_tab(
             "fixation_flags": None,
             "color_by_line": True,
         },
-        # Naive baseline (nearest-line) to count how many fixations each
-        # algorithm moves relative to the current "color by line" behaviour.
+        # The lines "color by line" shows (the nearest, or the study's own for
+        # a fixation it moved), to count how many each algorithm changes.
         assign_fixation_lines(trial_fixations, trial_words),
         bool(show_connectors),
     )

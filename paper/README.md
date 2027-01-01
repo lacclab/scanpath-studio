@@ -55,7 +55,8 @@ word frequencies to the Zipf scale, and leaves out the words that wordfreq
 doesn't know from the frequency panel.
 
 The scripts for the public datasets look for their inputs relative to the working directory.
-From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two
+From the repository root, put the PoTeC checkout at `data/PoTeC/` (with its
+`fixations_uncorrected`, which hold the recorded positions) and the two
 ordinary-reading reports at these paths. Existing data directories can be
 linked into place.
 

@@ -555,7 +555,8 @@ def potec_root(tmp_path):
     aoi_dir = tmp_path / "stimuli" / "aoi_texts"
     word_dir = tmp_path / "stimuli" / "word_aoi_texts"
     scan_dir = tmp_path / "eyetracking_data" / "scanpaths"
-    for d in (aoi_dir, word_dir, scan_dir):
+    recorded_dir = tmp_path / "eyetracking_data" / "fixations_uncorrected"
+    for d in (aoi_dir, word_dir, scan_dir, recorded_dir):
         d.mkdir(parents=True)
 
     # text "Um null" — two words, char AOIs 1..7 (space belongs to no AOI in
@@ -589,9 +590,28 @@ def potec_root(tmp_path):
     words.to_csv(word_dir / "word_aoi_b0.tsv", sep="\t", index=False)
 
     for reader in (0, 1):
+        # The correction dropped the second recorded fixation and renumbered the
+        # rest, and moved the last one to another character.
+        pd.DataFrame(
+            {
+                "fixation_index": [1, 2, 3, 4],
+                "fixation_duration": [210, 80, 190, 250],
+                "aoi": ["2", ".", "5", "."],
+                "reader_id": [reader] * 4,
+                "item_id": ["b0"] * 4,
+                "fixation_position_x": [101.5, 900.0, 158.2, 84.0],
+                "fixation_position_y": [55.0, 700.0, 71.3, 130.4],
+            }
+        ).to_csv(
+            recorded_dir / f"reader{reader}_b0_uncorrected_fixations.tsv",
+            sep="\t",
+            index=False,
+        )
         pd.DataFrame(
             {
                 "fixation_index": [1, 2, 3],
+                "original_fixation_index": [1, 3, 4],
+                "is_fixation_adjusted": [False, False, True],
                 "fixation_duration": [210, 190, 250],
                 "line": [1, 1, 1],
                 "aoi": [2, 5, 1],  # chars m, u, U
@@ -613,11 +633,12 @@ def test_load_potec(potec_root):
     assert set(words["text"]) == {"Um", "null"}  # "null" must stay a string
     assert words["line_idx"].eq(1).all()
 
-    # fixation x/y reconstructed from the character AOI centers
+    # each fixation where it was recorded, also the one moved to another line
     reader0 = fixations[fixations["participant_id"] == "0"]
-    assert reader0["x"].tolist() == [104.0, 156.5, 86.5]
-    assert reader0["y"].tolist() == [60.0] * 3
-    assert reader0["position_source"].eq("character box center").all()
+    assert reader0["x"].tolist() == [101.5, 158.2, 84.0]
+    assert reader0["y"].tolist() == [55.0, 71.3, 130.4]
+    assert reader0["position_source"].eq("recorded").all()
+    assert reader0["is_fixation_adjusted"].tolist() == [False, False, True]
     assert reader0["character_aoi"].notna().all()
     assert reader0["duration_ms"].tolist() == [210.0, 190.0, 250.0]
     # word ids link fixations to the word AOIs
@@ -686,6 +707,42 @@ def test_load_potec_unknown_text(potec_root):
 def test_load_potec_missing_data_message(tmp_path):
     with pytest.raises(FileNotFoundError, match="download=True"):
         potec.load_potec(tmp_path, texts=["b0"], names="canonical")
+
+
+def test_load_potec_without_the_recorded_positions_says_so(potec_root):
+    """A reading whose recorded positions are missing is refused, not drawn at
+    made-up ones."""
+    recorded = potec_root / "eyetracking_data" / "fixations_uncorrected"
+    (recorded / "reader1_b0_uncorrected_fixations.tsv").unlink()
+    with pytest.raises(FileNotFoundError, match="recorded fixation positions"):
+        potec.load_potec(potec_root, texts=["b0"])
+
+
+def test_an_older_potec_download_fetches_only_the_recorded_positions(
+    potec_root, monkeypatch
+):
+    source = potec_root / "eyetracking_data" / "fixations_uncorrected"
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("__MACOSX/._fixations_uncorrected", b"cruft")
+        for path in sorted(source.glob("*.tsv")):
+            z.write(path, f"fixations_uncorrected/{path.name}")
+            path.unlink()
+    (source / ".DS_Store").write_bytes(b"cruft")
+    monkeypatch.setattr(potec, "_POTEC_TEXTS", ["b0"])
+    monkeypatch.setattr(potec, "check_download_size", lambda *a: None)
+    fetched = []
+
+    def fetch(url, *, detail):
+        fetched.append(url)
+        return archive.getvalue()
+
+    monkeypatch.setattr(potec, "fetch_bytes", fetch)
+    assert not potec.potec_present(potec_root)  # the folder is left, but empty
+    potec.download_potec(potec_root)
+    assert fetched == [potec._POTEC_OSF_RESOURCES["fixations_uncorrected"].url]
+    assert potec.potec_present(potec_root)
+    potec.load_potec(potec_root, texts=["b0"])
 
 
 def test_potec_reports_each_fixation_file(potec_root, monkeypatch):
@@ -761,15 +818,22 @@ def test_potec_present(tmp_path):
     word_dir = root / "stimuli" / "word_aoi_texts"
     char_dir = root / "stimuli" / "aoi_texts"
     scan_dir = root / "eyetracking_data" / "scanpaths"
-    for d in (word_dir, char_dir, scan_dir):
+    recorded_dir = root / "eyetracking_data" / "fixations_uncorrected"
+    for d in (word_dir, char_dir, scan_dir, recorded_dir):
         d.mkdir(parents=True)
     (scan_dir / "reader0_b0_scanpath.tsv").write_text("x\n", encoding="utf-8")
+    recorded = recorded_dir / "reader0_b0_uncorrected_fixations.tsv"
+    recorded.write_text("x\n", encoding="utf-8")
     for text_id in potec._POTEC_TEXTS:
         (word_dir / f"word_aoi_{text_id}.tsv").write_text("x\n", encoding="utf-8")
         (char_dir / f"{text_id}.ias").write_text("x\n", encoding="utf-8")
 
     assert potec.potec_present(root) is True
     assert potec.potec_present(tmp_path / "empty") is False
+    # A download without the recorded positions offers the Download button again.
+    recorded.unlink()
+    assert potec.potec_present(root) is False
+    recorded.write_text("x\n", encoding="utf-8")
     # Missing even one text's AOI → the full-corpus load can't run → not present.
     (word_dir / "word_aoi_b0.tsv").unlink()
     assert potec.potec_present(root) is False

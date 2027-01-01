@@ -1445,7 +1445,9 @@ class TestDatasetTable:
             "[Home page ↗](https://github.com/DiLi-Lab/PoTeC)" in c for c in captions
         )
         assert any("original recordings for every screen" in c for c in captions)
-        assert all("Fixation positions are reconstructed" not in c for c in captions)
+        assert all(
+            "Fixations are drawn where they were recorded" not in c for c in captions
+        )
         assert any("belong to the sample data" in msg.value for msg in at.info)
         # What an *About this dataset* popover would write (its own label is
         # not in the tree).

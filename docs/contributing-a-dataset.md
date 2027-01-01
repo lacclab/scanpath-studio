@@ -156,7 +156,7 @@ The `PublicCorpus` at the end of the module says the rest:
         ),
     ),
     link="https://…",              # the corpus' home page
-    provides="<The tables it brings, and anything reconstructed>.",
+    provides="<The tables it brings>.",
     license="<The corpus' license>",
     citation=CorpusCitation(...),  # the paper `cite`, exports and the library name
     screen=(1680, 1050),           # the recording monitor in px, for true scale
@@ -177,7 +177,7 @@ documents every field. The ones that need care:
   load exceeds the published one.
 - **`reading_note`** is the one sentence about the data's origin shown on the
   **Data Management** page. Use it for anything that changes how a figure is
-  read, such as reconstructed positions.
+  read, such as fixations reassigned to another line.
 - **`short`** makes the link: `?source=corpus&corpus=<slug>`.
 - **`screen_assumed=True`** marks a default canvas when the recording screen
   is unknown or varies between labs.
@@ -243,7 +243,7 @@ The corpora already there show each part on real data. Each is one file.
 
 | Corpus | The problem its adapter solves |
 | --- | --- |
-| **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations with **no coordinates**. Their x/y is reconstructed from the character each fixation landed on. |
+| **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations **published twice**: corrected files with the word each one counts for, and uncorrected files with its recorded x/y. |
 | **OneStop** | Picking the right regime × part files out of the OSF release, and keeping the parts of one trial from colliding. The columns themselves are already fine. |
 | **MECO** | Reports saved only as R data files, which `rda.py` reads, and **no published word positions**. The app shows the recorded fixations without the text, as it doesn't work out positions a release leaves out. |
 
@@ -253,8 +253,7 @@ PoTeC is the smallest complete corpus. Read `potec.py` in this order:
 `download_potec` (download) → `potec_present` (check) → `_potec_words` (reads
 `text_id` from the file name, and `line` by mapping word positions through the
 character boxes) → `_potec_fixations` (concatenates the per-trial files and
-places x/y at the character-box centers, which gives PoTeC its landing
-positions) → `potec_raw_frames` → `load_potec` → `POTEC`. Its tests build a tiny
+takes each fixation's recorded x/y from the uncorrected files) → `potec_raw_frames` → `load_potec` → `POTEC`. Its tests build a tiny
 tree with the `potec_root` fixture in `tests/test_dataset_support.py`.
 
 Its schema dicts are the model. `participant=None` marks the Words table as one
@@ -278,8 +277,8 @@ POTEC_WORD_SCHEMA = dict(
 `POTEC` gives `schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA)`.
 A trial is one participant's reading of a text, so its fixations' Trial ID is
 `["reader_id", "text_id"]`, where detection would pick the text alone. Its
-`reading_note` says that fixation positions are reconstructed, the one fact
-that changes how its figures are read.
+`reading_note` says that some fixations can sit away from the word they count for,
+the one fact that changes how its figures are read.
 
 ### OneStop: a corpus in several variants
 

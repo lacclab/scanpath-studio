@@ -849,21 +849,47 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     starts whenever the center jumps by more than ``tol_frac`` of the median
     word height. Lines are numbered top-to-bottom starting at 0.
 
+    A word broken across two lines can have one box over both. Its center lies
+    between them and would join them into one line, so it is left out of the
+    clustering and put on the first line its box covers.
+
     Returns an int Series aligned to ``words.index`` (empty when ``words`` is
     empty). The figures' line guides, colour-by-line and highlight outlines all
     group words with it.
     """
     if words.empty:
         return pd.Series([], dtype="int64", index=words.index)
-    heights = pd.to_numeric(words["height"], errors="coerce")
-    typical_h = float(heights.median()) if heights.notna().any() else 1.0
-    typical_h = typical_h if typical_h > 0 else 1.0
-    y_center = pd.to_numeric(words["y"], errors="coerce") + heights.fillna(0) / 2.0
-    order = y_center.reset_index(drop=True).sort_values(kind="stable")
-    line_of_sorted = (
-        (order.diff().fillna(0) > typical_h * tol_frac).cumsum().astype(int)
+    top, height = (
+        pd.to_numeric(words[column], errors="coerce")
+        .astype("Float64")
+        .to_numpy(dtype=float, na_value=np.nan)
+        for column in ("y", "height")
     )
-    return line_of_sorted.sort_index().set_axis(words.index)
+    typical_h = float(np.nanmedian(height)) if np.isfinite(height).any() else 1.0
+    typical_h = typical_h if typical_h > 0 else 1.0
+    center = pd.Series(top + np.nan_to_num(height) / 2.0)
+    tolerance = typical_h * tol_frac
+    tall = height > 1.5 * typical_h
+    # The first and last of the other words' centers that each tall box covers:
+    # a box over two lines covers centers further apart than one line's.
+    others = center[~tall].dropna().sort_values(kind="stable")
+    rows = np.flatnonzero(tall & center.notna().to_numpy())
+    first = others.searchsorted(top[rows], side="left")
+    last = others.searchsorted(top[rows] + height[rows], side="right") - 1
+    covers = last > first
+    rows, first, last = rows[covers], first[covers], last[covers]
+    span = others.to_numpy()[last] - others.to_numpy()[first]
+    broken, neighbor = rows[span > tolerance], others.index[first[span > tolerance]]
+    lines = _split_at_gaps(center.drop(broken), tolerance)
+    placed = pd.Series(lines[neighbor].to_numpy(), index=broken, dtype=lines.dtype)
+    return pd.concat([lines, placed]).sort_index().set_axis(words.index)
+
+
+def _split_at_gaps(centers: pd.Series, tolerance: float) -> pd.Series:
+    """A 0-based line id per center: a new line starts at each gap over
+    ``tolerance`` between neighboring centers."""
+    order = centers.sort_values(kind="stable")
+    return (order.diff().fillna(0) > tolerance).cumsum().astype(int).sort_index()
 
 
 def _groupwise(
@@ -908,13 +934,36 @@ def fixation_in_text_mask(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
     return res.where(res.notna(), other=False).astype(bool)
 
 
+def _lines_of_moved(
+    fixations: pd.DataFrame, words: pd.DataFrame, lines: pd.Series
+) -> np.ndarray:
+    """The line of the word each fixation counts for, where the study corrected
+    the fixation (``is_fixation_adjusted``), and NaN for the rest. ``lines``
+    is each word's line. All NaN once a drift correction set the lines."""
+    if (
+        not {"is_fixation_adjusted", "word_id"} <= set(fixations.columns)
+        or "word_id" not in words.columns
+        or "y_correction" in fixations.columns
+    ):
+        return np.full(len(fixations), np.nan)
+    word_ids = pd.to_numeric(words["word_id"], errors="coerce")
+    line_of = pd.Series(lines.to_numpy(dtype=float), index=word_ids)
+    line_of = line_of[line_of.index.notna() & ~line_of.index.duplicated()]
+    line = pd.to_numeric(fixations["word_id"], errors="coerce").map(line_of)
+    moved = fixations["is_fixation_adjusted"].astype("boolean").fillna(False)
+    return line.where(moved.astype(bool)).to_numpy(dtype=float)
+
+
 def assign_fixation_lines(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Series:
     """Assign each fixation the 0-based line id of the nearest text line.
 
     Lines are derived from word geometry via :func:`cluster_word_lines`; each
     fixation is mapped to the line whose mean vertical center is closest to the
-    fixation's y. Returns a float Series (NaN where unmappable) aligned to
-    ``fixations.index`` so it can be used as a categorical color field."""
+    fixation's y. A fixation the study corrected
+    (``is_fixation_adjusted``) is on its word's line instead, unless a drift
+    correction (``y_correction``) has given it a line since. Returns a float
+    Series (NaN where unmappable) aligned to ``fixations.index`` so it can be
+    used as a categorical color field."""
     if fixations.empty:
         return pd.Series([], dtype="float64", index=fixations.index)
     if words.empty:
@@ -933,7 +982,8 @@ def assign_fixation_lines(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
         dist = np.abs(fy[:, None] - line_cy[None, :])
         nearest = np.where(np.isnan(fy), -1, dist.argmin(axis=1))
         result = np.where(nearest >= 0, line_ids[np.clip(nearest, 0, None)], np.nan)
-        return result
+        assigned = _lines_of_moved(fix_chunk, word_chunk, lines)
+        return np.where(np.isnan(assigned), result, assigned)
 
     return pd.to_numeric(_groupwise(fixations, words, _nearest_line), errors="coerce")
 

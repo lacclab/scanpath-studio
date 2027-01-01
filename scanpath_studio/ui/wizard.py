@@ -2298,11 +2298,11 @@ def _keep_options(
         # trial dwell/count, …) would only widen every table by default.
         # The eye is pre-kept too: without it, a recording of both eyes would
         # read as one scanpath, with nothing to choose an eye by. So are the
-        # blink columns, which *Near a blink* works from.
+        # blink columns, which *Near a blink* works from, and the study's own
+        # corrections, which decide a fixation's line.
         if (
             d["category"] in ("meta", "linguistic")
-            or d["dest"] == "eye"
-            or d["dest"] in BLINK_COLUMNS
+            or d["dest"] in {"eye", "is_fixation_adjusted", *BLINK_COLUMNS}
         ) and src not in mapped:
             default.append(src)
         if d["category"] == "meta":

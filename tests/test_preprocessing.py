@@ -248,16 +248,21 @@ def test_near_a_blink_is_settled_before_rows_are_left_out(leave_out):
     assert set(drop_internal_columns(left)) == set(columns)
 
 
-def test_the_import_screen_keeps_blink_columns():
+def test_the_import_screen_keeps_columns_other_views_work_from():
     from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS, categorize_columns
     from scanpath_studio.ui.wizard import _keep_options
 
     header = pd.DataFrame(
-        columns=["CURRENT_FIX_BLINK_AROUND", "blink", "NEXT_SAC_AMPLITUDE"]
+        columns=[
+            "CURRENT_FIX_BLINK_AROUND",
+            "blink",
+            "is_fixation_adjusted",
+            "NEXT_SAC_AMPLITUDE",
+        ]
     )
     found = categorize_columns(header, {}, FIX_OPTIONAL_FIELDS)["detected_optional"]
     kept = _keep_options(found, [], mapped=set(), sample=header).default
-    assert set(kept) == {"CURRENT_FIX_BLINK_AROUND", "blink"}
+    assert set(kept) == {"CURRENT_FIX_BLINK_AROUND", "blink", "is_fixation_adjusted"}
 
 
 def test_run_structure_marks_word_revisits(normalized_fixations_df):

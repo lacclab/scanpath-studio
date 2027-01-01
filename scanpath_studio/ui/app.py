@@ -4965,7 +4965,7 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
     Only what a new reader can use: the description (its first sentence,
     unless the user wrote it), the corpus' home page on the same line, and —
     only where it changes how a figure is read — one ``reading_note`` (PoTeC's
-    reconstructed positions, the demo's raw-gaze coverage). Maintainer
+    corrected lines, the demo's raw-gaze coverage). Maintainer
     provenance, such as how each published figure was counted, stays out; the
     table's count headers say whether a row's numbers are published or loaded.
 

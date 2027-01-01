@@ -7,11 +7,12 @@ textbook texts. Fixations ship as one TSV per reader × text
 once per text with no participant column, and are broadcast across readers
 (``data.broadcast_stimulus_words``).
 
-PoTeC fixations carry no pixel coordinates, only the fixated character's index.
-The loader reconstructs (x, y) as the center of that character's bounding box
-from the per-text ``.ias`` AOI files, giving within-word landing positions. (For
-AOI-sequence datasets without character AOIs, the generic fallback places
-fixations at word-box centers instead.)
+PoTeC publishes each fixation twice. The corrected files hold the character and
+word it counts for, after a semi-automatic correction that moved some fixations
+to a neighboring line, and no pixel coordinates. The uncorrected files hold the
+recorded (x, y). The loader takes the reading from the corrected files and the
+position from the uncorrected ones, joined on ``original_fixation_index``, so
+every fixation is drawn where it was recorded.
 """
 
 from __future__ import annotations
@@ -65,8 +66,13 @@ _POTEC_TEXTS = [f"{domain}{i}" for domain in ("b", "p") for i in range(6)]
 _POTEC_OSF_RESOURCES = {
     "scanpaths": OsfFile("thgv2", 5, 9_796_046),
     "fixations": OsfFile("53zwb", 2, 6_456_542),
+    "fixations_uncorrected": OsfFile("d8pyg", 2, 7_496_887),
     "reading_measures": OsfFile("g5jds", 6, 3_326_244),
 }
+#: The corrected per-trial files a load can read its fixations from, in order of
+#: preference, and the files that hold where each was recorded.
+_POTEC_FIXATION_SOURCES = ("scanpaths", "fixations")
+_POTEC_POSITIONS = "fixations_uncorrected"
 #: The AOI files come from the PoTeC repo itself — pinned to a commit,
 #: not ``main``, for the same reason as the OSF versions above.
 _POTEC_REPO_COMMIT = "46247ca2aea5876311acf6b59338880d0bf5449d"
@@ -81,71 +87,83 @@ def _read_potec_tsv(path: Path) -> pd.DataFrame:
     )
 
 
+def _download_archive(root: Path, name: str) -> None:
+    """Fetch one of PoTeC's per-trial OSF archives into ``eyetracking_data/<name>``."""
+    eyetracking_dir = root / "eyetracking_data" / name
+    if any(eyetracking_dir.glob("*.tsv")):
+        return
+    pin = _POTEC_OSF_RESOURCES[name]
+    print(f"Downloading PoTeC {name} from {pin.url} …")
+    detail = f"PoTeC {name} archive"
+    payload = fetch_bytes(pin.url, detail=detail)
+    check_download_size(len(payload), pin, detail)
+    target = root / "eyetracking_data"
+    target.mkdir(parents=True, exist_ok=True)
+    # Unpack into a staging folder and rename it into place only
+    # when complete. A cancel mid-unpack would otherwise leave a partial
+    # `scanpaths/` that `potec_present`'s "any .tsv" check accepts.
+    staging = target / f".{name}.part"
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            members = [
+                m
+                for m in archive.namelist()
+                # The OSF zips carry macOS resource-fork cruft; keep only the
+                # real per-trial TSVs.
+                if m.startswith(f"{name}/") and m.endswith(".tsv")
+            ]
+            if not members:
+                # Say what is wrong, not that the staging folder is missing.
+                raise ValueError(
+                    f"The PoTeC archive from {pin.url} holds no "
+                    f"{name}/*.tsv files; its layout may have changed."
+                )
+            for index, member in enumerate(members, start=1):
+                archive.extract(member, staging)
+                progress.report(
+                    index,
+                    len(members),
+                    unit="files",
+                    detail="Unpacking the archive",
+                )
+        if eyetracking_dir.is_dir():
+            # Holds no .tsv. `rmdir` refuses, naming it, if it holds other files.
+            (eyetracking_dir / ".DS_Store").unlink(missing_ok=True)
+            eyetracking_dir.rmdir()
+        (staging / name).replace(eyetracking_dir)
+    except zipfile.BadZipFile as exc:
+        # A damaged archive — opened or extracted — is a data error
+        # both ⬇ Download buttons report, not a raw traceback.
+        raise ValueError(
+            "The downloaded PoTeC archive is damaged; download it again."
+        ) from exc
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
 def download_potec(root: str | Path, *, fixation_source: str = "scanpaths") -> Path:
     """Download the PoTeC files :func:`load_potec` needs into ``root``.
 
-    Fetches the per-trial eye-tracking archive (~10 MB zip) from PoTeC's OSF
-    repository and the 24 per-text AOI files (word boxes + character boxes)
-    from the PoTeC GitHub repo. Skips anything already present, so it's safe
-    to call repeatedly (and it's a no-op on a full clone of the PoTeC repo
-    where ``download_data_files.py`` has been run).
+    Fetches the per-trial eye-tracking archives (the corrected fixations, ~10 MB,
+    and the uncorrected ones that hold their recorded positions, ~7 MB) from
+    PoTeC's OSF repository and the 24 per-text AOI files (word boxes + character
+    boxes) from the PoTeC GitHub repo. Skips anything already present, so it's
+    safe to call repeatedly (and it's a no-op on a full clone of the PoTeC repo
+    where ``download_data_files.py`` has been run with
+    ``--fixations_uncorrected``).
 
     ``fixation_source`` is ``"scanpaths"`` (default; temporally ordered
     fixations with word indices) or ``"fixations"``.
     """
-    if fixation_source not in _POTEC_OSF_RESOURCES:
+    if fixation_source not in _POTEC_FIXATION_SOURCES:
         raise ValueError(
-            f"fixation_source must be one of {sorted(_POTEC_OSF_RESOURCES)}, "
+            f"fixation_source must be one of {sorted(_POTEC_FIXATION_SOURCES)}, "
             f"got {fixation_source!r}"
         )
     root = Path(root)
-
-    eyetracking_dir = root / "eyetracking_data" / fixation_source
-    if not eyetracking_dir.is_dir():
-        pin = _POTEC_OSF_RESOURCES[fixation_source]
-        print(f"Downloading PoTeC {fixation_source} from {pin.url} …")
-        detail = f"PoTeC {fixation_source} archive"
-        payload = fetch_bytes(pin.url, detail=detail)
-        check_download_size(len(payload), pin, detail)
-        target = root / "eyetracking_data"
-        target.mkdir(parents=True, exist_ok=True)
-        # Unpack into a staging folder and rename it into place only
-        # when complete. A cancel mid-unpack would otherwise leave a partial
-        # `scanpaths/` that `potec_present`'s "any .tsv" check accepts.
-        staging = target / f".{fixation_source}.part"
-        shutil.rmtree(staging, ignore_errors=True)
-        try:
-            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-                members = [
-                    m
-                    for m in archive.namelist()
-                    # The OSF zips carry macOS resource-fork cruft; keep only the
-                    # real per-trial TSVs.
-                    if m.startswith(f"{fixation_source}/") and m.endswith(".tsv")
-                ]
-                if not members:
-                    # Say what is wrong, not that the staging folder is missing.
-                    raise ValueError(
-                        f"The PoTeC archive from {pin.url} holds no "
-                        f"{fixation_source}/*.tsv files; its layout may have changed."
-                    )
-                for index, member in enumerate(members, start=1):
-                    archive.extract(member, staging)
-                    progress.report(
-                        index,
-                        len(members),
-                        unit="files",
-                        detail="Unpacking the archive",
-                    )
-            (staging / fixation_source).replace(eyetracking_dir)
-        except zipfile.BadZipFile as exc:
-            # A damaged archive — opened or extracted — is a data error
-            # both ⬇ Download buttons report, not a raw traceback.
-            raise ValueError(
-                "The downloaded PoTeC archive is damaged; download it again."
-            ) from exc
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
+    for archive in (fixation_source, _POTEC_POSITIONS):
+        _download_archive(root, archive)
 
     for text_id in _POTEC_TEXTS:
         for rel in (
@@ -171,17 +189,19 @@ def potec_present(root: str | Path) -> bool:
 
     The app loads *every* text, so this requires the per-text word + character
     AOI files for **all** texts (exactly what :func:`download_potec` fetches),
-    plus a populated eye-tracking folder. A lenient "any AOI file" check would
+    plus the corrected fixations and the uncorrected ones that hold their
+    recorded positions. A lenient "any AOI file" check would
     pass a partial tree and then crash mid-load (`_potec_words` raises on the
     first missing text) with no way to recover; requiring all of them instead
     lets the app offer the Download button, which self-heals the gap. Cheap
     (path stats only), so the status shows without reading any CSV."""
     root = Path(root)
     base = root / "eyetracking_data"
-    has_fixations = any(
-        (base / s).is_dir() and any((base / s).glob("*.tsv"))
-        for s in ("scanpaths", "fixations")
-    )
+
+    def populated(name: str) -> bool:
+        return any((base / name).glob("*.tsv"))
+
+    has_fixations = any(map(populated, _POTEC_FIXATION_SOURCES))
     word_dir = root / "stimuli" / "word_aoi_texts"
     char_dir = root / "stimuli" / "aoi_texts"
     has_all_aoi = all(
@@ -189,7 +209,7 @@ def potec_present(root: str | Path) -> bool:
         and (char_dir / f"{text_id}.ias").is_file()
         for text_id in _POTEC_TEXTS
     )
-    return has_fixations and has_all_aoi
+    return has_fixations and populated(_POTEC_POSITIONS) and has_all_aoi
 
 
 def potec_files(root: str | Path) -> list[Path]:
@@ -252,19 +272,49 @@ def _read_potec_ias(root: Path, text_id: str) -> pd.DataFrame:
     return _read_potec_tsv(path)
 
 
+def _with_recorded_positions(fixations: pd.DataFrame, recorded: Path) -> pd.DataFrame:
+    """One trial's corrected fixations with the ``x`` / ``y`` recorded for each.
+
+    PoTeC's correction drops some fixations and renumbers the rest, and
+    ``original_fixation_index`` keeps the number each had in the uncorrected
+    file. The correction moves a fixation to another character, never its
+    recorded position."""
+    if not recorded.is_file():
+        raise FileNotFoundError(
+            f"PoTeC's recorded fixation positions not found: {recorded} — pass "
+            "download=True, or run PoTeC's download_data_files.py "
+            "--fixations_uncorrected in a repo clone. If the folder holds other "
+            "readers' files, delete it first: only a missing one is downloaded."
+        )
+    positions = _read_potec_tsv(recorded).rename(
+        columns={
+            "fixation_index": "original_fixation_index",
+            "fixation_position_x": "x",
+            "fixation_position_y": "y",
+        }
+    )[["original_fixation_index", "x", "y"]]
+    located = fixations.merge(
+        positions, on="original_fixation_index", how="left", validate="many_to_one"
+    )
+    located["character_aoi"] = located["aoi"]
+    located["position_source"] = np.where(
+        located["x"].notna() & located["y"].notna(), "recorded", "unknown"
+    )
+    return located
+
+
 def _potec_fixations(
     root: Path,
     texts: Iterable[str],
     readers: Iterable[Any] | None = None,
 ) -> pd.DataFrame:
-    """Concatenated per-trial fixation files with reconstructed coordinates.
+    """Concatenated per-trial fixation files, each fixation where it was recorded.
 
     Prefers ``eyetracking_data/scanpaths/`` (fixations in temporal order, with
     word indices) and falls back to ``eyetracking_data/fixations/``. Each
-    fixation's (x, y) is the center of the fixated character's box from the
-    per-text ``.ias`` file — PoTeC discards the original screen coordinates."""
+    fixation's (x, y) comes from its row in ``fixations_uncorrected/``."""
     base = root / "eyetracking_data"
-    source = next((s for s in ("scanpaths", "fixations") if (base / s).is_dir()), None)
+    source = next((s for s in _POTEC_FIXATION_SOURCES if (base / s).is_dir()), None)
     if source is None:
         raise FileNotFoundError(
             f"No PoTeC fixation data under {base} — expected a 'scanpaths' or "
@@ -275,37 +325,24 @@ def _potec_fixations(
 
     reader_set = None if readers is None else {str(r) for r in readers}
     # Gather the files first, so the card can say "312 of 900 files".
-    jobs: list[tuple[Path, pd.DataFrame]] = []
+    jobs: list[tuple[Path, Path]] = []
     for text_id in texts:
-        char_boxes = _read_potec_ias(root, text_id)
-        char_x = (char_boxes["start_x"] + char_boxes["end_x"]) / 2.0
-        char_y = (char_boxes["start_y"] + char_boxes["end_y"]) / 2.0
-        # A box with no AOI index places nothing: the merge below would match
-        # it to every fixation with none (pandas joins NaN to NaN).
-        centers = (
-            pd.DataFrame({"aoi": char_boxes["aoi"], "x": char_x, "y": char_y})
-            .dropna(subset=["aoi"])
-            .drop_duplicates("aoi")
-        )
         for path in sorted((base / source).glob(f"reader*_{text_id}_{suffix}.tsv")):
             reader_id = path.stem.removeprefix("reader").split("_")[0]
             if reader_set is not None and reader_id not in reader_set:
                 continue
-            jobs.append((path, centers))
+            recorded = (
+                base
+                / _POTEC_POSITIONS
+                / f"reader{reader_id}_{text_id}_uncorrected_fixations.tsv"
+            )
+            jobs.append((path, recorded))
     # "0 of N" before the first file, so a gated card is armed from the
     # start — a report only after each file would hide the first one.
     progress.report(0, len(jobs), unit="files")
     frames = []
-    for index, (path, centers) in enumerate(jobs, start=1):
-        fixations = _read_potec_tsv(path)
-        located = fixations.merge(centers, on="aoi", how="left")
-        located["character_aoi"] = located["aoi"]
-        located["position_source"] = np.where(
-            located["x"].notna() & located["y"].notna(),
-            "character box center",
-            "unknown",
-        )
-        frames.append(located)
+    for index, (path, recorded) in enumerate(jobs, start=1):
+        frames.append(_with_recorded_positions(_read_potec_tsv(path), recorded))
         progress.report(index, len(jobs), unit="files")
     if not frames:
         raise FileNotFoundError(
@@ -366,9 +403,8 @@ def potec_raw_frames(
     normalization — for callers that run their own auto-detection / column
     mapping (e.g. the Streamlit app's PoTeC data source). Word boxes are
     stimulus-level (one row per word per text, ``text_id`` column, no
-    participant); fixations carry reconstructed ``x``/``y`` from the fixated
-    character's box center. Use :func:`load_potec` for the normalized,
-    ready-to-plot frames.
+    participant); fixations carry the ``x``/``y`` recorded for each. Use
+    :func:`load_potec` for the normalized, ready-to-plot frames.
     """
     root = Path(root)
     if download:
@@ -403,7 +439,7 @@ def load_potec(
             any folder to download into.
         readers: Load only these readers (``[0, 1]``).
         texts: Load only these texts (``["b0", "p3"]``).
-        download: Fetch the files the load needs into ``root`` on first use, about 10
+        download: Fetch the files the load needs into ``root`` on first use, about 17
             MB.
         names: ``"source"`` for PoTeC's own column names, ``"canonical"`` for the
             internal ones (see `api.load_scanpath_data`).
@@ -456,7 +492,9 @@ folder that **Download** fills:
 ```
 <dir>/
 ├─ eyetracking_data/
-│  └─ scanpaths/              # per-trial fixation TSVs (or fixations/)
+│  ├─ scanpaths/              # per-trial fixation TSVs (or fixations/)
+│  │  └─ *.tsv
+│  └─ fixations_uncorrected/  # where each fixation was recorded
 │     └─ *.tsv
 └─ stimuli/
    ├─ word_aoi_texts/         # word boxes, one file per text
@@ -490,12 +528,10 @@ POTEC = PublicCorpus(
             size="75 participants · 12 texts",
             description="Potsdam Textbook Corpus: German experts and novices "
             "reading biology and physics textbook passages.",
-            # The release discards the recorded screen position, and
-            # `_potec_fixations` places each fixation at the center of
-            # the character it names.
-            reading_note="Fixation positions are reconstructed, not recorded: "
-            "PoTeC's release keeps no screen coordinates, so each fixation is drawn "
-            "at the center of the character it landed on.",
+            # `is_fixation_adjusted` marks 22,218 of the 404,420 fixations.
+            reading_note="Fixations are drawn where they were recorded. PoTeC's "
+            "correction reassigned about 5% of them, often to a neighboring line, "
+            "so those can sit away from the word they count for.",
             published_counts={
                 "Participants": 75,
                 "Texts": 12,
@@ -507,13 +543,12 @@ POTEC = PublicCorpus(
                 "PoTeC's README for participants, texts and trials. Words and "
                 "fixations were measured from the released corpus."
             ),
-            # The OSF archive, extracted, and the AOI files from its repository.
-            download_size="~45 MB",
+            # The two OSF archives, extracted, and the AOI files from its repository.
+            download_size="~72 MB",
         ),
     ),
     link="https://github.com/DiLi-Lab/PoTeC",
-    provides="Fixations and word boxes. Fixation positions are "
-    "reconstructed from the character each fixation landed on.",
+    provides="Fixations and word boxes.",
     citation=CorpusCitation(
         key="jakobi2025potec",
         name="PoTeC",
@@ -541,7 +576,7 @@ POTEC = PublicCorpus(
     "fills. A clone of github.com/DiLi-Lab/PoTeC works.",
     expected_files=lambda: _EXPECTED_FILES,
     cli_help="Load the PoTeC corpus (DiLi-Lab/PoTeC) from DIR, downloading "
-    "the files it needs (~45 MB) on first use. It has 75 participants, "
+    "the files it needs (~72 MB) on first use. It has 75 participants, "
     "with IDs between 0 and 105 (--list-trials shows them). A trial is one "
     "participant reading one text, named <participant>_<text> (e.g. 0_b0). "
     "The texts are b0–b5 and p0–p5.",

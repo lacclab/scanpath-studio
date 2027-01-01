@@ -10,6 +10,7 @@ from scanpath_studio.analysis.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
     classify_saccades,
+    cluster_word_lines,
     compute_per_word_measures,
     enrich_fixations,
 )
@@ -108,6 +109,29 @@ class TestAssignFixationsToWords:
         fix = _make_fixations([(140, 70, 200, 0)]).assign(screen_id="s1")
         with pytest.raises(ValueError, match="^Screen ID is set in only one table"):
             assign_fixations_to_words(fix, four_word_layout, overwrite=True)
+
+
+class TestClusterWordLines:
+    @staticmethod
+    def _words(*boxes: tuple[float, float]) -> pd.DataFrame:
+        return pd.DataFrame(boxes, columns=["y", "height"]).rename(lambda i: f"w{i}")
+
+    def test_a_word_broken_across_two_lines_does_not_join_them(self):
+        # The layout of PoTeC's text b3: the third box covers lines 2 and 3.
+        words = self._words((21, 78), (99, 82), (99, 164), (181, 82), (263, 82))
+        lines = cluster_word_lines(words)
+        assert lines.tolist() == [0, 1, 1, 2, 3]
+        assert list(lines.index) == list(words.index)
+
+    def test_a_tall_word_on_one_line_stays_on_it(self):
+        # A taller word on the first line, and a title in a larger font.
+        words = self._words((0, 90), (105, 40), (90, 70), (105, 40), (205, 40))
+        assert cluster_word_lines(words).tolist() == [0, 1, 1, 1, 2]
+
+    def test_a_missing_height_in_a_nullable_column(self):
+        words = self._words((0, 40), (0, 40), (40, 40), (40, 40)).astype("Int64")
+        words.loc["w1", "height"] = pd.NA
+        assert cluster_word_lines(words).iloc[[0, 2, 3]].tolist() == [0, 1, 1]
 
 
 class TestAssignFixationLines:
@@ -212,6 +236,34 @@ class TestClassifySaccades:
             "regression",
             None,
         ]
+
+    def test_a_fixation_moved_to_another_word_is_on_its_line(self, two_line_layout):
+        """Word 2's fixation was recorded a line too low and the study counts it
+        for word 2, so reading on is neither a sweep nor a regression."""
+        fix = _make_fixations([(140, 70, 200, 0), (240, 170, 200, 200)])
+        fix = pd.concat([fix, _make_fixations([(340, 70, 200, 400)])])
+        fix = fix.reset_index(drop=True).assign(word_id=[1, 2, 3])
+        moved = fix.assign(is_fixation_adjusted=[False, True, False])
+        assert classify_saccades(fix, two_line_layout).tolist() == [
+            "return_sweep",
+            "regression",
+            None,
+        ]
+        assert classify_saccades(moved, two_line_layout).tolist() == [
+            "forward",
+            "forward",
+            None,
+        ]
+        assert assign_fixation_lines(moved, two_line_layout).tolist() == [0, 0, 0]
+        # Without a word of its own it stays on the nearest line.
+        wordless = moved.assign(word_id=[1, None, 3])
+        boxes = two_line_layout.assign(
+            word_id=two_line_layout["word_id"].where(two_line_layout.index != 0)
+        )
+        assert assign_fixation_lines(wordless, boxes).tolist() == [0, 1, 0]
+        # A drift correction sets the lines anew.
+        corrected = moved.assign(y_correction=0.0)
+        assert assign_fixation_lines(corrected, two_line_layout).tolist() == [0, 1, 0]
 
     def test_out_of_text_endpoint_is_other(self, two_line_layout):
         # The middle fixation lands far outside every box (word_id NaN), so the

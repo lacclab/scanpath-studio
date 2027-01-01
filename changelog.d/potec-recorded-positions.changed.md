@@ -1,0 +1,1 @@
+PoTeC's fixations are now drawn where they were recorded, from PoTeC's uncorrected fixation files, instead of at the center of the character they landed on. Each still counts for the word and line PoTeC's correction gave it, and the ones it changed are marked in *Corrected by the study*. A PoTeC folder downloaded earlier needs **Download** (or `download=True`) once more.

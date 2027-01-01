@@ -724,6 +724,7 @@ def _write_tiny_potec(root) -> None:
     (root / "stimuli" / "aoi_texts").mkdir(parents=True)
     (root / "stimuli" / "word_aoi_texts").mkdir(parents=True)
     (root / "eyetracking_data" / "scanpaths").mkdir(parents=True)
+    (root / "eyetracking_data" / "fixations_uncorrected").mkdir(parents=True)
     pd.DataFrame(
         {
             "aoi_type": ["0 RECTANGLE"] * 3,
@@ -752,6 +753,21 @@ def _write_tiny_potec(root) -> None:
     pd.DataFrame(
         {
             "fixation_index": [1, 2],
+            "fixation_position_x": [85.0, 105.0],
+            "fixation_position_y": [58.0, 61.0],
+        }
+    ).to_csv(
+        root
+        / "eyetracking_data"
+        / "fixations_uncorrected"
+        / "reader0_b0_uncorrected_fixations.tsv",
+        sep="\t",
+        index=False,
+    )
+    pd.DataFrame(
+        {
+            "fixation_index": [1, 2],
+            "original_fixation_index": [1, 2],
             "fixation_duration": [210, 190],
             "line": [1, 1],
             "aoi": [1, 2],

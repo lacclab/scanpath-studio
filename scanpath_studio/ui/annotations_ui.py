@@ -13,7 +13,7 @@ import html
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import streamlit as st
@@ -868,9 +868,10 @@ def _open_scanpath_annotations() -> None:
     `url_state.go_scanpath` does; a callback may not switch pages itself.
     """
     from ..shared.constants import SUBTAB_ANNOTATIONS, VIEW_SCANPATH
+    from .context_menu import open_subtab
 
     st.session_state["main_nav"] = VIEW_SCANPATH
-    st.session_state["single_subtab"] = SUBTAB_ANNOTATIONS
+    open_subtab(SUBTAB_ANNOTATIONS)
 
 
 def _render_export(
@@ -895,9 +896,7 @@ def _render_export(
             return frame_csv(store_to_frame(store, screens=screened))
         return frame_csv(item_table(store, part, words=words, fixations=fixations))
 
-    with host.popover(
-        "Export", icon=ICONS["download"], disabled=not any(counts.values())
-    ):
+    with host.popover("Export", icon=ICONS["download"]):
         st.download_button(
             "All annotations (JSON)",
             icon=ICONS["download"],
@@ -957,29 +956,44 @@ def _render_import(
             max_upload_size=upload_limit_mb(),
         )
         st.caption(
-            "Choose an annotations file to compare its entries with this dataset. "
-            "A CSV needs participant_id and trial_id, and fixation_id or word_id "
-            "for annotations on fixations or words."
+            "Choose a JSON or CSV file. You can review the matches before applying "
+            "changes. A CSV needs participant_id and trial_id. For fixations or "
+            "words, also include fixation_id or word_id."
         )
 
 
-def _render_no_annotations() -> None:
-    from scanpath_studio.ui import ui_mode
+def _annotation_guidance(*, annotated: bool, filtered_out: bool) -> None:
+    if annotated:
+        st.caption(
+            "Export all annotations as JSON or one table as CSV. "
+            "Delete removes only the selected rows."
+        )
+    elif filtered_out:
+        st.caption(
+            "The current filters hide every trial. Clear them to choose a trial, "
+            "or import an annotations file."
+        )
+    else:
+        st.caption(
+            "Star a trial, add a tag or write a note in Scanpath View. "
+            "To flag or tag a fixation or word, right-click it in the figure."
+        )
 
-    note = (
-        "No annotations on this dataset yet. Star a trial, add a tag or write a "
-        "note, or right-click a fixation or word in the figure to flag or tag it."
-    )
-    if ui_mode.is_simple():
-        note += " For trials, open **Scanpath View**, switch to **Full**, then choose **Annotations**."
-    st.caption(note)
-    # Full only: Essentials has no Annotations subtab to open.
-    # `st`'s own container functions are its main DeltaGenerator's.
-    main = cast("DeltaGenerator", st)
-    ui_mode.advanced_only(main, "annotations_empty_open").button(
-        "Open Scanpath → Annotations",
+
+def _annotate_trial_button(host: DeltaGenerator) -> None:
+    from .ui_mode import is_simple
+
+    simple = is_simple()
+    host.button(
+        "Switch to Full and annotate a trial" if simple else "Annotate a trial",
         icon=ICONS["view_scanpath"],
         key="annotations_empty_open",
+        help=(
+            "Open the trial’s annotation editor in Scanpath View. "
+            "You can switch back to Essentials there."
+            if simple
+            else None
+        ),
         on_click=_open_scanpath_annotations,
     )
 
@@ -1026,22 +1040,26 @@ def render_dataset_annotations(
     elif note:
         st.success(note, icon=ICONS["confirm"])
 
+    available = trials if open_trials is None else trial_set(open_trials)
+    _annotation_guidance(
+        annotated=bool(units), filtered_out=bool(trials) and not available
+    )
     toolbar = st.container(
         key="dataset_annotations_toolbar",
         horizontal=True,
         vertical_alignment="center",
         gap="small",
     )
-    _render_export(toolbar, dataset_name, counts, words, fixations)
+    if units:
+        _render_export(toolbar, dataset_name, counts, words, fixations)
+    elif available:
+        _annotate_trial_button(toolbar)
     _render_import(toolbar, trials, dataset_name, (words, fixations))
-    _review_import(
-        dataset_name, trials if open_trials is None else trial_set(open_trials)
-    )
-    delete_slot = toolbar.container(width="content")
+    _review_import(dataset_name, available)
 
-    if not any(counts.values()):
-        _render_no_annotations()
+    if not units:
         return
+    delete_slot = toolbar.container(width="content")
     elsewhere = sum(unit.key[:2] not in trials for unit in units)
     if elsewhere:
         st.caption(
@@ -1071,7 +1089,7 @@ def render_dataset_annotations(
         part=part,
         subset=subset,
         trials=trials,
-        open_trials=open_trials,
+        open_trials=available if open_trials is not None else None,
     )
 
 
@@ -1126,7 +1144,7 @@ def _render_annotations_table(
     part: str,
     subset: str,
     trials: frozenset[tuple[str, str]],
-    open_trials: Iterable[tuple[object, object]] | None,
+    open_trials: frozenset[tuple[str, str]] | None,
 ) -> None:
     """One annotations table, with its rows' **Open** and **Delete**."""
     column_config = {}
@@ -1140,7 +1158,7 @@ def _render_annotations_table(
             help="Open this trial in the Scanpath View, on its screen for a "
             "screen annotation.",
             on_click=_open_annotation,
-            args=(open_key, records, trials, trial_set(open_trials)),
+            args=(open_key, records, trials, open_trials),
             key=open_key,
         )
     event = st.dataframe(

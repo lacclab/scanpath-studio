@@ -376,12 +376,12 @@ def test_run_sheet_survives_navigation_and_belongs_to_its_dataset():
     at.selectbox[0].select("Second").run()
     show_sheet()
     assert len(at.file_uploader) == 1
-    assert not at.download_button
+    assert [b.label for b in at.download_button] == ["Download template (CSV)"]
     at.selectbox[0].select("First").run()
     show_sheet()
     at.button(key="remove_run_sheet").click().run()
     assert len(at.file_uploader) == 1
-    assert not at.download_button
+    assert [b.label for b in at.download_button] == ["Download template (CSV)"]
 
 
 def test_the_api_reads_frames_under_the_datasets_own_names():

@@ -95,7 +95,7 @@ class TestConvertedFields:
         assert note.proto.label_visibility.value == COLLAPSED
 
         add_tag = at.text_input(key="annotrial_newtag_" + _SLUG)
-        assert add_tag.placeholder == "Type a tag and press Enter"
+        assert add_tag.placeholder == "Add a new tag"
         assert "Review" in tags.options
         add_tag.set_value("Check timing").run()
         tags = at.multiselect(key="annotrial_tags_" + _SLUG)

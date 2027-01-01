@@ -451,7 +451,7 @@ def render_trial_annotations(
         add_col.text_input(
             "Add a tag",
             key=newtag_key,
-            placeholder="Type a tag and press Enter",
+            placeholder="Add a new tag",
             on_change=_add_tag_callback,
             args=(tags_key, newtag_key, save_args),
             label_visibility="collapsed",

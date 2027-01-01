@@ -576,7 +576,7 @@ def test_essentials_leaves_a_saved_presets_replay_by_the_animation_tile():
     name = saved.removeprefix("design:")
     assert (
         at.button(key="viz_view_animation").help
-        == f"Return to the still {name} preset."
+        == f"Stop the replay and return to “{name}”."
     )
     at.button(key="viz_view_animation").click().run()
     assert not at.exception

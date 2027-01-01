@@ -4100,10 +4100,8 @@ def _fixation_hover_head(
 ) -> pd.Series:
     """The fixation hover's lead line, one string per row.
 
-    The word a fixation landed on is named by its text when the trial's word
-    table has it (and its word ids are unique), and by its own Word ID when
-    the data spells that as text; a fixation on no word reads "outside the
-    text"."""
+    Name the assigned word by its text when the trial has unique word
+    IDs. The recorded assignment can differ from the box at this position."""
     word_text, word_name = _hover_word_labels(head, words)
     columns = {field: frame[field].tolist() for field in head}
     outside = _hover_outside_text(frame, head, words)
@@ -4119,11 +4117,11 @@ def _fixation_hover_head(
             if pd.notna(value):
                 parts.append(f"{_hover_number(value)} ms")
         if "word_id" in columns:
-            part = _hover_word_part(
-                columns["word_id"][i], word_text, word_name, outside=outside[i]
+            parts.append(
+                _hover_word_part(
+                    columns["word_id"][i], word_text, word_name, outside=outside[i]
+                )
             )
-            if part is not None:
-                parts.append(part)
         lines.append(" · ".join(parts))
     return pd.Series(lines, index=frame.index, dtype=object)
 
@@ -4180,16 +4178,19 @@ def _hover_word_part(
     word_name: dict[float, str],
     *,
     outside: bool,
-) -> str | None:
-    """The lead line's word: by its text, else its Word ID; "outside the text"
-    for a fixation on no word outside every box, nothing for one inside."""
+) -> str:
+    """Name the assigned word or distinguish a blank ID from an outside point."""
     value = pd.to_numeric(raw, errors="coerce")
     if pd.isna(value):
-        return "outside the text" if outside else None
+        return "outside the text" if outside else "no word assigned"
     text = word_text.get(float(value))
     name = word_name.get(float(value))
     word = plotly_literal(name) if name is not None else f"word {_hover_number(value)}"
-    return f"on “{plotly_literal(text)}” ({word})" if text else f"on {word}"
+    return (
+        f"assigned to “{plotly_literal(text)}” ({word})"
+        if text
+        else f"assigned to {word}"
+    )
 
 
 def _hover_cell(value: object) -> object:

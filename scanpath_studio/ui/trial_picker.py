@@ -823,7 +823,7 @@ def _render_trial_sort_popover(
         "Sort the trial list",
         width="content",
         wrap=True,
-        help="Sort the trial list",
+        help="Change the order of trials in this list.",
         key=f"iconpop_sort_trial_{key_prefix}",
     ):
         editor = ModelMenu(owner=reading_owner)
@@ -835,8 +835,8 @@ def _render_trial_sort_popover(
             vocabulary=tuple(options),
             options=options,
             key=state_key,
-            help="Sort the trial list by a statistic or by a participant, text "
-            "or condition property.",
+            help="Choose a field or statistic to see its value beside each trial. A "
+            "dash means the value is missing.",
         )
         descending = labeled(
             st,
@@ -844,7 +844,8 @@ def _render_trial_sort_popover(
             "Descending",
             editor=editor,
             key=f"{key_prefix}_trial_sort_desc",
-            help="Reverse the order.",
+            help="Higher values first. Missing values stay last. This has no effect "
+            "when sorting by Trial ID.",
         )
     if choice == TRIAL_SORT_DEFAULT:
         return None, False, TRIAL_SORT_DEFAULT
@@ -1459,8 +1460,8 @@ def _draw_trial_steps(
             vocabulary=vocabulary,
             options=trial_options,
             key=(trial_id_key, "__slider"),
-            help=f"Move through the {n_trials} trials. Drag to preview another "
-            "trial’s ID and sort value. To jump to an ID, use the dropdown.",
+            help="Drag to preview trial IDs, then release to select one of the "
+            f"{n_trials} trials. Use the dropdown to search.",
             label_visibility="collapsed",
             format_func=lambda value: slider_labels.get(value, value),
         )
@@ -1477,7 +1478,6 @@ def _draw_trial_steps(
         if linked
         else []
     )
-    step_help = " Linked: also steps the compared trial." if linked else ""
     step = partial(_step_trial, trial_options, trial_id_key)
     # `spoken` names the glyph buttons for screen readers.
     step_col.button(
@@ -1488,7 +1488,12 @@ def _draw_trial_steps(
         args=(-1,),
         disabled=current_idx == 0
         and (not linked or at_list_end(compare_snapshot, COMPARE_TRIAL_KEY, -1)),
-        help="Previous trial (Left arrow)." + step_help,
+        help=(
+            "Previous trial (Left arrow). Move both linked trials. If one is already "
+            "first in its list, only the other moves."
+            if linked
+            else "Previous trial (Left arrow)."
+        ),
     )
     step_col.button(
         f"▶ {spoken('Next trial')}",
@@ -1498,7 +1503,12 @@ def _draw_trial_steps(
         args=(1,),
         disabled=current_idx == n_trials - 1
         and (not linked or at_list_end(compare_snapshot, COMPARE_TRIAL_KEY, 1)),
-        help="Next trial (Right arrow)." + step_help,
+        help=(
+            "Next trial (Right arrow). Move both linked trials. If one is already "
+            "last in its list, only the other moves."
+            if linked
+            else "Next trial (Right arrow)."
+        ),
     )
 
 
@@ -1616,9 +1626,9 @@ def _select_trial_none_mode(
                 None,
                 (
                     trial_id_help(id_part_names),
-                    "Type to narrow the list. ★ starred · 🏷️ tagged · 📝 has "
-                    "notes. When the list is sorted, each option ends with "
-                    "that trial's sort value.",
+                    "Type to search. If participants share a trial ID, the "
+                    "participant ID appears in brackets. ★ starred · 🏷️ tagged "
+                    "· 📝 has notes.",
                 ),
             )
         ),

@@ -445,8 +445,44 @@ def test_repeated_row_labels_preserve_reading_geometry():
     assert inside.tolist() == [True, False, True]
     assert assign_fixation_lines(fixations, words).tolist() == [0, 0, 1]
     hover = _fixation_hover_head(fixations, ["word_id"], words)
-    assert ["outside the text" in line.lower() for line in hover] == [
-        False,
-        True,
-        False,
+    assert hover.tolist() == [
+        "no word assigned",
+        "outside the text",
+        "no word assigned",
     ]
+
+
+def test_hover_reports_assignment_even_when_the_coordinates_disagree():
+    from scanpath_studio.figures.plots import _hover_payload
+
+    words = pd.DataFrame(
+        {
+            "word_id": [1, 2],
+            "text": ["one", "two"],
+            "x": [0, 20],
+            "y": 0,
+            "width": 20,
+            "height": 20,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "x": [5, 5],
+            "y": 5,
+            "word_id": [2, None],
+            "duration_ms": 150,
+            "order_in_trial": [1, 2],
+        }
+    )
+    data, template = _hover_payload(
+        fixations,
+        ["x", "word_id", "duration_ms", "order_in_trial"],
+        fixation=True,
+        words=words,
+    )
+    assert data is not None
+    assert data[:, 0].tolist() == [
+        "Fixation 1 · 150 ms · assigned to “two” (word 2)",
+        "Fixation 2 · 150 ms · no word assigned",
+    ]
+    assert template.startswith("%{customdata[0]}<br>X: %{customdata[1]}")

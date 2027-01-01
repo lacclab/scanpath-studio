@@ -427,7 +427,7 @@ class TestConsumersLineUp:
         head = plots._fixation_hover_head(
             fixations, ["order_in_trial", "word_id"], words
         )
-        assert head.iloc[1] == "Fixation 2 · on “w3” (w3)"
+        assert head.iloc[1] == "Fixation 2 · assigned to “w3” (w3)"
 
     def test_redacted_text_takes_the_text_ids_with_it(self, pair):
         """`Hello_3` spells its word, so a figure that masks the words does

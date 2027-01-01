@@ -690,7 +690,10 @@ def _measure_picker(
     if offer == "fixation":
         ms = [m for m in ms if m.frame == "fixations"]
     if not ms:
-        host.info("No aggregatable measures found in this dataset.")
+        host.info(
+            "No reading measures are available for this view. Choose another view "
+            "or check the mapped columns in your dataset."
+        )
         return None
     labels = {m.label: m.key for m in ms}
     options = list(labels)
@@ -885,8 +888,9 @@ def _normalize_toggle(
         "Z-score per participant",
         key=key,
         disabled=disabled,
-        help="Each participant's values minus their mean, divided by their "
-        "SD. Compares participants' patterns with their overall level removed.",
+        help="Compare patterns relative to each participant’s own average. The app "
+        "subtracts their mean from each value and divides by their standard "
+        "deviation.",
     )
     return enabled and not disabled
 
@@ -908,7 +912,7 @@ def _min_readers_input(
             value=default,
             step=1,
             key=key,
-            help="Hide words that fewer participants than this have a value for.",
+            help="Require this many participants with a value for each word.",
         )
     )
 
@@ -1674,15 +1678,20 @@ def _render_group_definition(
         options=["Split a field", "Independent filter sets"],
         key=f"{key}_mode",
         horizontal=True,
-        help="Split one categorical column into groups, or build each group from "
-        "a participant, text or condition filter.",
+        help="Split a field to group trials by values in one column. Choose "
+        "Independent filter sets to combine conditions separately for each "
+        "group.",
     )
     if mode == "Split a field":
         return _render_field_split(
             words, fixations, key=key, two_groups=two_groups, host=host
         )
     # Independent filter sets.
-    host.caption("A group with no filters includes all selected trials.")
+    host.caption(
+        "Empty filters include all selected trials, even those in the other group."
+        if two_groups
+        else "Empty filters include all selected trials."
+    )
     if two_groups:
         first, second = host.tabs(["Group A", "Group B"])
         sa, la = _render_filter_set(
@@ -1809,8 +1818,8 @@ def _split_group_label(
         label,
         placeholder=automatic,
         key=f"{key}_label",
-        help="The name charts, tables and recipes give this group. Left blank, "
-        "its field and values.",
+        help="This name appears in charts, tables and recipes. Leave it blank to use "
+        "the field and selected values.",
     )
     return str(name).strip() or automatic
 
@@ -2058,7 +2067,8 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
     # none. Without one there is nothing to show.
     if words.empty and available_measures(dataset_words, None, per_word_only=True):
         st.info(
-            "These trials have no word rows. Open **Edit filters** to include readings with word measures."
+            "The selected trials have no entries in the Words table. Open "
+            "**Edit filters** to include trials with word measurements."
         )
         return
     measures = available_measures(words, None, per_word_only=True)
@@ -2572,8 +2582,8 @@ def _screen_picker(
         options=options,
         vocabulary=tuple(options),
         key=key,
-        help="This text spans several screens. Word ids restart on each one, so "
-        "these views describe one screen at a time.",
+        help="Choose one screen at a time. The same Word ID can refer to different "
+        "words on different screens.",
     )
 
 
@@ -2846,8 +2856,9 @@ def _render_text_rates(t: _TextScope) -> None:
             )
     if not flags & set(words.columns):
         st.info(
-            "This dataset maps no skip or regression-in flag, so there is no "
-            "rate to show."
+            "The Words table has no skip or regression-in flag mapped. To see a "
+            "rate, map the corresponding column or choose a dataset that "
+            "includes it."
         )
         return
     rates = [
@@ -4166,7 +4177,10 @@ def render_per_group_tab(
         f"**{view.name}** · {md_literal(label)} · {_n_readers(n_readers)}, {plural(n_fix, 'fixation')} in scope."
     )
     if (words_g is None or words_g.empty) and (fix_g is None or fix_g.empty):
-        st.info("This group is empty. Widen its definition.")
+        st.info(
+            "No selected trials match this group. Open **Edit group** to change its "
+            "criteria or **Edit filters** to include more trials."
+        )
         return
     view.render(
         _GroupScope(
@@ -4357,8 +4371,8 @@ def _note_unread_text(
     ]
     if absent:
         st.info(
-            f"**{' and '.join(absent)}** read none of this text. Pick a text "
-            "both groups read to compare their words."
+            f"No readings of this text in **{' and '.join(absent)}**. "
+            "Choose a text with readings in both groups."
         )
 
 

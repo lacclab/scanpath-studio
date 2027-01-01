@@ -99,13 +99,17 @@ save each layer to a separate file with `save_figure_layers` or
 `render --separable-layers`. In the app's export bundle, this is
 **Layers as separate files**.
 
-To open the app on the view instead, choose **Open it in the app** under
-**Code**. The command starts the app if it isn't running, and the Python code
-opens the view in an app that is. Change the participant and trial to go
-through readings from a script. The compact code lists the settings you
-changed, and **Show every option** sets the others too. The code opens a dataset by
-name, so an imported dataset has to be in the app's list. A comparison opens as
-scanpath A alone; share it as a **Link** instead. See
+Choose **Code** → **Open it in the app** to reopen the same view as
+**Share** → **Link**. A comparison keeps the readings, screens, labels and
+layout that the link carries, along with the title, caption and font.
+The command starts the app if needed. The Python code opens the view in a
+running app.
+
+Edit the participant and trial to step through readings from a script.
+The compact code uses the link's version of the default settings.
+**Show every option** lists those settings individually. Both versions
+need the same data. For an imported dataset, send the files and the setup
+file from **Edit dataset** so the recipient can add it to their app. See
 [`app_link`][scanpath_studio.api.app_link] and [`open`](../../cli.md#open).
 
 ## Batch export { #batch-pattern }

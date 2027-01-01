@@ -22,6 +22,7 @@ from scanpath_studio.figures.code_snippet import _comparable
 from scanpath_studio.figures.figure_mode import Mode
 from scanpath_studio.figures.link_defaults import expand
 from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.shared.constants import SUBTAB_SHARE
 from scanpath_studio.ui import tabs, url_state
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
@@ -195,6 +196,74 @@ def test_ids_are_spelled_as_the_app_spells_them():
     assert (query["participant"], query["trial_id"]) == ("7", "101")
     with pytest.raises(TypeError, match="show_legend .*comparison"):
         sps.app_link("D", show_legend=False)
+
+
+def test_share_has_already_resolved_the_source_and_text_ids(monkeypatch):
+    monkeypatch.setattr(
+        persistence,
+        "stored_dataset_reference",
+        lambda _: ("Sample data", "old", "wrong"),
+    )
+    url = sps.app_link(
+        "Sample data", "1.0", "2.0", screen="3.0", link_params={"defaults": "1"}
+    )
+    assert _query(url) == {
+        "source": "demo",
+        "participant": "1.0",
+        "trial_id": "2.0",
+        "screen": "3.0",
+        "defaults": "1",
+        "v": "2",
+    }
+
+
+@pytest.mark.parametrize(
+    "key", ["source", "dataset", "participant", "match", "v", "port", "author_text"]
+)
+def test_link_params_are_limited_to_additional_share_settings(key):
+    with pytest.raises(ValueError, match="reserved Share parameter"):
+        sps.app_link("D", link_params={key: "other"})
+
+
+@pytest.mark.usefixtures("experimental_off")
+def test_a_disabled_setting_cannot_stop_the_shared_comparison_from_opening():
+    shared = {"defaults": "1", "drift_correction": "Warp", "compare": "p2:t2"}
+    query = _query(sps.app_link("D", link_params=shared))
+    assert "drift_correction" not in query
+    assert query["compare"] == "p2:t2"
+
+
+def test_link_params_validate_input_and_yield_to_named_options(capsys):
+    with pytest.raises(TypeError, match="must be a string"):
+        sps.app_link("D", link_params={"compare": 3})
+    with pytest.raises(ValueError, match="PARTICIPANT:TRIAL"):
+        sps.app_link("D", link_params={"compare": "t2"})
+    with pytest.raises(SystemExit):
+        cli.main(["open", "D", "--link-param", "compare", "--print"])
+    assert "expected NAME=VALUE" in capsys.readouterr().err
+    params = {"show_heatmap": "0", "compare": "p2:t2"}
+    url = sps.app_link("D", show_heatmap=True, link_params=params)
+    assert _query(url)["show_heatmap"] == "1"
+    assert params["show_heatmap"] == "0"
+
+
+@pytest.mark.parametrize(
+    ("option", "state_key", "fields"),
+    [
+        ("trial_summary_fields", "trial_chip_fields", []),
+        ("word_hover_fields", "global_word_hover_fields", ["a,b"]),
+        ("fixation_hover_fields", "global_fixation_hover_fields", []),
+    ],
+)
+def test_editing_a_field_list_replaces_the_other_spelling(
+    option, state_key, fields, monkeypatch
+):
+    url = sps.app_link("D", link_params={option: "old"}, **{option: fields})
+    recipient = {}
+    monkeypatch.setattr(url_state.st, "session_state", recipient)
+    monkeypatch.setattr(url_state.st, "query_params", _query(url))
+    url_state.apply_url_preset()
+    assert recipient[state_key] == fields
 
 
 def test_none_keeps_the_app_s_own_value():
@@ -480,9 +549,11 @@ def test_open_starts_the_app_when_none_is_running(monkeypatch):
             self._run()
 
     monkeypatch.setattr("threading.Thread", _Inline)
-    cli.main(["open", "D", "--port", "8600"])
+    cli.main(["open", "D", "--port", "8600", "--link-param", "compare=p2:t2"])
     assert started == [["--server.port=8600", "--server.headless=true"]]
-    assert waiting == [("http://localhost:8600/?dataset=D&v=2", 8600)]
+    assert waiting == [
+        (sps.app_link("D", port=8600, link_params={"compare": "p2:t2"}), 8600)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -792,8 +863,14 @@ def _written(state: dict, monkeypatch, *, explicit: bool = False):
 
     monkeypatch.setattr(st, "session_state", state)
     options = url_state._app_code_options(explicit=explicit)
-    code = code_snippet.app_code("D", ViewRequest(settings=options))
-    return code, dict(parse_qsl(url_state._build_share_query("not an upload")[0]))
+    query, _ = url_state.share_link_query("not an upload")
+    shared = dict(parse_qsl(query, keep_blank_values=True))
+    code = code_snippet.app_code(
+        "D",
+        ViewRequest(settings=options),
+        shared=expand(shared) if explicit else shared,
+    )
+    return code, shared
 
 
 @pytest.mark.parametrize("explicit", [False, True])
@@ -803,35 +880,15 @@ def _written(state: dict, monkeypatch, *, explicit: bool = False):
 def test_one_changed_setting_opens_alike_from_every_form(
     name, explicit, monkeypatch, capsys
 ):
-    """A session with one setting off its default: the Python code sets what
-    Share writes for it, and the command sets what the Python code does, but for
-    what the panel says it can't."""
+    """Each option, including values with no corresponding command-line
+    flag, reopens with the settings of Share's versioned link."""
     from scanpath_studio.ui import controls
 
     changed = view_links.options_state({name: LINKED[name]}) if name else {}
     state = {**controls.fresh_settings(), **changed}
     code, shared = _written(state, monkeypatch, explicit=explicit)
-    python = _plain(_query(_python_url(code.python)))
-    command = _plain(_query(_cli_url(code.cli, capsys)))
-    shared = _plain(shared)
-    assert python.items() <= shared.items()
-    unsaid = _plain(
-        view_links.settings_params(
-            view_links.options_state(
-                {
-                    option: value
-                    for option, value in view_links.state_options(state).items()
-                    if option in code.cli_unsupported
-                }
-            )
-        )
-    )
-    # The grid's flag also ticks its Auto box, which Python leaves alone.
-    extra = {"coordinate_grid_auto": "1"}
-    assert command.items() <= (extra | python).items()
-    assert python.items() - command.items() <= unsaid.items()
-    if not explicit:
-        assert set(code.cli_unsupported) <= {"saccade_type_colors"}
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        assert _plain(expand(_query(url))) == _plain(expand(shared))
 
 
 def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
@@ -846,8 +903,8 @@ def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
         "global_fit_to_monitor": True,
     }
     code, _ = _written(state, monkeypatch)
-    command = _plain(_query(_cli_url(code.cli, capsys)))
-    assert command == _plain(_query(_python_url(code.python)))
+    command = _plain(expand(_query(_cli_url(code.cli, capsys))))
+    assert command == _plain(expand(_query(_python_url(code.python))))
     assert (command["show_coordinate_grid"], command["fit_to_monitor"]) == ("0", "1")
 
 
@@ -860,43 +917,63 @@ def test_a_stimulus_switched_off_takes_its_layers_with_it(monkeypatch):
         "global_highlight_style": "Mark border",
     }
     code, _ = _written(state, monkeypatch)
-    assert "show_text=False" in code.python
-    assert "highlight_style" not in code.python
+    opened = expand(_query(_python_url(code.python)))
+    assert opened["show_stimulus"] == "0"
+    assert opened["highlight_style"] == "Mark border"
 
 
-def test_every_setting_of_a_link_is_written_named_or_page_chrome():
-    """A new link setting reaches the code that opens the app, or the note on
-    what the code leaves out."""
-    from scanpath_studio.figures.settings_kinds import LINK_FIELDS
+def test_every_link_setting_can_be_written_in_the_code(capsys):
+    """Send a fully populated link with no figure keywords. Each setting
+    must make it through both commands, including the ones without flags."""
+    from streamlit.testing.v1 import AppTest
 
-    written = {
-        *view_links._SAME_VALUE.values(),
-        *(key for pair in view_links._AUTO_VALUE.values() for key in pair),
-        *view_links.options_state(
-            {k: v for k, v in LINKED.items() if k != "color_by_line"}
+    from scanpath_studio.figures.link_defaults import shorten
+    from tests.test_session_key_contract import _share_query_app
+
+    at = AppTest.from_function(_share_query_app).run(timeout=30)
+    assert not at.exception
+    shared = dict(
+        parse_qsl(shorten(at.session_state["_query"]), keep_blank_values=True)
+    )
+    view = ViewRequest(mode=Mode.CO_REPLAY, participant="p1", trial="t1")
+    code = code_snippet.app_code("OneStop · Ordinary reading", view, shared=shared)
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        assert _query(url) == shared
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_a_long_caption_does_not_prevent_other_settings_from_opening(
+    explicit, monkeypatch, capsys
+):
+    """As on Link, an invalid field earns a warning in the receiving app."""
+    state = {
+        "global_caption_pattern": "x" * 501,
+        "global_show_caption": True,
+        "global_title_pattern": "Still here",
+        **view_links.options_state(
+            {
+                "x_axis_title": "-time",
+                "y_tick_suffix": "-ms",
+                "word_hover_fields": ["-column"],
+            }
         ),
-        "global_bg_custom",
-        "global_illustration_label",
-        "global_show_stimulus",
-        "global_x_axis_title",
-        "global_y_axis_title",
-        "single_fix_range",
-        "single_eye",
-        "trial_chip_fields",
-        "multi_n_cols",
-        "multi_show_selected",
     }
-    noted = {key for keys in url_state.APP_CODE_LEFT_OUT.values() for key in keys}
-    chrome = {"single_show_chips", "single_data_panel"}
-    # A comparison's, which the note names whole.
-    comparison = {"global_show_legend"}
-    left = {
-        field.state_key
-        for field in LINK_FIELDS
-        if not field.state_key.startswith(("cmp", "single_compare"))
-    } - written - noted - chrome - comparison  # fmt: skip
-    # A category's own marker travels with it only while it is on.
-    assert {key for key in left if not key.startswith("global_fixclass_")} == set()
+    code, shared = _written(state, monkeypatch, explicit=explicit)
+    ignored = []
+    monkeypatch.setattr(
+        url_state, "warn_invalid_link_param", lambda key, _: ignored.append(key)
+    )
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        query = _query(url)
+        assert _plain(expand(query)) == _plain(expand(shared))
+        recipient = {}
+        ignored.clear()
+        monkeypatch.setattr(url_state.st, "session_state", recipient)
+        monkeypatch.setattr(url_state.st, "query_params", query)
+        url_state.apply_url_preset()
+        assert ignored == ["caption_pattern"]
+        assert recipient["global_title_pattern"] == "Still here"
+        assert recipient["global_word_hover_fields"] == ["-column"]
 
 
 def test_open_does_not_call_a_built_in_dataset_missing(capsys):
@@ -906,7 +983,7 @@ def test_open_does_not_call_a_built_in_dataset_missing(capsys):
     assert "No dataset named" in capsys.readouterr().err
 
 
-def test_the_note_names_a_changed_screen_and_the_code_the_chosen_summary():
+def test_the_code_names_a_changed_screen_and_the_chosen_summary():
     view = ViewRequest(participant="p1", trial="t1")
     at, notes = _app_code_panel(
         "Bundled demo",
@@ -916,13 +993,15 @@ def test_the_note_names_a_changed_screen_and_the_code_the_chosen_summary():
         _trial_summary_seeded=["participant_id"],
         snippet_flavor=url_state._SNIPPET_FLAVORS[1],
     )
-    assert "leaves out the screen setup" in notes
+    assert "leaves out" not in notes
+    assert "--link-param canvas_width=1000" in at.code[0].value
     assert "--trial-summary-fields=-odd,@fixation_count" in at.code[0].value
 
 
-def test_the_command_opens_a_dataset_named_like_a_flag(capsys):
-    code = code_snippet.app_code("--pilot", ViewRequest(participant="p1"))
-    assert _query(_cli_url(code.cli, capsys)) == _query(sps.app_link("--pilot", "p1"))
+@pytest.mark.parametrize("name", ["--pilot", "--title", "--compare-with"])
+def test_the_command_opens_a_dataset_named_like_a_flag(name, capsys):
+    code = code_snippet.app_code(name, ViewRequest(participant="p1"))
+    assert _query(_cli_url(code.cli, capsys)) == _query(sps.app_link(name, "p1"))
 
 
 def test_every_built_in_dataset_has_a_name_the_code_can_open(monkeypatch):
@@ -951,6 +1030,7 @@ def share_app(monkeypatch):
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
     at = AppTest.from_file(str(APP_SCRIPT), default_timeout=120)
     at.query_params["source"] = "demo"
+    at.session_state["single_subtab"] = SUBTAB_SHARE
     at.session_state["share_section"] = url_state.SHARE_CODE
     at.session_state["snippet_purpose"] = url_state.SNIPPET_APP
     return at
@@ -970,17 +1050,17 @@ def test_the_code_asks_for_the_replay_the_still_figure_stands_in_for(
 
 @pytest.mark.timeout(300)
 def test_the_share_subtab_writes_the_code_for_the_open_view(share_app, capsys):
-    """An untouched session names the reading alone; a changed setting joins it,
-    and every option together is the Share link's figure."""
+    """The ordinary dataset, trial and figure options stay editable."""
     at = share_app.run()
     assert not at.exception, at.exception
     reading = at.session_state["_share_selection"]
     ids = (reading["participant_id"], reading["trial_id"])
     options = {"screen": reading.get("screen_id")}
     code = at.session_state["_app_code_current"]
-    assert _query(_python_url(code.python)) == _query(
-        sps.app_link("Sample data", *ids, **options)
-    )
+    plain = _query(sps.app_link("Sample data", *ids, **options))
+    assert plain.items() <= _query(_python_url(code.python)).items()
+    assert "show_heatmap=" not in code.python
+    assert "compare" not in _query(_python_url(code.python))
 
     at.session_state["global_show_heatmap"] = True
     at.session_state["global_saccade_color"] = "#123456"
@@ -989,21 +1069,149 @@ def test_the_share_subtab_writes_the_code_for_the_open_view(share_app, capsys):
     link = sps.app_link(
         "Sample data", *ids, **options, show_heatmap=True, saccade_color="#123456"
     )
-    assert _query(_python_url(code.python)) == _query(link)
-    assert _query(_cli_url(code.cli, capsys)) == _query(link)
+    assert "show_heatmap=True" in code.python and "--show-heatmap" in code.cli
+    assert "saccade_color='#123456'" in code.python and "--saccade-color" in code.cli
+    compact = _query(_python_url(code.python))
+    assert _query(link).items() <= compact.items()
+    assert _query(_cli_url(code.cli, capsys)) == compact
 
     at.session_state["snippet_explicit"] = True
     at.run()
     assert not at.exception, at.exception
     code = at.session_state["_app_code_current"]
     opened = _query(_python_url(code.python))
+    assert len(opened) > len(compact)
+    assert _plain(_query(_cli_url(code.cli, capsys))) == _plain(opened)
     at.session_state["share_section"] = url_state.SHARE_LINK
     at.run()
     shared = expand(dict(parse_qsl(at.session_state["_share_query_current"][0])))
     # Left out of the link while they are the ones the app chose itself.
     assert opened.pop("trial_summary_fields")
-    assert opened.items() <= shared.items()
+    assert opened == shared == expand(compact)
     assert opened["show_heatmap"] == "1"
+
+
+_READINGS = {
+    "participant": "l57_288",
+    "trial_id": "l57_288_1_2_6_Adv",
+    "screen": "Questions",
+    "compare": "l45_135:l45_135_1_2_6_Adv",
+    "cmp_screen": "Questions",
+}
+_TITLE = "Two readers, one question"
+_CAPTION = "Blue: question preview. Red: no preview."
+
+
+def _comparison_link(sender):
+    sender.query_params.update(_READINGS)
+    sender.session_state["share_section"] = url_state.SHARE_LINK
+    sender.run()
+    for key, value in {
+        "single_compare_layout": "Overlay",
+        "cmp0_label_pattern": "Preview",
+        "cmp1_label_pattern": "No preview",
+        "global_show_title": True,
+        "global_title_pattern": _TITLE,
+        "global_show_caption": True,
+        "global_caption_pattern": _CAPTION,
+        "global_font_family": "'Georgia', serif",
+        "global_base_font_size": 22,
+    }.items():
+        sender.session_state[key] = value
+    sender.run()
+    assert not sender.exception
+    link, notes = sender.session_state["_share_query_current"]
+    assert not notes
+    params = dict(parse_qsl(link, keep_blank_values=True))
+    assert _READINGS.items() <= params.items()
+    assert "match" not in params
+    return params
+
+
+def _receive_settings_file(sender):
+    from streamlit.testing.v1 import AppTest
+
+    sender.session_state["share_section"] = url_state.SHARE_FILE
+    sender.run()
+    assert not sender.exception
+    settings = next(c.value for c in sender.code if c.proto.language == "json")
+    recipient = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    recipient.query_params["source"] = "demo"
+    recipient.session_state["single_subtab"] = SUBTAB_SHARE
+    recipient.session_state["share_section"] = url_state.SHARE_FILE
+    recipient.run()
+    recipient.file_uploader(key="plot_config_upload").upload(
+        "settings.json", settings.encode(), "application/json"
+    ).run()
+    return recipient
+
+
+@pytest.mark.usefixtures("experimental_off")
+def test_the_same_two_readings_are_drawn_from_link_file_and_both_snippets(
+    share_app, monkeypatch, capsys
+):
+    """Use the real Share panel and its file uploader. Each recipient starts
+    with a fresh session and sees only what was sent."""
+    from streamlit.testing.v1 import AppTest
+
+    from tests.wire_golden import _normal, figure_digest
+
+    drawn = []
+    render = tabs.render_true_scale_chart
+
+    def capture(fig, **kwargs):
+        drawn.append((kwargs["key"], fig))
+        render(fig, **kwargs)
+
+    monkeypatch.setattr(tabs, "render_true_scale_chart", capture)
+    sender = share_app
+
+    def check_view(at):
+        assert not at.exception and not at.error
+        view = at.session_state["_snippet_state"]
+        assert view.mode == Mode.COMPARISON
+        assert view.compare.layout == "overlay"
+        assert view.screen == view.compare.b.screen == "Questions"
+        assert (view.title, view.caption) == (_TITLE, _CAPTION)
+        key, fig = drawn.pop()
+        assert key == "compare"
+        assert (fig.layout.font.family, fig.layout.font.size) == (
+            "'Georgia', serif",
+            22,
+        )
+        assert [
+            (trace.name, len(_normal(trace.x)))
+            for trace in fig.data
+            if trace.mode == "markers"
+        ] == [("Preview", 12), ("No preview", 15)]
+        return figure_digest(fig)
+
+    def open_view(query):
+        drawn.clear()
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+        at.query_params.update(query)
+        return check_view(at.run())
+
+    expected = open_view(_comparison_link(sender))
+    assert check_view(_receive_settings_file(sender)) == expected
+
+    sender.session_state["share_section"] = url_state.SHARE_CODE
+    sender.session_state["snippet_purpose"] = url_state.SNIPPET_FIGURE
+    sender.run()
+    assert not sender.exception
+    assert any("compare_scanpaths(" in block.value for block in sender.code)
+    sender.session_state["snippet_purpose"] = url_state.SNIPPET_APP
+    for explicit in (False, True):
+        sender.session_state["snippet_explicit"] = explicit
+        sender.run()
+        assert not sender.exception
+        code = sender.session_state["_app_code_current"]
+        assert "link_params=" in code.python and "--link-param compare=" in code.cli
+        for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+            query = _query(url)
+            assert _READINGS.items() <= query.items()
+            assert "match" not in query
+            assert open_view(query) == expected
 
 
 def _share_panel():
@@ -1028,21 +1236,131 @@ def _app_code_panel(choice: str, view: ViewRequest, **session):
     return at, " ".join(element.value for element in at.caption)
 
 
-def test_the_code_says_what_it_needs_and_leaves_out():
-    view = ViewRequest(mode=Mode.COMPARISON, participant="p1", trial="t1", title="T")
+@pytest.mark.parametrize("explicit", [False, True])
+def test_open_restores_setup_print_size_and_a_four_reader_replay(
+    explicit, monkeypatch, capsys
+):
+    from scanpath_studio.figures.compared_readings import ComparedReading
+    from tests.test_share_recording_setup import SENT
+
+    settings = {
+        **SENT,
+        "global_stimulus_image_offset_x": 12.0,
+        "global_stimulus_image_offset_y": -8.0,
+        "global_stimulus_image_scale": 1.5,
+        "single_fix_range_all_trials": True,
+        "export_figure_width": 180.0,
+        "export_figure_width_unit": "mm",
+        "export_figure_dpi": 600,
+        "single_animate": True,
+        "global_show_fixations": True,
+        "_auto_replay_fixations": True,
+    }
+    at, _ = _app_code_panel(
+        "Bundled demo",
+        ViewRequest(mode=Mode.CO_REPLAY),
+        **settings,
+        snippet_explicit=explicit,
+        single_fix_range=(3, 9),
+        single_fix_range_user_set=True,
+        single_compare_fix_range=(2, 7),
+        single_compare_fix_range_user_set=True,
+        _share_selection={
+            "participant_id": "p1",
+            "trial_id": "t1",
+            "compare": {"participant_id": "p2", "trial_id": "t2"},
+            "compare_extras": [
+                ComparedReading("p3", "t3", "third", slot=2),
+                ComparedReading("p4", "t4", "fourth", slot=3),
+            ],
+        },
+    )
+    code = at.session_state["_app_code_current"]
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        query = _query(url)
+        assert query["compare2"] == "p3:t3" and query["cmp2_screen"] == "third"
+        assert query["compare3"] == "p4:t4" and query["cmp3_screen"] == "fourth"
+        assert query["replay_fixations"] == "1" and query["show_fixations"] == "0"
+        recipient = {}
+        monkeypatch.setattr(url_state.st, "session_state", recipient)
+        monkeypatch.setattr(url_state.st, "query_params", query)
+        url_state.apply_url_preset()
+        assert {k: recipient.get(k) for k in settings} == settings
+        assert tuple(recipient["single_fix_range"]) == (3, 9)
+        assert tuple(recipient["single_compare_fix_range"]) == (2, 7)
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("include", [False, True])
+def test_code_respects_the_links_omissions_and_warns_about_missing_data(
+    explicit, include, capsys
+):
+    from scanpath_studio.figures.compared_readings import ComparedReading
+
+    at, notes = _app_code_panel(
+        "Bundled demo",
+        ViewRequest(mode=Mode.COMPARISON),
+        snippet_explicit=explicit,
+        single_selected_words=["private" * 300 if include else "private"],
+        export_selection=include,
+        global_show_stimulus_image=True,
+        _stimulus_image_upload_uri="data:image/png;base64,private",
+        global_show_title=True,
+        global_title_pattern="{trials.condition}",
+        cmp2_label_pattern="private",
+        cmp3_label_pattern="Last reader",
+        _share_selection={
+            "participant_id": "p1",
+            "trial_id": "t1",
+            "compare": {"participant_id": "p2", "trial_id": "t2"},
+            "compare_extras": [
+                ComparedReading("private", "t3", slot=2, dataset="Other upload"),
+                ComparedReading("p4", "t4", slot=3),
+            ],
+        },
+    )
+    assert "metadata table" in notes and "Upload the same stimulus image" in notes
+    assert "Scanpath C" in notes
+    assert ("Too many selected words" in notes) == include
+    code = at.session_state["_app_code_current"]
+    assert "private" not in code.python + code.cli
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        query = _query(url)
+        assert "selected_words" not in query and "compare3" not in query
+        assert query["compare2"] == "p4:t4"
+        assert query["cmp_c_label_pattern"] == "Last reader"
+
+
+def test_an_upload_keeps_the_senders_reference_and_the_links_limits(
+    monkeypatch, capsys
+):
+    view = ViewRequest(mode=Mode.COMPARISON, participant="p1", trial="t1")
+    monkeypatch.setattr(
+        persistence, "stored_dataset_reference", lambda _: ("Pilot 3", "local", "wrong")
+    )
     at, notes = _app_code_panel(
         "Pilot 3",
         view,
-        _datasets={"Pilot 3": {}},
+        _datasets={"Pilot 3": {}, "Second": {}},
+        _share_selection={
+            "compare": {"participant_id": "p2", "trial_id": "t2", "source": "Second"},
+        },
+        global_canvas_width=1000,
         global_stimulus_image_scale=1.5,
     )
-    assert "**Pilot 3** by name" in notes
-    assert (
-        "leaves out the compared scanpaths, the title and "
-        "the stimulus image's alignment" in notes
-    )
-    # Scanpath A alone is what an app_link can name.
-    assert "participant='p1'" in at.code[0].value
+    assert "setup file" in notes and "Second" in notes and "Pilot 3" in notes
+    code = at.session_state["_app_code_current"]
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        params = _query(url)
+        assert params["dataset"] == "Pilot 3"
+        assert params["dataset_id"] != "local"
+        assert params["dataset_digest"].startswith("v1-")
+        assert params["cmp_dataset"] == "Second"
+        assert params["cmp_dataset_id"] != params["dataset_id"]
+        assert params["cmp_dataset_digest"].startswith("v1-")
+        assert params["compare"] == "p2:t2"
+        assert "canvas_width" not in params
+        assert params["stimulus_image_scale"] == "1.5"
     _, notes = _app_code_panel(
         "Bundled demo", ViewRequest(participant="p1", trial="t1")
     )
@@ -1063,7 +1381,7 @@ def test_the_window_is_named_only_once_it_was_cut():
     assert "fixation_index_range=(3, 9)" in at.code[0].value
 
 
-def test_a_comparisons_view_is_named_by_its_match():
+def test_a_comparisons_view_is_named_by_its_match(capsys):
     view = ViewRequest(participant="p1", trial="t1")
     at, _ = _app_code_panel(
         "Bundled demo",
@@ -1075,6 +1393,10 @@ def test_a_comparisons_view_is_named_by_its_match():
     assert "match='same_text'" in at.code[0].value
     assert "match_columns=3" in at.code[0].value
     assert "match_selected=True" in at.code[0].value
+    code = at.session_state["_app_code_current"]
+    for url in (_python_url(code.python), _cli_url(code.cli, capsys)):
+        assert _query(url)["match"] == "same_text"
+        assert "compare" not in _query(url)
 
 
 @pytest.mark.parametrize("explicit", [False, True])

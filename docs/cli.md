@@ -596,7 +596,7 @@ print(cli_reference("remove"))
 ## open
 
 `open` opens the app on a dataset you added, or one the app has itself (the
-sample data, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at a reading, with the figure set
 by the same flags [`render`](#render-flags) takes. If the app is running on this
 computer, the link opens in your browser. Otherwise `open` starts the app and
 opens the link once it is up. `--print` prints the link instead.
@@ -606,13 +606,22 @@ scanpath-studio open "Pilot 3" -p p07 -t t12
 scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --print
 ```
 
-:material/share: **Share** → **Code** → **Open it in the app** writes this command
-for the view on screen, and names anything it leaves out. The link is the one
-**Share** → **Link** writes for the same reading and figure settings.
-Settings it leaves out keep the values the app has. It names the dataset, so a
-dataset you added opens only where it was added. A link carries no file: `render`'s
-input, output and `--stimulus-image` flags are refused, and
-`--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the
+:material/share: **Share** → **Code** → **Open it in the app** writes a command
+that opens the same view as **Share** → **Link**. It uses `--link-param` for
+settings such as a second reading or a title pattern. Repeat the flag for
+each setting, using plain text without URL encoding.
+
+```bash
+scanpath-studio open "Pilot 3" -p p07 -t t12 --link-param compare=p08:t12 --link-param layout=Overlay
+```
+
+The generated command includes the link's version of the default settings.
+When you write a command without that version, omitted settings keep the
+values the app has. An imported dataset must already be in the app's list.
+A link carries no files. `open` refuses `render`'s input, output and
+`--stimulus-image` flags. `--show-stimulus-image` draws the dataset's own pages.
+
+To find readings by a shared field, `--match FIELD` opens the
 **Comparisons** tab on that match field, in Full: a column as the dataset names
 it, or `same_text` / `same_participant` (offered when the dataset maps a Text
 ID); `--match-view overlay` opens it

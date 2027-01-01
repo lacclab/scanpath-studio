@@ -156,7 +156,10 @@ code that rebuilds the figure on screen. Paste it into a notebook or a terminal
 to get the same figure. `figure_code` writes the same code without the app, and
 `render --print-code` prints it for a `render` command you already have.
 **Open it in the app**, on the same tab, shows the
-[`app_link`][scanpath_studio.api.app_link] call that opens the view in the app.
+[`app_link`][scanpath_studio.api.app_link] call for the same view as **Share** →
+**Link**. The call keeps the reading and figure options editable. Its
+`link_params` dictionary carries additional settings such as the compared
+readings, their screens and the title pattern.
 
 ```python exec="true" source="above" result="python" session="api"
 print(
@@ -298,6 +301,7 @@ sps.add_dataset(
     canvas_size=(1920, 1080),
 )
 url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
+pair = sps.app_link("Pilot 3", "p07", "t12", link_params={"compare": "p08:t12"})
 ```
 
 ::: scanpath_studio.api.add_dataset

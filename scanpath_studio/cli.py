@@ -6753,6 +6753,14 @@ _OPEN_SKIPPED_FLAGS = frozenset(
 )
 
 
+def _link_param(value: str) -> tuple[str, str]:
+    """One Share parameter, with any further equals signs in its value."""
+    name, sep, text = value.partition("=")
+    if not sep or not name:
+        raise argparse.ArgumentTypeError("expected NAME=VALUE")
+    return name, text
+
+
 def _open_parser() -> argparse.ArgumentParser:
     """The `open` parser: the reading, and `render`'s figure flags as they are.
 
@@ -6780,6 +6788,15 @@ def _open_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--animate", action="store_true", help="Open the replay of the reading."
+    )
+    parser.add_argument(
+        "--link-param",
+        metavar="NAME=VALUE",
+        type=_link_param,
+        action="append",
+        help="An additional Share link parameter, e.g. --link-param compare=p08:t12 "
+        "for a second scanpath. Repeat for other parameters. Use plain text "
+        "without URL encoding.",
     )
     parser.add_argument(
         "--match",
@@ -6919,6 +6936,7 @@ def open_link(argv: list[str]) -> None:
             match_columns=args.match_columns,
             match_selected=args.match_selected,
             trial_summary_fields=args.trial_summary_fields,
+            link_params=dict(args.link_param) if args.link_param else None,
             eye=args.eye,
             **options,
         )
@@ -6948,11 +6966,12 @@ def open_link(argv: list[str]) -> None:
 def _refuse_open_flags(parser: argparse.ArgumentParser, argv: list[str]) -> None:
     """Refuse the flags a link has no use for: the removed ``--compare-with``
     and `render`'s own."""
-    given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    options = argv[: argv.index("--")] if "--" in argv else argv
+    given = [word.split("=")[0] for word in options if word.startswith("-")]
     if "--compare-with" in given:
         parser.error(
-            "--compare-with is gone, and a link has no scanpath B; render names "
-            "B with --compare-participant ID --compare-trial ID."
+            "--compare-with is gone. Use --link-param compare=PARTICIPANT:TRIAL "
+            "for scanpath B."
         )
     render_only = parser.get_default("_render_only")
     refused = [flag for flag in given if flag in render_only]

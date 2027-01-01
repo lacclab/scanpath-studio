@@ -257,7 +257,7 @@ class TestThePages:
         assert {f"col_map_words_{key}" for key in READING_MEASURE_KEYS} <= keys
         assert at.session_state["col_map_words_measure_tfd"] == "IA_DWELL_TIME"
 
-    def test_no_measures_greys_the_corpus_page(self):
+    def test_no_word_measures_still_shows_fixation_charts(self):
         from tests.test_apptest import _make_apptest
 
         at = _make_apptest(synthetic=True)
@@ -266,6 +266,7 @@ class TestThePages:
         assert not at.exception, at.exception
         assert any("No reading measures" in i.value for i in at.info)
         assert "ptext_measure" not in rendered_keys(at, at.selectbox)
+        assert at.get("plotly_chart")
         # A built-in source has no ✏️ Edit dataset to send you to.
         assert "corpus_map_measures" not in {b.key for b in at.button}
         assert any("built in" in i.value for i in at.info)

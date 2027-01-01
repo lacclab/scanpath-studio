@@ -250,6 +250,46 @@ class TestPerTextFigures:
         # Readers read top-to-bottom, so the y axis is flipped.
         assert fig.layout.yaxis.autorange == "reversed"
 
+    @pytest.mark.parametrize("agg", ["mean", "median", "sum"])
+    @pytest.mark.parametrize("row", ["participant_id", "group"])
+    def test_matrix_keeps_missing_words_and_readers_separate_from_zero(self, agg, row):
+        words = pd.DataFrame(
+            {
+                "text_id": "A",
+                "participant_id": ["a"] * 6 + ["b"] * 3,
+                "trial_id": ["1"] * 3 + ["2"] * 3 + ["1"] * 3,
+                "word_id": [9, 10, 12] * 3,
+                "text": ["between", "the", "paw"] * 3,
+                _TFD.column: pd.array([166, None, 0] + [None] * 6, dtype="Int64"),
+            }
+        )
+        if row == "participant_id":
+            data = per_reader_word_measure(
+                words, "text_id", "A", _TFD, agg=agg, keep_missing=True
+            )
+        else:
+            data = two_group_word_profiles(
+                words,
+                "text_id",
+                "A",
+                _TFD,
+                agg=agg,
+                spec_a={"participant_id": ["a"]},
+                spec_b={"participant_id": ["b"]},
+            )
+        assert len(data) == 6
+        assert data.loc[data.word_id == 10, "value"].isna().all()
+        fig = corpus_figures.make_word_matrix_heatmap(
+            data, row_col=row, measure_label=_TFD.axis_label, **_FW
+        )
+        heatmap = fig.data[0]
+        assert list(heatmap.x) == [9, 10, 12]
+        assert fig.layout.xaxis.type == "category"
+        assert heatmap.hoverongaps is False
+        np.testing.assert_allclose(
+            heatmap.z, [[166, np.nan, 0], [np.nan, np.nan, np.nan]]
+        )
+
     def test_word_matrix_heatmap_row_order(self, demo):
         per = per_reader_word_measure(demo.words, demo.text_col, demo.text_id, _TFD)
         pinned = list(reversed(demo.readers))

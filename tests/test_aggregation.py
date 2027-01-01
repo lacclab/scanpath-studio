@@ -1146,6 +1146,12 @@ class TestReaderViews:
         assert out.empty
         assert list(out.columns) == ["duration_ms", "saccade_amplitude"]
 
+    def test_saccade_vs_duration_keeps_only_finite_pairs(self):
+        fix = pd.DataFrame(
+            {"duration_ms": [10, 20, np.inf], "saccade_amplitude": [np.inf, 0, 50]}
+        )
+        assert saccade_vs_duration(fix).values.tolist() == [[20, 0]]
+
     def test_progressive_regressive_counts(self):
         out = progressive_regressive_counts(_tidy_fixations())
         assert list(out["trial_id"]) == ["t1", "t2"]
@@ -1447,9 +1453,9 @@ class TestGroupComparison:
             label_b="P2",
         )
         assert list(out.columns) == ["group", "word_id", "value"]
-        assert list(out["group"]) == ["P1", "P1", "P2", "P2", "P2"]
-        assert list(out["word_id"]) == [0, 1, 0, 1, 2]
-        assert list(out["value"]) == [100.0, 300.0, 200.0, 500.0, 150.0]
+        assert list(out["group"]) == ["P1"] * 3 + ["P2"] * 3
+        assert list(out["word_id"]) == [0, 1, 2] * 2
+        np.testing.assert_allclose(out["value"], [100, 300, np.nan, 200, 500, 150])
 
     def test_two_group_word_profiles_empty(self):
         out = two_group_word_profiles(

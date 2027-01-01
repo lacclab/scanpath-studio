@@ -67,8 +67,9 @@ def troubleshooting_items() -> list[tuple[str, str]]:
         ),
         (
             "Corpus Analysis shows no reading measures.",
-            "Check which dataset and trials are selected. Corpus Analysis needs a Words "
-            "table with a per-word measure such as first fixation duration. For an "
+            "Check which dataset and trials are selected. Word summaries need a Words "
+            "table with a per-word measure such as first fixation duration. "
+            "Participant fixation charts can use the Fixations table alone. For an "
             "imported dataset, open **Data Management → Current dataset → Edit dataset** "
             "and map that column under **Words → Reading measures**. "
             f"[Reading measures]({docs}guides/loading-data/#reading-measures)",

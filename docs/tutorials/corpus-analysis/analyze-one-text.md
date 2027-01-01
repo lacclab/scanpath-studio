@@ -12,7 +12,9 @@ description: "Compare how participants read the words of one text using the read
    enough observations. Hover over a point to read the word and its value.
 3. Open **Readings behind a word** to check which participants supplied a
    value. A blank cell means that reading had no recorded value for the
-   selected measure. In **Chart settings**, **Aggregate** sets how the
+   selected measure. Choose **Open** in that row to see the word highlighted
+   on the participant’s scanpath. Return to **Corpus Analysis** to continue.
+   In **Chart settings**, **Aggregate** sets how the
    profile combines values, **Spread** controls the shaded band, and **Min
    participants per word** sets how many readers must contribute.
 4. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors

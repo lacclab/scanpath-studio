@@ -12276,7 +12276,9 @@ def _draw_view_comparison(
         )
 
 
-def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
+def _panel_scope(
+    ctx: _ViewContext, window: _FixWindow | None = None
+) -> tuple[object, ...]:
     """The reading the data panel's selection belongs to, and its window."""
     selected_participant, selected_trial, _ = ctx.selected
     return (
@@ -12284,7 +12286,7 @@ def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
         selected_participant,
         selected_trial,
         ctx.trial.reading.screen,
-        window.fix_range if window.windowed else None,
+        window.fix_range if window is not None and window.windowed else None,
     )
 
 
@@ -12686,6 +12688,7 @@ def render_single_trial_tab(
         trial,
         _resolve_compare(inputs, selection, selected, trial),
     )
+    data_panel.pick_requested_word(_panel_scope(ctx), reading_a.words)
     rail = _render_view_rail(ctx)
     _render_hidden_settings_note(ctx, rail.viz_settings)
     figure = _plan_figure(ctx, rail)

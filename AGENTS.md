@@ -343,10 +343,11 @@ pre-computed IA values on the words table win column by column over computed
 ones. Fixations are enriched with `saccade_amplitude`, `progression`,
 `is_regression`, incoming/outgoing angles, and run/pass columns.
 
-**Corpus Analysis shows only the measures the dataset brought**, mapped as
+**Word summaries use the measures the dataset brought**, mapped as
 optional Words-table fields (`data_fields.BROUGHT_MEASURES`, schema keys
-`measure_*`, auto-detected from EyeLink `IA_*` names). Without one it shows a
-notice and greys its sections. The measures the app computes itself are off by
+`measure_*`, auto-detected from EyeLink `IA_*` names). Without one, Corpus
+Analysis offers participant charts from recorded fixation durations and,
+where available, incoming saccades. The measures the app computes itself are off by
 default — see *Experimental features*. `total_skip_flag` is not a field of its
 own: `data.normalize` derives it from the fixation count the dataset brought,
 or else its total fixation duration (`measures.never_fixated`).

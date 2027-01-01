@@ -8560,6 +8560,7 @@ def app_link(
     match_columns: int | None = None,
     match_selected: bool | None = None,
     trial_summary_fields: Sequence[str] | None = None,
+    link_params: Mapping[str, str] | None = None,
     illustration: bool = False,
     eye: str | None = None,
     **figure_options: Any,  # noqa: ANN401 — figure options take values of many types
@@ -8578,9 +8579,11 @@ def app_link(
 
     For a dataset saved on this computer the link also carries its share ID and
     a digest of its tables, as Share's does, so the app checks it is the same
-    data; its tables are read to compute it. Settings the link leaves out keep
-    the values the app has. A link whose dataset the app doesn't have opens
-    nothing from it, and says which dataset is missing.
+    data. A script reads the saved tables to compute the digest. The
+    versioned links from **Share → Code** already carry the sender's
+    dataset reference, exact reading IDs and the defaults for omitted
+    settings. Without a version, omitted settings keep their values in the
+    app. The app reports a missing dataset when it opens the link.
 
     Args:
         dataset: The dataset's name in the app's dataset list, ignoring case.
@@ -8611,6 +8614,12 @@ def app_link(
             the dataset names them, and summary fields such as
             ``"@fixation_count"``. ``[]`` shows none. A field the dataset
             lacks is left out.
+        link_params: Additional **Share → Link** parameters as unescaped
+            strings. **Share → Code** fills these in, including the version
+            of the defaults and any explicitly compared readings. For example,
+            ``{"compare": "p08:t12", "cmp_screen": "Questions"}`` adds a
+            second reading from this dataset. Use ``match`` for the separate
+            Comparisons subtab. Named figure options take precedence.
         illustration: The *Illustration* design, as ``plot_scanpath`` takes it;
             an option given beside it wins.
         eye: One eye, ``"L"`` or ``"R"``, of a recording with both: the app's
@@ -8626,8 +8635,8 @@ def app_link(
             counts fixations, ``fixation_flags`` turns them off). A link carries
             no file, so ``stimulus_image`` and its size and origin are
             refused (``show_stimulus_image=True`` draws the dataset's own
-            pages), and no ``title`` or ``caption``, which the app writes from
-            its own patterns.
+            pages). The app takes title and caption patterns in ``link_params``
+            instead of literal ``title`` and ``caption`` options.
 
     Returns:
         The link, ``http://localhost:<port>/?…``.
@@ -8636,8 +8645,10 @@ def app_link(
         TypeError: An option a link can't carry, or no figure option at all. A
             ``match`` that is not a string.
         ValueError: An empty dataset name or ``match``, a screen without a
-            trial, a port outside 1–65535, or a value the app would ignore or
-            clamp.
+            trial, a port outside 1–65535, an unknown link parameter or a
+            setting the app would ignore or clamp. For a versioned Share
+            link the app checks the settings as it opens the view and warns
+            about each invalid value.
 
     Examples:
         ```python
@@ -8647,8 +8658,19 @@ def app_link(
         ```
     """
     from .dataio import persistence as _persistence
-    from .figures.view_links import LinkSource, link_query, local_url, reading_id
+    from .figures.view_links import (
+        LinkSource,
+        checked_link_params,
+        link_query,
+        local_url,
+        reading_id,
+    )
     from .figures.view_request import ViewRequest
+    from .shared.session_keys import (
+        PARAM_DATASET_DIGEST,
+        PARAM_DATASET_ID,
+        PARAM_LINK_DEFAULTS,
+    )
 
     options = (
         {**ILLUSTRATION_PRESET, **figure_options}
@@ -8658,15 +8680,23 @@ def app_link(
     if "palette" in options:
         options["palette"] = resolve_palette(options["palette"])
     check_colorscales(options)
-    saving = _persistence.persistence_enabled("http://localhost")
+    # A recipient's local dataset of the same name may be a different
+    # recording. Keep the sender's identity so the app makes Share's check.
+    shared = checked_link_params(link_params)
+    from_share = PARAM_LINK_DEFAULTS in shared
+    pinned_id = shared.pop(PARAM_DATASET_ID, None)
+    pinned_digest = shared.pop(PARAM_DATASET_DIGEST, None)
+    saving = not (
+        from_share or pinned_id or pinned_digest
+    ) and _persistence.persistence_enabled("http://localhost")
     reference = _persistence.stored_dataset_reference(dataset) if saving else None
-    shown, share_id, digest = reference or (dataset, None, None)
+    shown, share_id, digest = reference or (dataset, pinned_id, pinned_digest)
     query = link_query(
         ViewRequest(
             mode=Mode.from_flags(animate=animate, compare=False),
-            participant=reading_id(participant),
-            trial=reading_id(trial),
-            screen=reading_id(screen) or None,
+            participant=reading_id(participant, from_share=from_share),
+            trial=reading_id(trial, from_share=from_share),
+            screen=reading_id(screen, from_share=from_share) or None,
             settings=options,
             eye=_data.eye_named(eye),
         ),
@@ -8676,6 +8706,7 @@ def app_link(
         match_columns=match_columns,
         match_selected=match_selected,
         trial_summary_fields=trial_summary_fields,
+        shared=shared,
         aliases=_persistence.stored_dataset_aliases() if saving else None,
     )
     return local_url(query, port)

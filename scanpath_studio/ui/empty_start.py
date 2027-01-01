@@ -98,8 +98,7 @@ def _open_all_datasets() -> None:
     filter left over from an earlier visit."""
     from . import app
 
-    st.session_state[app.DATASET_KIND_FILTER_KEY] = []
-    st.session_state[app.DATASET_SEARCH_KEY] = ""
+    app.clear_library_filters()
     app.show_dataset_library()
     st.session_state["main_nav"] = VIEW_DATA
 
@@ -212,9 +211,40 @@ def render_open_recordings(host: DeltaGenerator) -> None:
 
 def render_no_dataset_note(host: DeltaGenerator) -> None:
     """Data Management's *Current dataset* while no dataset is open."""
+    from ..dataio import sample_store
+    from .wizard import enter_add_data_wizard
+
     with host.container(border=True, key="no_dataset_note"):
         st.markdown("#### No dataset open")
-        st.markdown(
-            f"Add one with {ICONS['add']} **Add dataset**, or open one from "
-            "**Dataset library**."
+        st.caption(
+            "Import your recordings, open a dataset from the library, or "
+            "explore 36 recorded readings from four readers."
+        )
+        actions = st.container(horizontal=True, gap="small")
+        actions.button(
+            "Import files",
+            icon=ICONS["upload"],
+            key="data_empty_import",
+            type="primary",
+            on_click=enter_add_data_wizard,
+            help="Import a table of fixations, word areas or raw gaze samples.",
+        )
+        actions.button(
+            "Browse dataset library",
+            icon=ICONS["datasets"],
+            key="data_empty_library",
+            on_click=_open_all_datasets,
+        )
+        installed = sample_store.sample_folder() is not None
+        size = f"{sample_store.ARCHIVE_SIZE / 1_000_000:.0f} MB"
+        actions.button(
+            "Open sample data" if installed else f"Download sample data ({size})",
+            icon=ICONS["demo" if installed else "download"],
+            key="data_empty_sample",
+            on_click=_open_sample_data,
+            help=(
+                "Explore 36 recorded readings from four readers."
+                if installed
+                else f"Download about {size} once to explore 36 recorded readings from four readers."
+            ),
         )

@@ -993,7 +993,9 @@ def reading_label(
     return render_pattern(pattern, fields) or default
 
 
-def pattern_error(pattern: str, fields: dict[str, Any]) -> str | None:
+def pattern_error(
+    pattern: str, fields: dict[str, Any], *, field_menu: str | None = None
+) -> str | None:
     """A human message naming any unknown placeholder, or ``None`` if valid.
 
     Validated up front (and shown live in the UI) rather than at export time —
@@ -1009,6 +1011,8 @@ def pattern_error(pattern: str, fields: dict[str, Any]) -> str | None:
         + (
             f"Available: {', '.join('{' + k + '}' for k in sorted(known))}."
             if len(known) <= 25
+            else f"Open {field_menu} to see all {len(known)} fields."
+            if field_menu
             else f"{len(known)} fields are available; the app's Fields list shows them."
         )
     )

@@ -138,13 +138,16 @@ def _import_time_imports(source: str) -> set[str]:
 def _import_graph() -> dict[str, frozenset[str]]:
     """Each module's import-time edges. Importing any module runs the
     package's `__init__` first, so every module also has that edge."""
-    return {
+    graph = {
         module: frozenset(
             _import_time_imports(MODULE_FILES[module].read_text("utf-8")) | {"__init__"}
         )
         - {module}
         for module in MODULES
     }
+    # The registry calls import_module for each corpus when it is imported.
+    graph["corpora"] |= frozenset(corpus.key for corpus in CORPORA)
+    return graph
 
 
 def _path(start: str, goal: str) -> list[str] | None:
@@ -303,6 +306,7 @@ STREAMLIT_FREE = frozenset(
         "corpora",
         "corpus_code",
         "corpus_figures",
+        "corpus_keys",
         "corpus_spec",
         "corpus_style",
         "data",
@@ -411,6 +415,17 @@ def test_every_streamlit_free_module_is_listed():
     assert free - STREAMLIT_FREE == set(), (
         "these import without Streamlit; add them to STREAMLIT_FREE"
     )
+
+
+def test_listing_the_package_exports_keeps_the_loaders_lazy():
+    names = {f"load_{corpus.key}" for corpus in CORPORA}
+    script = (
+        "import sys, scanpath_studio as sps\n"
+        f"names = {names!r}\n"
+        "assert names <= set(sps.__all__) and names <= set(dir(sps))\n"
+        "assert not {'pandas', 'plotly', 'streamlit'} & sys.modules.keys()\n"
+    )
+    subprocess.run([sys.executable, "-c", script], check=True, cwd=PACKAGE.parent)
 
 
 def test_the_listed_modules_import_without_streamlit_for_real():

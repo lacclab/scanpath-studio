@@ -124,6 +124,7 @@ from scanpath_studio.dataio.data import (
     validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
+    with_optional_fields,
 )
 from scanpath_studio.dataio.data_fields import TableKind, TableName
 from scanpath_studio.dataio.experimental_setup import (
@@ -225,6 +226,7 @@ from scanpath_studio.shared.constants import (
     RAW_GAZE_SNAP_RESTORE_KEY,
     SAMPLE_DATA_NAME,
     SETUP_OVERRIDE_FOR_KEY,
+    SUBTAB_SHARE,
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
@@ -283,6 +285,7 @@ from scanpath_studio.ui.corpus_tab import (
 )
 from scanpath_studio.ui.crash_report import guarded
 from scanpath_studio.ui.data_page import (
+    DATA_TABLE_KEYS,
     render_data_health,
     render_data_tables,
     render_dataset_summary,
@@ -434,6 +437,8 @@ from scanpath_studio.ui.upload_ui import say_read_error
 from scanpath_studio.ui.url_state import (
     AUTHORING_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
+    SHARE_FILE,
+    SHARE_SECTION_KEY,
     TrialMiss,
     apply_pending_preprocessing,
     apply_pending_trial_selection,
@@ -828,6 +833,8 @@ def _render_empty_after_filtering(
     fixations_all: pd.DataFrame,
     trial_filters: tf.TrialFilters,
     filter_frames: tuple[Any, ...],
+    *,
+    annotating: bool = False,
 ) -> None:
     """Say *which* filter emptied the pool, and offer a way out.
 
@@ -912,7 +919,11 @@ def _render_empty_after_filtering(
             key="clear_all_trial_filters",
             type="primary",
             on_click=clear_trial_filters,
-            help="Reset every trial filter.",
+            help=(
+                "Reset the trial and eye filters so you can choose a reading to annotate."
+                if annotating
+                else "Reset every trial filter."
+            ),
         )
 
 
@@ -1382,7 +1393,9 @@ def _saved_where() -> str:
     return "this computer" if server_bound_to_loopback() else "this server"
 
 
-def _render_saving_off(section: DeltaGenerator, status: Mapping[str, Any]) -> None:
+def _render_saving_off(
+    section: DeltaGenerator, status: Mapping[str, Any], *, backups_available: bool
+) -> None:
     """Explain, in ``section``, how work is kept when automatic saving is unavailable."""
     if status["override"] == "off":
         section.markdown(
@@ -1398,11 +1411,20 @@ def _render_saving_off(section: DeltaGenerator, status: Mapping[str, Any]) -> No
             "**Nothing is saved automatically here.** Closing or refreshing the "
             "tab clears your work."
         )
-    section.markdown(
-        "Before you leave, download your annotations (**Current dataset → "
-        "Annotations**) and plot settings (**Scanpath → Share → Settings "
-        "file**), and keep the files you imported."
-    )
+    if backups_available:
+        section.markdown(
+            "Keep your original data files. Download annotations and figure settings before you leave."
+        )
+    elif st.session_state.get("data_source_choice") == NO_DATASET_CHOICE:
+        section.caption(
+            "Open a dataset to see how to keep its annotations and figure settings."
+        )
+    else:
+        section.markdown(
+            "Before you leave, download your annotations (**Current dataset → "
+            "Annotations**) and plot settings (**Scanpath → Share → Settings "
+            "file**), and keep the files you imported."
+        )
 
 
 def _render_saving_state(section: DeltaGenerator, status: Mapping[str, Any]) -> None:
@@ -1468,7 +1490,45 @@ def _render_session_folder(host: DeltaGenerator, status: Mapping[str, Any]) -> N
         )
 
 
-def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
+def _open_figure_settings_file() -> None:
+    """Open Share on the file controls, also available in Essentials."""
+    from .context_menu import open_subtab
+
+    st.session_state[SHARE_SECTION_KEY] = SHARE_FILE
+    open_subtab(SUBTAB_SHARE)
+    go_scanpath()
+
+
+def _render_backup_actions(session: DeltaGenerator, view: _ViewInputs) -> None:
+    """Only offer backups for a dataset that finished loading."""
+    name = dataset_display_name(_annotations_dataset(view.data_choice))
+    session.markdown(f"**Keep a copy** · {md_literal(name)}")
+    actions = session.container(horizontal=True, gap="xsmall")
+    actions.button(
+        "Open annotations",
+        key="saved_open_annotations",
+        icon=ICONS["annotations"],
+        on_click=open_dataset_panel,
+        args=("Annotations",),
+        help="Open this dataset’s annotations to export all entries as JSON or one table as CSV.",
+    )
+    actions.button(
+        "Open Share → Settings file",
+        key="saved_open_settings",
+        icon=ICONS["settings"],
+        on_click=_open_figure_settings_file,
+        disabled=view.combos.empty,
+        help=(
+            "Change the trial filters to show a reading first."
+            if view.combos.empty
+            else "Open Share in Scanpath View to download or restore the figure settings."
+        ),
+    )
+
+
+def _render_saved_here_section(
+    app_url: str, host: DeltaGenerator, view: _ViewInputs | None
+) -> None:
     """What the Dataset library's rows don't say, under them: whether the
     session reopens next time, and the folders."""
     status = cache_status(url=app_url)
@@ -1479,7 +1539,9 @@ def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
     if saving:
         _render_saving_state(section, status)
     else:
-        _render_saving_off(section, status)
+        _render_saving_off(section, status, backups_available=view is not None)
+    if view is not None:
+        _render_backup_actions(section, view)
     if saving or local_filesystem_enabled():
         settings = section.expander("Storage settings", key="storage_settings")
         _render_download_folder_section(settings)
@@ -1605,9 +1667,8 @@ def _show_page_dialog(app_url: str) -> None:
             assert_never(dialog)
 
 
-#: The Scanpath View's keyboard shortcuts: (keys, what they do). The page
-#: script ``assets/page_scripts/scanpath_shortcuts.js`` handles them; the docs'
-#: shortcut table lists the same actions.
+#: The page script handles trial and plot shortcuts. When the replay slider
+#: has focus, the player handles its own keys. The docs list both sets.
 KEYBOARD_SHORTCUTS = (
     ("← / →", "Previous or next trial in the current list (A in Compare)"),
     ("Shift + ← / →", "Previous or next trial for B in Compare"),
@@ -1615,19 +1676,31 @@ KEYBOARD_SHORTCUTS = (
     ("Cmd/Ctrl + Z", "Undo the last plot change"),
     ("Shift + Cmd/Ctrl + Z, or Ctrl + Y", "Redo it"),
 )
+REPLAY_SLIDER_SHORTCUTS = (
+    ("← / →", "Pause and step one frame"),
+    ("Home / End", "Jump to the first or last frame"),
+    ("Space", "Play or pause from the current frame"),
+)
 
 
 @st.dialog(f"{ICONS['keyboard']} Keyboard shortcuts", width="medium")
 @guarded()
 def _shortcuts_dialog() -> None:
-    """The Scanpath View's shortcuts, as one table."""
+    """Distinguish stepping through trials from stepping through a replay."""
+    st.markdown(
+        "In **Scanpath View**, focus the page or plot to use the trial keys and Space."
+    )
     rows = "\n".join(f"| {keys} | {action} |" for keys, action in KEYBOARD_SHORTCUTS)
     st.markdown(f"| Keys | Action |\n| --- | --- |\n{rows}")
     st.caption(
-        "On the Scanpath View. The trial keys and Space work with focus on the "
-        "page or the plot, undo and redo anywhere but a text field. In the "
-        "replay's time slider, ← → step one frame and Home / End jump to either "
-        "end."
+        "With **Step A and B together** on, either shortcut steps both lists. "
+        "Each stops at its first or last trial. Text fields keep their own undo and redo."
+    )
+    st.markdown(
+        "Press **Tab** to reach the **Replay time** slider. Its keys control the replay."
+    )
+    st.markdown(
+        "  \n".join(f"**{keys}**  {action}" for keys, action in REPLAY_SLIDER_SHORTCUTS)
     )
 
 
@@ -1654,8 +1727,6 @@ def _about_privacy_line(
 @guarded()
 def _about_dialog() -> None:
     """Project information, the software citation and details of this installation."""
-    from scanpath_studio.shared.citation import software_apa, software_bibtex
-
     info = build_info()
     with st.container(gap=None):
         st.markdown("Plot and replay eye movements over the text a participant read.")
@@ -1672,6 +1743,20 @@ def _about_dialog() -> None:
         ["Project", "Citation", "App details"], key="about_sections"
     )
     with project:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            if st.button(
+                "Task guides",
+                key="about_open_guides",
+                icon=ICONS["tutorials"],
+                help="Choose a walkthrough or read the steps without leaving the app.",
+            ):
+                dialogs.arm(dialogs.TaskGuides())
+                st.rerun()
+            st.markdown(
+                f"[Documentation]({info.docs_url}) · [Source code]({CITATION['url']})"
+                f" · [License: GPLv3]({CITATION['url']}/blob/main/LICENSE)",
+                width="content",
+            )
         st.markdown("Developed at the Technion and the University of Zurich.")
         with st.expander("Project team"):
             st.markdown(f"""
@@ -1685,10 +1770,6 @@ def _about_dialog() -> None:
 [Lena Jäger]({_DILI}/group-leader/jaeger.html), and
 [Yevgeni Berzak](https://dds.technion.ac.il/people/academic-staff/yevgeni-berzak/).
 """)
-        st.markdown(
-            f"[Documentation]({info.docs_url}) · [Source code]({CITATION['url']})"
-            f" · [License: GPLv3]({CITATION['url']}/blob/main/LICENSE)"
-        )
         st.caption("Built with AI assistance. Cross-check results before publishing.")
 
     with citation:
@@ -1696,44 +1777,92 @@ def _about_dialog() -> None:
             "If you use Scanpath Studio in your research, we ask that you "
             "acknowledge it in any resulting publication by citing it:"
         )
-        st.markdown(software_apa())
-        with st.expander("BibTeX"):
-            st.code(software_bibtex(), language="bibtex", wrap_lines=True)
-
+        _about_citation()
     with details:
-        privacy = _about_privacy_line(
-            local=server_bound_to_loopback(),
-            saving=persistence_enabled(str(st.context.url or "")),
-            paused=persistence_paused(st.session_state),
-            unsaved=bool(
-                st.session_state.get(SAVE_FAILED_KEY)
-                or st.session_state.get(SAVE_CONFLICT_KEY)
-            ),
+        _about_app_details(info)
+
+
+def _about_citation() -> None:
+    """About cites the software alone, regardless of the current dataset."""
+    from scanpath_studio.shared.citation import (
+        software_apa,
+        software_bibtex,
+        software_ris,
+    )
+
+    st.markdown("**Software citation (APA)**")
+    st.markdown(software_apa())
+    bibtex = software_bibtex()
+    with st.container(horizontal=True):
+        st.download_button(
+            "BibTeX (.bib)",
+            data=bibtex + "\n",
+            file_name="scanpath_studio.bib",
+            mime="application/x-bibtex",
+            icon=ICONS["download"],
+            key="about_cite_bib",
+            on_click="ignore",
+            help="Download the software reference for a LaTeX bibliography.",
         )
-        st.markdown(
-            f"**Your data**  \n{privacy} [Privacy details]({info.docs_url}about/#privacy)"
+        st.download_button(
+            "RIS (.ris)",
+            data=software_ris() + "\n",
+            file_name="scanpath_studio.ris",
+            mime="application/x-research-info-systems",
+            icon=ICONS["download"],
+            key="about_cite_ris",
+            on_click="ignore",
+            help="Import the software reference into Zotero, Mendeley or EndNote.",
         )
+    with st.expander("BibTeX"):
+        st.code(bibtex, language="bibtex", wrap_lines=True)
+    st.caption(
+        "Cite the dataset separately. In **Scanpath View → Export**, "
+        "**Cite** includes the dataset reference when available."
+    )
+
+
+def _about_app_details(info: BuildInfo) -> None:
+    saving = persistence_enabled(str(st.context.url or ""))
+    paused = persistence_paused(st.session_state)
+    unsaved = bool(
+        st.session_state.get(SAVE_FAILED_KEY) or st.session_state.get(SAVE_CONFLICT_KEY)
+    )
+    privacy = _about_privacy_line(
+        local=server_bound_to_loopback(), saving=saving, paused=paused, unsaved=unsaved
+    )
+    with st.container(gap="xsmall"):
+        st.markdown(f"**Data and recovery**  \n{privacy}")
+        links = f"[Privacy details]({info.docs_url}about/#privacy)"
+        if not saving or paused or unsaved:
+            links = f"[Back up your work before closing this tab]({BACKUP_GUIDE_URL}) · {links}"
+        st.markdown(links)
+
+    with st.container(gap="xsmall"):
         st.markdown(
             f"**Versions**  \n[What's new in {info.channel.title()}]({info.docs_url}whats-new/)"
             f" · [Stable app]({STABLE_APP_URL}) · [Dev app]({DEV_APP_URL})"
         )
         _render_build_and_updates(info)
-        with st.container(horizontal=True):
-            if st.button(
-                "Troubleshooting & feedback",
-                icon=ICONS["faq"],
-                key="about_open_feedback",
-            ):
-                dialogs.arm(dialogs.Feedback())
-                st.rerun()
-            if st.button(
-                "Debug",
-                icon=ICONS["debug"],
-                key="about_open_debug",
-                help="Open the debug log and a snapshot of what's loaded.",
-            ):
-                dialogs.arm(dialogs.Debug())
-                st.rerun()
+
+    st.markdown("**Support**")
+    with st.container(horizontal=True):
+        if st.button(
+            "Troubleshooting & feedback",
+            icon=ICONS["faq"],
+            key="about_open_feedback",
+            help="Find answers offline or prepare a bug report for GitHub.",
+        ):
+            dialogs.arm(dialogs.Feedback())
+            st.rerun()
+        if st.button(
+            "Debug",
+            icon=ICONS["debug"],
+            key="about_open_debug",
+            help="Inspect the app log and current session. Check for private details before sharing.",
+        ):
+            dialogs.arm(dialogs.Debug())
+            st.rerun()
 
 
 def _update_check_offered() -> bool:
@@ -1798,7 +1927,7 @@ def _render_build_and_updates(info: BuildInfo) -> None:
         "Check for updates",
         icon=ICONS["update"],
         key="about_check_updates",
-        help="Asks GitHub for the latest release. The app checks only when you click.",
+        help="Check GitHub for the latest release. This won’t install anything.",
     ):
         # One opaque request of at most 5 s inside a dialog: a spinner, not a
         # loading card.
@@ -2681,29 +2810,26 @@ def _apply_declared_schema(
     return {**proposed, **declared}
 
 
-def declared_schemas_for(
+def _declared_mapping_for(
     data_choice: str,
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """The ``(word, fix)`` schemas the selected source publishes, or ``(None, None)``.
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, tuple[str, ...]]:
+    """The source's word and fixation mappings and any extra columns it keeps.
 
-    A corpus whose identity is a published contract declares its schema on its
-    registry entry (``declared_schemas``): PoTeC's Trial ID is the reader *and*
-    the text, which no column name says and detection would guess as the text
-    alone.
+    PoTeC's Trial ID combines reader and text. MECO keeps the lab and popEye
+    assignments. Neither applies when the sample stands in for a missing corpus.
     """
-    if data_choice != PUBLIC_DATASETS_CHOICE:
-        return None, None
-    # The corpus isn't here and the demo stands in for it: its frames are the
-    # demo's, which the corpus' schema does not describe.
-    if st.session_state.get(PLACEHOLDER_SHOWN_KEY):
-        return None, None
+    if data_choice != PUBLIC_DATASETS_CHOICE or st.session_state.get(
+        PLACEHOLDER_SHOWN_KEY
+    ):
+        return None, None, ()
     spec = public_dataset_registry().get(
-        st.session_state.get("public_dataset_choice", "")
+        st.session_state.get("public_dataset_choice", ""), {}
     )
-    if spec and spec.get("declared_schemas"):
-        word_schema, fixation_schema = spec["declared_schemas"]
-        return dict(word_schema), dict(fixation_schema)
-    return None, None
+    keep = spec.get("keep_columns", ())
+    if schemas := spec.get("declared_schemas"):
+        words, fixations = schemas
+        return dict(words), dict(fixations), keep
+    return None, None, keep
 
 
 def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
@@ -2808,6 +2934,7 @@ def prepare_data(
     mapping_host: DeltaGenerator | None = None,
     declared_word_schema: dict[str, Any] | None = None,
     declared_fixation_schema: dict[str, Any] | None = None,
+    keep_columns: tuple[str, ...] = (),
     mapping_dataset: object = None,
     held_schemas: dict[str, Any] | None = None,
     render_mapping: bool = True,
@@ -2898,7 +3025,14 @@ def prepare_data(
 
     try:
         pair = uploads.normalize_pair(
-            words_df, schemas["words"], fixations_df, schemas["fixations"]
+            words_df,
+            schemas["words"],
+            fixations_df,
+            schemas["fixations"],
+            keeps=(
+                with_optional_fields(TableKind.WORDS, keep_columns),
+                with_optional_fields(TableKind.FIXATIONS, keep_columns),
+            ),
         )
     except Exception as exc:
         # A mapping the pipeline *rejects* recovers the same way as one that is
@@ -4979,6 +5113,7 @@ def _render_current_dataset(
                 fixations_all,
                 raw_gaze_all,
                 filtered=has_active_trial_filters(),
+                open_trials=_annotation_trials(combos),
                 dataset=_annotations_dataset(token),
             )
         elif panel == "Annotations":
@@ -4999,9 +5134,10 @@ def _render_current_dataset(
                     raw_gaze,
                     scope=scope,
                     whole_dataset=(words_all, fixations_all, raw_gaze_all),
+                    show_filter_reset=not combos.empty,
                 )
                 target = st.session_state.pop("_data_table_target", None)
-                if target in ("fixations", "words", "raw_gaze"):
+                if target in DATA_TABLE_KEYS:
                     embed_html_iframe(
                         scroll_to_section_script(f"data_table_{target}"), height=0
                     )
@@ -5011,6 +5147,7 @@ def _render_current_dataset(
                     fixations,
                     raw_gaze,
                     scope=scope,
+                    show_filter_reset=not combos.empty,
                 )
 
 
@@ -6031,6 +6168,12 @@ def _cycle_dataset_sort(column: str) -> None:
     st.session_state[_DATASET_TABLE_SORT_KEY] = dataset_table.next_sort(current, column)
 
 
+def clear_library_filters() -> None:
+    """Show every dataset without changing the open one or the sort order."""
+    st.session_state[DATASET_SEARCH_KEY] = ""
+    st.session_state[DATASET_KIND_FILTER_KEY] = []
+
+
 def _render_dataset_table_tools(
     box: DeltaGenerator, rows: list[DatasetRow]
 ) -> list[DatasetRow]:
@@ -6068,11 +6211,22 @@ def _render_dataset_table_tools(
         else []
     )
     shown = dataset_table.filter_rows(rows, query=query or "", kinds=picked_kinds or ())
-    box.caption(
-        f"{len(shown)} of {plural(len(rows), 'dataset')}"
-        if query or picked_kinds
-        else plural(len(rows), "dataset")
-    )
+    count = plural(len(rows), "dataset")
+    if query or picked_kinds:
+        tools.button(
+            "Show all datasets",
+            key="dataset_table_reset",
+            icon=ICONS["reset"],
+            on_click=clear_library_filters,
+            help="Clear the name search and kind filters. Keep the current sort order.",
+        )
+        count = f"{len(shown)} of {count}"
+    if shown:
+        box.caption(
+            f"{count} · Select a row to open a dataset. Select a column heading to sort."
+        )
+    else:
+        tools.caption("No dataset matches the search and filters.", width="content")
     return shown
 
 
@@ -6504,15 +6658,14 @@ def render_dataset_table(
         sort = None
     grid = box.container(key="dataset_table_grid")
     on_disk = disk.known
-    _render_dataset_table_head(grid, sort, on_disk=on_disk)
+    if shown:
+        _render_dataset_table_head(grid, sort, on_disk=on_disk)
     ordered = dataset_table.sort_rows(
         shown, sort[0] if sort else None, descending=bool(sort and sort[1])
     )
     for row in ordered:
         _render_dataset_table_row(grid, row, on_disk=on_disk)
     _render_dataset_row_menus(grid, ordered, uploaded)
-    if not ordered:
-        box.caption("No dataset matches the search and filters.")
     if any(row.kind == _DATASET_KIND_LABELS["🌐"] for row in ordered):
         box.container(key="dataset_table_more_public").caption(
             "More public datasets are being added. "
@@ -8556,8 +8709,8 @@ def _load_builtin_source(
                 f"Mapping {len(raw_words_df):,} word rows and "
                 f"{len(raw_fixations_df):,} fixations",
             )
-    declared_word_schema, declared_fixation_schema = declared_schemas_for(
-        load.data_choice
+    declared_word_schema, declared_fixation_schema, keep_columns = (
+        _declared_mapping_for(load.data_choice)
     )
     mapping_editor_rendered = shown in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
     # Never offer an edit of the sample mapping as a correction for a missing corpus.
@@ -8580,6 +8733,7 @@ def _load_builtin_source(
         # they start at.
         declared_word_schema=declared_word_schema,
         declared_fixation_schema=declared_fixation_schema,
+        keep_columns=keep_columns,
         # The add-dataset wizard writes these same `col_map_*` keys
         # and its field widgets persist, so coming back here from it would
         # otherwise inherit its picks whenever the headers match.
@@ -9305,7 +9459,7 @@ class _AppRun:
         save_local_state(st.session_state, self.app_url)
         # …then draw what is saved, so it reports the write that just
         # happened rather than the previous run's.
-        self._finish_page()
+        self._finish_page(view=view)
 
     # --- 1. Page setup -------------------------------------------------------
 
@@ -9483,7 +9637,12 @@ class _AppRun:
             render_use_case_tutorial()
             maybe_show_tutorial_library()
 
-    def _finish_page(self, guide_context: dict[str, object] | None = None) -> None:
+    def _finish_page(
+        self,
+        guide_context: dict[str, object] | None = None,
+        *,
+        view: _ViewInputs | None = None,
+    ) -> None:
         """The run's last UI, once, on whichever path ``main`` leaves by.
 
         The Dataset library's *Saved on this computer* reports what **this run** just
@@ -9500,7 +9659,9 @@ class _AppRun:
         if conflict := st.session_state.get(SAVE_CONFLICT_KEY):
             self.page_notices.warning(conflict, icon=ICONS["warning"])
         if self.workspace_open and _tab_open(self.slots.library_page):
-            _render_saved_here_section(self.app_url, self.slots.saved_here_slot)
+            _render_saved_here_section(
+                self.app_url, self.slots.saved_here_slot, None if self.editing else view
+            )
 
     # --- 3. Reserved slots ---------------------------------------------------
 
@@ -10223,7 +10384,16 @@ class _AppRun:
         elif not _nothing_to_stand_in():
             with self.view_notices:
                 _render_empty_after_filtering(
-                    words_all, fixations_all, trial_filters, filter_frames
+                    words_all,
+                    fixations_all,
+                    trial_filters,
+                    filter_frames,
+                    annotating=(
+                        self.workspace_open
+                        and _tab_open(self.slots.current_page)
+                        and not self.editing
+                        and st.session_state.get(DATA_INSPECTION_KEY) == "Annotations"
+                    ),
                 )
                 _render_inclusion_report(
                     words_all, fixations_all, raw_gaze_all, None, trial_filters

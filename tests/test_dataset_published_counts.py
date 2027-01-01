@@ -20,6 +20,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio.dataio.corpora import CORPORA
 from scanpath_studio.dataio.data import (
     load_sample_data,
     normalize,
@@ -424,9 +425,12 @@ def test_the_packaged_sources_publish_figures(token):
     assert _published(token)
 
 
-def test_the_public_corpora_publish_figures():
-    """A corpus nobody has opened still has a filled row."""
-    assert _published("PoTeC — Potsdam Textbook Corpus")
+@pytest.mark.parametrize(
+    "dataset", [d for corpus in CORPORA for d in corpus.datasets], ids=lambda d: d.short
+)
+def test_the_public_corpora_publish_figures(dataset):
+    """Each unopened dataset carries the counts its own release declares."""
+    assert _published(dataset.choice) == dataset.published_counts
 
 
 @pytest.mark.parametrize("dataset", ONESTOP.datasets, ids=lambda d: d.variant)
@@ -496,16 +500,15 @@ class TestWhatTheDataPageSays:
         for token in tokens:
             assert "geometry" not in dataset_registry.dataset_about(token, registry)
 
-    def test_only_the_datasets_whose_figures_read_differently_carry_a_note(self):
+    def test_the_data_page_shows_each_datasets_own_reading_note(self):
         tokens, registry = self._catalogue()
-        noted = {
+        for corpus in CORPORA:
+            for dataset in corpus.datasets:
+                about = dataset_registry.dataset_about(dataset.choice, registry)
+                assert (about.get("reading_note") or "") == dataset.reading_note
+        assert {
             token
             for token in tokens
-            if dataset_registry.dataset_about(token, registry).get("reading_note")
-        }
-        assert noted == {
-            "PoTeC — Potsdam Textbook Corpus",
-            "MECO — L2 · Wave 1",
-            "MECO — L2 · Wave 2",
-            DEMO_CHOICE,
-        }
+            if token not in registry
+            and dataset_registry.dataset_about(token, registry).get("reading_note")
+        } == {DEMO_CHOICE}

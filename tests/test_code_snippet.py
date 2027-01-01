@@ -1335,8 +1335,10 @@ def test_replay_code_follows_the_selected_export_settings(fmt, frames, limit, ca
     }
     if limit is not None:
         session["anim_export_limit"] = limit
-    code = _panel(**session).session_state["_snippet_code_current"]
+    at = _panel(**session)
+    code = at.session_state["_snippet_code_current"]
     path = f"scanpath.{fmt.lower()}"
+    assert any(path in note.value for note in at.caption)
     assert path in code.python and path in code.cli
     assert ("scale=1.5" in code.python) == (fmt != "HTML")
     assert ("--scale 1.5" in code.cli) == (fmt != "HTML")
@@ -1815,6 +1817,80 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
     assert "--canvas-b 1680x1050" in _one_line(code.cli)
     # The co-animation note asks for B's screen only while it is unknown.
     assert not any("setup_b=" in note for note in code.caveats)
+
+
+@pytest.mark.parametrize("kind", ["comparison", "animation"])
+@pytest.mark.parametrize("assumed", ["A", "B"])
+def test_share_keeps_the_meco_screen_warning_and_respects_overrides(
+    kind, assumed, monkeypatch, caplog, demo_trial
+):
+    import pandas as pd
+    import streamlit as st
+
+    import scanpath_studio as sps
+    from scanpath_studio.dataio.meco import MECO
+    from scanpath_studio.shared.constants import DATASET_SETUP_OVERRIDES_KEY
+    from scanpath_studio.ui import data_source, tabs
+
+    # One wave has a saved, confirmed screen. The other uses the same size
+    # as a default. Only the unconfirmed side should trigger a warning.
+    a, b = MECO.datasets
+    confirmed = sps.SetupSnapshot.from_canvas(MECO.screen)
+    monkeypatch.setattr(
+        st,
+        "session_state",
+        {
+            "data_source_choice": a.choice,
+            DATASET_SETUP_OVERRIDES_KEY: {
+                (b if assumed == "A" else a).choice: confirmed.to_dict()
+            },
+        },
+    )
+    words, fixations, participant, trial = demo_trial
+    monkeypatch.setattr(sps, "load_meco", lambda *args, **kwargs: (words, fixations))
+    meta = {
+        "raw_participant": participant,
+        "trial": trial,
+        "dataset": b.choice,
+        "setup": data_source.snapshot_for(b.choice, words, fixations),
+    }
+    extras = [
+        {
+            **meta,
+            "letter": letter,
+            "raw_participant": row.participant_id,
+            "trial": row.trial_id,
+        }
+        for letter, row in zip(
+            "CD", api.list_trials(words, fixations).iloc[1:3].itertuples(), strict=True
+        )
+    ]
+    comparison = tabs._snippet_compare_target(
+        meta,
+        extras,
+        {},
+        tabs._SnippetCompareView(
+            None, "overlay", "both", False, pd.DataFrame(), False, None
+        ),
+    )
+    state = _state(
+        kind=kind,
+        participant=participant,
+        trial=trial,
+        canvas=MECO.screen,
+        compare=comparison,
+    )
+    code = cs.reproduction_code(
+        cs.SnippetSource("meco", options={"root": "MECO"}), state, output=""
+    )
+    exec(compile(code.python, "<snippet>", "exec"), {})  # noqa: S102
+    expected = "A" if assumed == "A" else "BCD"
+    for letter in "ABCD":
+        warning = f"Scanpath {letter}'s dataset does not confirm"
+        assert (warning in caplog.text) == (letter in expected)
+    assert any(f"assumed for {', '.join(expected)}." in note for note in code.caveats)
+    assert "--canvas-b 1920x1080" in _one_line(code.cli)
+    assert ("--canvas 1920x1080" in _one_line(code.cli)) == (assumed != "A")
 
 
 @pytest.mark.parametrize("kind", ["comparison", "animation"])

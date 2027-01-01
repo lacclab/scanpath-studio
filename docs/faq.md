@@ -71,7 +71,7 @@ total. The error names the setting that raises the limit, for example
 
 ### Does the app compute reading measures?
 
-No. Corpus Analysis and Export show the reading measures in your Words table,
+No. Corpus Analysis and Export show the word-level measures in your Words table,
 as your eye-tracking software defines them
 ([Reading measures](guides/loading-data/index.md#reading-measures)).
 

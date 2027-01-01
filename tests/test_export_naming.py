@@ -67,6 +67,11 @@ class TestPatternValidation:
         assert "{nope}" in error
         assert "{trial_id}" in error
 
+    def test_large_field_list_points_to_the_bundle_menu(self):
+        fields = {f"word_{n}": n for n in range(26)}
+        error = pattern_error("{unknown}", fields, field_menu="Placeholders")
+        assert "{unknown}" in error and "Open Placeholders" in error
+
     def test_every_unknown_field_is_reported_not_just_the_first(self, fields):
         error = pattern_error("{a}{b}", fields)
         assert "{a}" in error and "{b}" in error
@@ -482,6 +487,24 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
     assert_example("p2/1-fixations.csv")
     at.toggle(key=editor_key(at, "bulk_export_combine")).set_value(True).run()
     assert_example("aggregate/all_fixations.csv")
+
+
+def test_bundle_scope_and_build_blocker_follow_the_choices():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_real_bundle_panel).run()
+    assert any("**2 trials**" in c.value for c in at.caption)
+    at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial").run()
+    assert any("Participant p2 · Trial t2" in c.value for c in at.caption)
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+    at.toggle(key=editor_key(at, "bulk_export_cfg")).set_value(False).run()
+    assert not at.exception
+    build = next(btn for btn in at.button if btn.label == "Build export")
+    assert build.disabled
+    assert any(
+        c.value == build.help == "Choose at least one file to include."
+        for c in at.caption
+    )
 
 
 def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):

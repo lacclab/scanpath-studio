@@ -324,12 +324,18 @@
    "download_size": "31.3 MB",
    "downloadable": true,
    "family": "meco",
+   "keep_columns": [
+    "lang",
+    "ia",
+    "assigned_line"
+   ],
    "language": "English (mostly L2)",
    "link": "https://meco-read.com",
    "monitor": [
     1920,
     1080
    ],
+   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 1211338,
     "Participants": 542,
@@ -367,12 +373,18 @@
    "download_size": "36.6 MB",
    "downloadable": true,
    "family": "meco",
+   "keep_columns": [
+    "lang",
+    "ia",
+    "assigned_line"
+   ],
    "language": "English (mostly L2)",
    "link": "https://meco-read.com",
    "monitor": [
     1920,
     1080
    ],
+   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 1415138,
     "Participants": 663,

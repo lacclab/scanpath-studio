@@ -161,8 +161,8 @@ scanpath_studio/
 │  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
 │  ├─ phrases.py         session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
-│  │                     names, link tokens, citations. A new corpus is one module and one line here
+│  ├─ corpus_keys.py     add a corpus module's key here for the catalogue, lazy exports and API docs
+│  ├─ corpora.py         the public corpora (`CORPORA`), dataset names, link tokens and citations
 │  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
 │  ├─ potec.py, onestop.py, meco.py  one public corpus each: its loader and its `PublicCorpus`
 │  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
@@ -343,10 +343,11 @@ pre-computed IA values on the words table win column by column over computed
 ones. Fixations are enriched with `saccade_amplitude`, `progression`,
 `is_regression`, incoming/outgoing angles, and run/pass columns.
 
-**Corpus Analysis shows only the measures the dataset brought**, mapped as
+**Word summaries use the measures the dataset brought**, mapped as
 optional Words-table fields (`data_fields.BROUGHT_MEASURES`, schema keys
-`measure_*`, auto-detected from EyeLink `IA_*` names). Without one it shows a
-notice and greys its sections. The measures the app computes itself are off by
+`measure_*`, auto-detected from EyeLink `IA_*` names). Without one, Corpus
+Analysis offers participant charts from recorded fixation durations and,
+where available, incoming saccades. The measures the app computes itself are off by
 default — see *Experimental features*. `total_skip_flag` is not a field of its
 own: `data.normalize` derives it from the fixation count the dataset brought,
 or else its total fixation duration (`measures.never_fixated`).

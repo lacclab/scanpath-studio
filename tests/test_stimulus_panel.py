@@ -228,6 +228,18 @@ class TestRender:
         assert "is_in_aspan" in md
         assert "is_in_dspan" in md
 
+    def test_restore_detected_fields_resets_both_pickers(self):
+        at = AppTest.from_function(_onestop_panel_app).run()
+        detected = [list(picker.value) for picker in at.multiselect]
+        assert len(detected) == 2 and all(detected)
+        for picker in at.multiselect:
+            picker.set_value([])
+        at.run()
+        assert all(not picker.value for picker in at.multiselect)
+        at.button(key="restore_stimulus_fields").click().run()
+        assert not at.exception
+        assert [picker.value for picker in at.multiselect] == detected
+
     def test_generic_renders_detected_fields(self):
         at = AppTest.from_function(_generic_panel_app)
         at.run()

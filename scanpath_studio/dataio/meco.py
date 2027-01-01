@@ -170,10 +170,6 @@ MECO_FIX_SCHEMA = dict(
     word_id="ianum",
 )
 
-#: Kept under their own names: the reader's lab, and the word and line popEye
-#: assigned the fixation to.
-_MECO_KEPT = ("lang", "ia", "assigned_line")
-
 
 def load_meco(
     root: str | Path,
@@ -238,7 +234,7 @@ def normalize_meco(
         words=None if words_raw.empty else words_raw,
         fixations=fixations_raw,
         fixation_schema=dict(MECO_FIX_SCHEMA),
-        keep_columns=_MECO_KEPT,
+        keep_columns=MECO.keep_columns,
         names=names,
     )
 
@@ -438,6 +434,9 @@ MECO = PublicCorpus(
     "was assigned to. MECO publishes no word positions, so the text is not shown.",
     citation=_WAVE_1_PAPER,
     screen=MECO_MONITOR,
+    screen_assumed=True,  # Labs in both waves used smaller monitors too.
+    # The reader's lab and the word and line popEye assigned each fixation to.
+    keep_columns=("lang", "ia", "assigned_line"),
     # The app's Trial ID is the headless one: reader + text.
     schemas=({}, MECO_FIX_SCHEMA),
     folder="data/MECO",

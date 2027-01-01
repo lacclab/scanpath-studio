@@ -109,7 +109,7 @@ def _charts():
     yield Chart(data.assign(x=[2, 4, 5]), kind="time", x_axis_title="Fixation number")
     yield Chart(data.assign(skip_rate=[0.1, 0.2, 0.3]), kind="rates")
     yield Chart(
-        data.assign(group=["A", "A", "B"]),
+        data.assign(group=["A", "A", "B"], value=[0.0, np.nan, 3.75]),
         kind="matrix",
         series_col="group",
         group_labels=["B", "A"],

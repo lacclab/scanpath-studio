@@ -32,6 +32,7 @@ import streamlit as st
 
 from ..analysis.measures import (
     assign_fixations_to_words,
+    cluster_word_lines,
     word_box_bounds,
     word_box_rectangles,
 )
@@ -323,6 +324,16 @@ def _add_marks(
     return table
 
 
+def _line_numbers(words: pd.DataFrame) -> pd.Series:
+    """Each word's line: the data's own number, or the line drawn when the data
+    has none. Normalization fills a missing line column with 1 for every word."""
+    recorded = words.get("line_idx")
+    if recorded is not None and not recorded.eq(1).all():
+        return recorded
+    drawn = cluster_word_lines(words) + 1
+    return drawn.astype("Int64").where(words["y"].notna())
+
+
 def aoi_table(words: pd.DataFrame, *, marks: Sequence[Mark] = ()) -> pd.DataFrame:
     """The word boxes in the data's own order: ID, word, line and rectangle.
     ``marks`` are the reading's annotated words (:func:`_add_marks`)."""
@@ -335,7 +346,7 @@ def aoi_table(words: pd.DataFrame, *, marks: Sequence[Mark] = ()) -> pd.DataFram
         {
             "Word ID": shown_id,
             "Word": rows.get("text"),
-            "Line": rows.get("line_idx"),
+            "Line": _line_numbers(rows),
             "Left": _rounded(rows["x"], 1),
             "Top": _rounded(rows["y"], 1),
             "Width": _rounded(rows["width"], 1),

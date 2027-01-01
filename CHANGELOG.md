@@ -8,6 +8,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.55.4] - 2027-01-02
+<!-- change-counts {"Added": 3, "Changed": 7, "Fixed": 9} -->
+
+### Feature highlights
+
+**From a word to the readings behind it.** In Corpus Analysis → **Texts**, open a word profile, pick a word under **Readings behind a word**, and choose **Open** beside a participant. Their trial opens in the Scanpath View with the word highlighted, even if they skipped it.
+
+![The Scanpath View of one trial with the word "Conservationists" highlighted on the text, and its row selected in the AOIs table beside the plot](https://raw.githubusercontent.com/lacclab/scanpath-studio/e8c6d1ffc5500cbab14bb75827279f99bd8ce69c/.github/release-highlights/open-word-reading.png)
+
+**Charts for datasets with only fixations.** Corpus Analysis now opens without a Words table, as for MECO. Choose a participant to see their fixation durations over time, and their fixation durations against saccade amplitudes.
+
+**PoTeC's fixations where they were recorded.** PoTeC's plots now show each fixation at its recorded position instead of at the center of a character. If you downloaded PoTeC before, choose **Download** once more to get the extra files (about 7 MB).
+
+**Counts that open their tables.** In Data Management → **Overview**, each count has a button that opens its table.
+
+### Added
+- Open a reading from a word profile to see the word highlighted on the scanpath. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- View participant fixation charts without a Words table or mapped word measures. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Public datasets that require permission can open from a folder you supply. The app leaves downloading and removing those files to you. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+
+### Changed
+- PoTeC's fixations are now drawn where they were recorded, from PoTeC's uncorrected fixation files, instead of at the center of the character they landed on. Each still counts for the word and line PoTeC's correction gave it, and the ones it changed are marked in *Corrected by the study*. A PoTeC folder downloaded earlier needs **Download** (or `download=True`) once more. ([#1120](https://github.com/lacclab/scanpath-studio/issues/1120))
+- Open tables from Overview, clear filters and access annotations and backups from Data Management. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Resume or restart walkthroughs in Help, find troubleshooting steps and download the software citation. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Registering a public dataset now exposes its Python loader and adds it to the API reference automatically. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- The guides cover opening a scanpath, checking imports, filtering trials and sharing figures from the app, Python and the command line. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Plot and trial controls explain their scope, and fixation tooltips identify assigned words. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Open tools from More in Essentials, restore detected stimulus fields and check which readings you annotate, compare, export or share. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+
+### Fixed
+- A word whose box covers two lines, like the three words that PoTeC's texts b3, b4 and b5 break at a line end, no longer joins those lines into one. Line colors, saccade types and drift correction now see every line of these texts. ([#1120](https://github.com/lacclab/scanpath-studio/issues/1120))
+- With saccades colored by type and their legend shown, a single trial keeps its plot and text at their true size, cropped or not. The legend lists the types in one row above the plot; as a column it took its room from the plot, and the words ran together. ([#1134](https://github.com/lacclab/scanpath-studio/issues/1134))
+- Import counts include raw gaze trials and show an unknown participant count when IDs are missing. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Line assignment explains when no fixation has both coordinates instead of offering a grid that cannot be drawn. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- MECO keeps the lab, assigned word and assigned line in the main view. Compare warns that the default screen size may differ from the one a lab used. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Groups and Compare reload missing public reports when they become available again and keep server paths out of error messages. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Share uses the current Download folder when generating Python code that loads a comparison dataset. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- Word heatmaps and downloads keep missing values in place, so neighboring words line up correctly. ([#1151](https://github.com/lacclab/scanpath-studio/issues/1151))
+- When a dataset has no line numbers, the AOIs table beside the plot shows each word's line as drawn, instead of 1 for every word. ([#1155](https://github.com/lacclab/scanpath-studio/issues/1155))
+
 ## [0.55.3] - 2027-01-01
 <!-- change-counts {"Added": 3, "Fixed": 4} -->
 

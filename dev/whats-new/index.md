@@ -28,6 +28,7 @@
 - Groups and Compare reload missing public reports when they become available again and keep server paths out of error messages.
 - Share uses the current Download folder when generating Python code that loads a comparison dataset.
 - Word heatmaps and downloads keep missing values in place, so neighboring words line up correctly.
+- When a dataset has no line numbers, the AOIs table beside the plot shows each word's line as drawn, instead of 1 for every word.
 
 ## Release v0.55.3
 

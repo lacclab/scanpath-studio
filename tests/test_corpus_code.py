@@ -109,7 +109,7 @@ def _charts():
     yield Chart(data.assign(x=[2, 4, 5]), kind="time", x_axis_title="Fixation number")
     yield Chart(data.assign(skip_rate=[0.1, 0.2, 0.3]), kind="rates")
     yield Chart(
-        data.assign(group=["A", "A", "B"]),
+        data.assign(group=["A", "A", "B"], value=[0.0, np.nan, 3.75]),
         kind="matrix",
         series_col="group",
         group_labels=["B", "A"],
@@ -238,7 +238,9 @@ def test_trend_never_connects_one_participant_to_the_next(tmp_path):
         }
     )
     single = api.plot_corpus_figure(table.iloc[:2], kind="trend")
-    assert list(single.data[1].y) == [110, 130]
+    # No SEM in the table, no band in the figure.
+    (line,) = single.data
+    assert list(line.y) == [110, 130]
     with pytest.raises(ValueError, match="group summary rows"):
         api.plot_corpus_figure(table, kind="trend")
     source = tmp_path / "readers.csv"
@@ -326,8 +328,8 @@ def test_trend_csv_keeps_literal_participant_ids_out_of_the_summary(tmp_path):
     source.write_text("trial_index,value,participant_id\n1,200,\n1,190,001\n1,210,NA\n")
     table = cli._corpus_table(str(source), "trend", "series")
     fig = api.plot_corpus_figure(table, kind="trend")
-    assert list(fig.data[1].y) == [200]
-    assert [trace.name for trace in fig.data[2:]] == ["001", "NA"]
+    assert list(fig.data[0].y) == [200]
+    assert [trace.name for trace in fig.data[1:]] == ["001", "NA"]
 
 
 def test_a_bookmarked_participant_chart_offers_both_scripts_on_demand(monkeypatch):

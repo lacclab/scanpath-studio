@@ -17,8 +17,8 @@ hide:
 
 <p class="sps-home-headline">See how people read.</p>
 
-A free, open-source app for exploring eye movements in reading.
-Load fixation, word and raw-gaze tables from any eye tracker.
+Explore eye movements in reading with this free, open-source app.
+Try a sample recording online or open your own eye-tracking tables on your computer.
 
 <div class="sps-buttons" markdown>
 [:material-play-circle: Try online](https://scanpath-studio.streamlit.app){ .md-button .md-button--primary }
@@ -51,7 +51,7 @@ Load fixation, word and raw-gaze tables from any eye tracker.
       <source src="assets/workflows/essentials.mp4" type="video/mp4">
     </video>
 
-    **Start in Essentials.** Watch a reading replay, try four ready-made views, pick a palette and step through the trials. Switch to Full whenever you want more control.
+    **Start in Essentials.** Pause the replay and step through the fixations. Under **Presets**, choose **Scanpath** to see the whole path or **Heatmap** to see how long the reader looked at each word. Switch to Full for more controls.
 
     [Essentials and Full :material-arrow-right:](guides/scanpath-visualization/index.md#essentials-and-full){ .md-button }
 
@@ -63,7 +63,7 @@ Load fixation, word and raw-gaze tables from any eye tracker.
       <source src="assets/workflows/add-your-data.mp4" type="video/mp4">
     </video>
 
-    **Import your own recordings.** Load your Fixations, Words or Raw gaze tables, and add participant, trial and text metadata.
+    **Import your own recordings.** Choose **Import files** and start with a Fixations, Words or Raw gaze table. You can add other tables and participant, trial or text metadata later.
 
     [Add your data :material-arrow-right:](guides/loading-data/index.md#add-your-own-data){ .md-button }
 
@@ -111,7 +111,7 @@ Load fixation, word and raw-gaze tables from any eye tracker.
       <source src="assets/workflows/home-compare.mp4" type="video/mp4">
     </video>
 
-    **Put readings side by side.** Compare two participants, two conditions or two datasets. Overlay the scanpaths when both were recorded on the same screen size.
+    **Compare trials.** View two readers, conditions or datasets side by side. Check that the text, screen dimensions and word positions match before overlaying the scanpaths.
 
     [Compare two recordings :material-arrow-right:](guides/scanpath-visualization/controls.md#compare){ .md-button }
 
@@ -123,7 +123,7 @@ Load fixation, word and raw-gaze tables from any eye tracker.
       <source src="assets/workflows/corpus-analysis.mp4" type="video/mp4">
     </video>
 
-    **Go beyond a single trial.** Summarize the reading measures in your data by text, participant or group, and plot them against word features.
+    **Analyze a corpus.** Compare a measure from your Words table, such as total fixation duration, across texts, participants or groups. Plot it against a word feature such as word length.
 
     [Analyze a text :material-arrow-right:](tutorials/corpus-analysis/analyze-one-text.md){ .md-button }
 

@@ -186,6 +186,9 @@ def test_the_mapping_form_declares_a_unit_under_a_time_column():
 
     unit = at.selectbox(key=editor_key(at, "col_map_fix_duration_unit"))
     assert unit.value is None
+    # This header gives no unit. The fallback must not look like a declaration.
+    assert unit.options[0] == "Auto: milliseconds"
+    assert "assumes milliseconds" in unit.help
     assert at.session_state["_m"].get("duration_unit") is None
     unit.set_value("s").run(timeout=30)
     assert not at.exception, at.exception
@@ -249,7 +252,7 @@ def test_a_saved_unit_seeds_the_box_and_clearing_it_returns_none():
     assert not at.exception, at.exception
     assert at.session_state["_m"]["duration_unit"] == "s"
     unit = at.selectbox(key=editor_key(at, "col_map_fix_duration_unit"))
-    # The first option, "from the header", is the None choice.
+    # The first option restores automatic unit selection.
     unit.select_index(0).run(timeout=30)
     assert not at.exception, at.exception
     assert at.session_state["_m"]["duration_unit"] is None

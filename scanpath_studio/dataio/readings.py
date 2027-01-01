@@ -362,11 +362,7 @@ def trial_id_help(part_names: tuple[str, ...]) -> str:
     """The sentence the pickers' help gives about what a trial id is made of."""
     if not part_names:
         return ""
-    sentence = (
-        "A trial id is written as its parts, "
-        f"**{TRIAL_ID_PART_SEPARATOR.join(part_names)}**."
-    )
-    return sentence
+    return f"A dot separates the parts of a trial ID (**{TRIAL_ID_PART_SEPARATOR.join(part_names)}**)."
 
 
 def compute_trial_stats(
@@ -410,7 +406,7 @@ def safe_summary(series: pd.Series) -> dict[str, Any]:
 
 # Markers shown beside comparison-trial options.
 SAME_TEXT_MARKER = (
-    "📄"  # same stimulus text as the primary trial (★ is the favorite marker)
+    "📄"  # same stimulus text as the primary trial (★ marks a starred trial)
 )
 SAME_PARTICIPANT_MARKER = "👤"  # same participant as the primary trial
 

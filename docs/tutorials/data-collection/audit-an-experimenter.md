@@ -20,6 +20,6 @@ Before you start, switch to **Full** at the top of the :material/route:
    recurring problems.
 5. [Export the review](check-a-session.md#5-save-the-review).
 
-To compare experimenters, turn on :material/compare: **Compare**. Use the
-filter on each scanpath's row to pick a different experimenter, and choose
-readings of the same text.
+To compare experimenters, turn on :material/compare: **Compare trials** under
+**Modes**. Keep the first experimenter’s filter on row A and use the filter
+on row B to choose the second. Select readings of the same text on both rows.

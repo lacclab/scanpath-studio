@@ -877,14 +877,14 @@ class TestFigureText:
         assert any("(word " in str(row[0]) for row in fixation.customdata)
 
     def test_the_fixation_hover_reads_like_a_sentence(self, demo):
-        """The lead line reads "Fixation 3 · 200 ms · on “word” (word 2)", with
+        """The lead line reads "Fixation 3 · 200 ms · assigned to “word” (word 2)", with
         no column names."""
         fig = self._figure(self._assigned(demo))
         fixation = next(t for t in fig.data if t.name == "Fixations")
         assert str(fixation.hovertemplate).startswith("%{customdata[0]}")
         lines = [str(row[0]) for row in fixation.customdata]
         assert lines[0].startswith("Fixation 1 · ")
-        assert any(" ms · on “" in line for line in lines), lines
+        assert any(" ms · assigned to “" in line for line in lines), lines
         # The synthetic trial's out-of-text fixation.
         assert any(line.endswith("outside the text") for line in lines), lines
 

@@ -258,6 +258,7 @@ def test_animation_adapts_frame_counts_then_reports_encoding_and_ready(monkeypat
         frame_indices,
         reading_times=None,
         progress_callback=None,
+        draw=None,
     ):
         progress_callback(1, 2)
         progress_callback(2, 2)
@@ -400,6 +401,9 @@ def test_png_and_svg_are_saved_by_the_browser(monkeypatch, fmt, scale):
 
     assert not at.exception, at.exception
     assert not _download_buttons(at), "PNG/SVG went back to the server"
+    assert any("PNG · 1,920 × 1,440 px" in c.value for c in at.caption) == (
+        fmt == "PNG"
+    )
     assert not [warning.value for warning in at.warning], "PNG/SVG need no Chrome"
     (call,) = calls
     assert call["key"] == "test_static_save_image"

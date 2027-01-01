@@ -31,9 +31,12 @@ MONO = "DejaVu Sans Mono"
 BAND, GAP, GUTTER, MARGIN, TITLE, ROW_GAP = 0.16, 0.04, 0.14, 0.01, 0.19, 0.1
 CHART_GAP = 0.06
 AVAILABLE = WIDTH - BAND - GAP - GUTTER - 2 * MARGIN
-#: The raw gaze row gives the text the wider column.
-WIDE = (AVAILABLE * 0.62, AVAILABLE * 0.38)
 HALF = (AVAILABLE / 2, AVAILABLE / 2)
+#: Width in px of a raw gaze chart, which sets its text's size in print.
+CHART_PX = 600
+#: Inches of blank that a chart has under its tick labels: its box reaches this
+#: far below the row, so the labels end at the row's lower edge.
+CHART_BLANK = 0.08
 
 #: Screen px around the text, and above it where saccades are drawn as arcs.
 SIDE, ABOVE, BELOW = 24, 54, 34
@@ -41,12 +44,12 @@ ARC_ABOVE = 178
 
 ROWS = (("(a) Raw gaze", "ab"), ("(b) Fixations", "cd"), ("(c) Heatmaps", "ef"))
 TITLES = {
-    "a": "Over the text",
-    "b": "Position over time",
-    "c": "Recorded positions",
+    "a": "Recorded positions over the text",
+    "b": "Recorded position over time",
+    "c": "Recorded positions over the text",
     "d": "Illustration mode",
     "e": "Continuous",
-    "f": "By word",
+    "f": "By area of interest",
 }
 
 
@@ -177,7 +180,7 @@ def _render(
         size = (fig.layout.width, fig.layout.height)
         font = MONO, Path(font_manager.findfont(MONO, fallback_to_default=False))
     else:
-        size = (480, round(480 * chart_shape))
+        size = (CHART_PX, round(CHART_PX * chart_shape))
         font = "Carlito", _carlito()[0]
     with KALEIDO_LOCK:
         return kaleido.calc_fig_sync(
@@ -207,7 +210,7 @@ def main() -> None:
     regular, bold = (FontProperties(fname=str(face)) for face in _carlito())
     rows = [
         (cols, cols[0] * window.shape)
-        for cols, window in ((WIDE, whole), (HALF, arcs), (HALF, whole))
+        for cols, window in ((HALF, whole), (HALF, arcs), (HALF, whole))
     ]
     height = sum(TITLE + h for _, h in rows) + 2 * ROW_GAP + 2 * MARGIN
     sheet = plt.figure(figsize=(WIDTH, height))
@@ -238,9 +241,10 @@ def main() -> None:
             )
             if panel == "b":
                 half = (width - CHART_GAP) / 2
+                chart_h = panel_h + CHART_BLANK
                 places += [
-                    ("b1", _rect(x, y + TITLE, half, panel_h)),
-                    ("b2", _rect(x + half + CHART_GAP, y + TITLE, half, panel_h)),
+                    ("b1", _rect(x, y + TITLE, half, chart_h)),
+                    ("b2", _rect(x + half + CHART_GAP, y + TITLE, half, chart_h)),
                 ]
             else:
                 places.append((panel, _rect(x, y + TITLE, width, panel_h)))

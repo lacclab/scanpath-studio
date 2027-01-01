@@ -62,6 +62,36 @@
     "Repeated reading",
     "Information seeking (repeated)"
    ]
+  },
+  {
+   "counts": {
+    "Fixations": 2626476,
+    "Participants": 1205,
+    "Texts": 12,
+    "Trials": 14256
+   },
+   "counts_source": "Counted from the OSF reports. The waves share their 12 texts and no participants.",
+   "download_size": "67.9 MB",
+   "language": "English (mostly L2)",
+   "license": "",
+   "link": "https://meco-read.com",
+   "members": [
+    "MECO — L2 · Wave 1",
+    "MECO — L2 · Wave 2"
+   ],
+   "name": "MECO — Multilingual Eye-movement Corpus",
+   "provides": "Fixations with their recorded positions, and the word and line each was assigned to. MECO publishes no word positions, so the text is not shown.",
+   "screen": [
+    1920,
+    1080
+   ],
+   "short": "MECO",
+   "token": "\u0000corpus:meco",
+   "variant_kind": "wave",
+   "variants": [
+    "L2 · Wave 1",
+    "L2 · Wave 2"
+   ]
   }
  ],
  "datasets": {
@@ -80,7 +110,7 @@
      "Words": 6024
     },
     "published_counts_source": "Counted from the files bundled with this release of the package.",
-    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. The QA screen is the question and the answers as one: the question appeared first and the answers joined it. Its fixations and words are also on the Questions and Answers screens, so the counts leave it out. Raw gaze comes from the original recordings for every screen. Gaps mark samples without a recorded position."
+    "reading_note": "Each screen includes the original stimulus image. On the QA screen, the answers appeared after the question. Counts exclude QA because the Questions and Answers screens already include those fixations and words. Raw gaze comes from the original recordings for every screen. Gaps mark missing positions."
    },
    "display_name": "Sample data",
    "picker_name": "Sample data"
@@ -92,6 +122,40 @@
    },
    "display_name": "Hand-drawn sample (English)",
    "picker_name": "Hand-drawn sample (English)"
+  },
+  "MECO — L2 · Wave 1": {
+   "about": {
+    "description": "Multilingual Eye-movement Corpus: readers with 12 first languages, one of them English, all reading the same 12 English texts.",
+    "language": "English (mostly L2)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 1211338,
+     "Participants": 542,
+     "Texts": 12,
+     "Trials": 6501
+    },
+    "published_counts_source": "Counted from the OSF report.",
+    "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of every lab but the Russian one (ru), whose was 1600 × 1024 px."
+   },
+   "display_name": "MECO L2 · Wave 1",
+   "picker_name": "MECO L2 · Wave 1"
+  },
+  "MECO — L2 · Wave 2": {
+   "about": {
+    "description": "Multilingual Eye-movement Corpus: readers with 13 first languages, one of them English, all reading the same 12 English texts as in wave 1.",
+    "language": "English (mostly L2)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 1415138,
+     "Participants": 663,
+     "Texts": 12,
+     "Trials": 7755
+    },
+    "published_counts_source": "Counted from the OSF report.",
+    "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of most labs. MECO's paper lists smaller ones for ba, ch_s, ge_zu and se."
+   },
+   "display_name": "MECO L2 · Wave 2",
+   "picker_name": "MECO L2 · Wave 2"
   },
   "My scanpath": {
    "about": {
@@ -235,6 +299,104 @@
   "onestop_repeated": "OneStop — Repeated reading"
  },
  "registry": {
+  "MECO — L2 · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {},
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "itemid",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "Multilingual Eye-movement Corpus: readers with 12 first languages, one of them English, all reading the same 12 English texts.",
+   "download_size": "31.3 MB",
+   "downloadable": true,
+   "family": "meco",
+   "keep_columns": [
+    "lang",
+    "ia",
+    "assigned_line"
+   ],
+   "language": "English (mostly L2)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 1211338,
+    "Participants": 542,
+    "Texts": 12,
+    "Trials": 6501
+   },
+   "published_counts_source": "Counted from the OSF report.",
+   "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of every lab but the Russian one (ru), whose was 1600 × 1024 px.",
+   "short": "MECO L2 · Wave 1",
+   "size": "542 participants · 12 texts",
+   "variant": "L2 · Wave 1"
+  },
+  "MECO — L2 · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {},
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "itemid",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "Multilingual Eye-movement Corpus: readers with 13 first languages, one of them English, all reading the same 12 English texts as in wave 1.",
+   "download_size": "36.6 MB",
+   "downloadable": true,
+   "family": "meco",
+   "keep_columns": [
+    "lang",
+    "ia",
+    "assigned_line"
+   ],
+   "language": "English (mostly L2)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 1415138,
+    "Participants": 663,
+    "Texts": 12,
+    "Trials": 7755
+   },
+   "published_counts_source": "Counted from the OSF report.",
+   "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of most labs. MECO's paper lists smaller ones for ba, ch_s, ge_zu and se.",
+   "short": "MECO L2 · Wave 2",
+   "size": "663 participants · 12 texts",
+   "variant": "L2 · Wave 2"
+  },
   "OneStop — Information seeking": {
    "callables": [
     "download_files",

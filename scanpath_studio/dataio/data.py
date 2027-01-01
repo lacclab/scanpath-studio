@@ -9250,9 +9250,8 @@ def coerce_flag(col: pd.Series) -> pd.Series:
             ).to_numpy()
         result = pd.Series(values, index=col.index, dtype=bool)
         return result
-    return (
-        ~col.fillna("").astype(str).str.strip().str.lower().isin(_FALSEY_FLAG_STRINGS)
-    ).astype(bool)
+    spelled = col.astype(str).str.strip().str.lower()
+    return (col.notna() & ~spelled.isin(_FALSEY_FLAG_STRINGS)).astype(bool)
 
 
 #: What a supplied reading-measure flag writes for "not recorded" — EyeLink's
@@ -9404,6 +9403,22 @@ def categorize_columns(
         if c not in mapped and c not in detected_sources and c != COMBINED_SCREEN
     ]
     return {"mapped": mapped, "detected_optional": detected, "unclaimed": unclaimed}
+
+
+def with_optional_fields(
+    kind: TableName, keep_columns: Iterable[str] | None
+) -> set[str] | None:
+    """Keep named extras alongside all recognized word or fixation fields.
+
+    Normalization takes None to keep every recognized field. An explicit set
+    would otherwise narrow the selection. Raw gaze keeps its own fields.
+    """
+    if not keep_columns or kind == TableKind.RAW_GAZE:
+        return None
+    if isinstance(keep_columns, str):
+        keep_columns = [keep_columns]
+    registry = WORD_OPTIONAL_FIELDS if kind == TableKind.WORDS else FIX_OPTIONAL_FIELDS
+    return {str(c) for c in keep_columns} | {entry[0] for entry in registry}
 
 
 def compute_keep_columns(
@@ -11360,9 +11375,9 @@ def filter_frame_to_keys(
     """Keep only rows whose ``(participant_id, trial_id)`` is in ``keys``.
 
     Single-frame counterpart of :func:`filter_to_keys`. The raw-gaze
-    samples table has to be narrowed by the annotation filters (favorites /
+    samples table has to be narrowed by the annotation filters (stars /
     tags) exactly like the words and fixations frames, or a sample row for an
-    unstarred trial survives "⭐ Favorites only". Vectorized via a MultiIndex
+    unstarred trial survives "Starred trials only". Vectorized via a MultiIndex
     membership test so it stays fast on large tables.
     """
     if frame is None or frame.empty:
@@ -11392,7 +11407,7 @@ def filter_to_keys(
     """Keep only rows whose (participant_id, trial_id) is in ``keys``.
 
     ``keys`` is a set of ``(str, str)`` tuples. Used to apply annotation-based
-    filtering (favorites / tags). Vectorized via a MultiIndex membership test so
+    filtering (stars / tags). Vectorized via a MultiIndex membership test so
     it stays fast on large fixation tables."""
     return filter_frame_to_keys(words, keys), filter_frame_to_keys(fixations, keys)
 

@@ -268,8 +268,7 @@ class _TableSpec:
     multi: bool
     #: The report a zip's members are read for (`uploads.upload_zip_notes`).
     read_kind: TableName | None
-    #: The line above the row, and what it must map until a file is in.
-    caption: str
+    #: The line above the row until a file is in: what it must map.
     needs: str
     #: Its mapping form's rows, as `mapping_ui.column_mapping_ui` reads them.
     field_specs: list[dict[str, str | bool]]
@@ -293,13 +292,13 @@ _TABLES = {
         title="Words table",
         label=WORDS_TABLE_LABEL,
         upload_label=f"{WORDS_TABLE_LABEL} table(s)",
-        upload_help="One row per word box (an interest-area report). You can "
-        "upload several files.",
+        upload_help="Upload one or more files with a row per word box. Include word text to "
+        "show it inside the boxes.",
         noun="word",
         multi=True,
         read_kind="words",
-        caption="One row per word with its box, e.g. a tracker's interest-area report.",
-        needs="Needs a Trial ID, a Word ID and each word's box.",
+        needs="Include Trial ID, Word ID and each box’s edges or its X, Y, width and "
+        "height.",
         field_specs=WORD_FIELD_SPECS,
         optional_fields=WORD_OPTIONAL_FIELDS,
         propose=propose_word_schema,
@@ -309,13 +308,13 @@ _TABLES = {
         title="Fixations",
         label="Fixations",
         upload_label="Fixations table(s)",
-        upload_help="One row per fixation (a fixation report). You can "
-        "upload several files.",
+        upload_help="Upload one or more files with a row per fixation. Include durations to "
+        "size the markers by duration.",
         noun="fixation",
         multi=True,
         read_kind="fixations",
-        caption="One row per fixation, e.g. a tracker's fixation report.",
-        needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
+        needs="Include Trial ID and either X/Y coordinates or matching Word IDs from the "
+        "Words table. Duration is optional.",
         field_specs=FIX_FIELD_SPECS,
         optional_fields=FIX_OPTIONAL_FIELDS,
         propose=propose_fixation_schema,
@@ -328,13 +327,12 @@ _TABLES = {
         # Raw gaze can be the dataset's only table, not just an overlay — and
         # nothing is derived from it, which is worth saying before someone
         # uploads samples expecting fixations back.
-        upload_help="Gaze samples (one file), drawn under the fixations or as the "
-        "dataset's only table. The app does not detect fixations from it.",
+        upload_help="Upload one file with one row per gaze sample. For fixations, add a "
+        "separate fixation report.",
         noun="gaze point",
         multi=False,
         read_kind=None,
-        caption="One row per gaze sample, e.g. a tracker's sample report.",
-        needs="Needs a Trial ID, X and Y.",
+        needs="Include Trial ID and the X and Y coordinates of each sample.",
         field_specs=RAW_GAZE_FIELD_SPECS,
         optional_fields=[],
         propose=propose_raw_gaze_schema,
@@ -1522,22 +1520,20 @@ META_ROW_CAPTIONS = {
 
 
 def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
-    """A caption line across the top of an upload row's mapping side, naming
-    the export the row takes, returned so later notes for the row — a mixed ZIP's, a
-    file the readers refuse — land under it.
+    """The line across the top of an upload row's mapping side, returned so
+    later notes for the row — a mixed ZIP's, a file the readers refuse — land
+    under it.
 
-    Until a file is in it also says what the table must map (``spec.needs``):
-    the space beside an empty uploader would otherwise be blank, and once one
-    is the mapping fields say it. Read off the uploader's own state, which
-    holds last run's files before it renders.
+    Until a file is in it says what the table must map (``spec.needs``): the
+    space beside an empty uploader would otherwise be blank, and once one is
+    the mapping fields say it. Read off the uploader's own state, which holds
+    last run's files before it renders.
 
     Drawn right of the row's name column: that column is an overlay spanning
     the whole block (`styles.py`), so a full-width line would sit under it."""
     note = block.columns(META_ROW_W, gap="small")[1]
-    text = spec.caption
     if not st.session_state.get(f"{spec.prefix}_upload"):
-        text += f"  \n{spec.needs}"
-    note.caption(text)
+        note.caption(spec.needs)
     return note
 
 
@@ -1760,8 +1756,8 @@ def _draw_derive_line(
                 key=delim_key,
                 max_chars=8,
                 label_visibility="collapsed",
-                help="The characters to split the text on, e.g. "
-                "`reader0_b0_scanpath` → reader0 / b0 / scanpath.",
+                help="Enter the separator. For example, an underscore splits "
+                "`reader0_b0_scanpath` into reader0, b0 and scanpath.",
             )
             or "_"
         )
@@ -1815,8 +1811,8 @@ def _derive_buttons(
         disabled=any(
             d["mode"] == "Extract with a regex" and not d["pattern"] for d in drafts
         ),
-        help="Create the columns from these patterns, then choose them in the "
-        "column mappings below.",
+        help="Create columns for all rules. Check the ID matches below and fill any "
+        "gaps.",
     )
 
 
@@ -1863,8 +1859,8 @@ def _publish_derived_columns(
     if missing:
         st.session_state[header_key] = [*header, *missing]
     body.caption(
-        f"Derived from **{target_table} · {applied_column}** "
-        "(first rows). Map them as ids below."
+        f"Preview of columns from **{target_table} · {applied_column}**. Check "
+        "the ID matches below."
     )
     body.dataframe(
         target[[applied_column, *new_cols]].drop_duplicates().head(),
@@ -1967,12 +1963,8 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         key="wizard_filename_split",
         editor=editor,
         help=(
-            "Pull IDs, such as a participant or a text, out of the file names "
-            "or another text column. Choose a table "
-            "and column, then split the values using a delimiter or a regular "
-            "expression with named groups. Click Apply to create the columns, "
-            "then select them in the mappings below. "
-            f"Use {ICONS['add']} Add line to extract from another column."
+            "Split IDs in names like reader1_trial2.csv into columns. Select Apply and "
+            f"check the mappings below. Use {ICONS['add']} Add line for another rule."
         ),
     )
     if not enabled:
@@ -2149,9 +2141,8 @@ def _wizard_trial_step(
     _render_identity_field(
         "trial",
         "Trial ID *",
-        "Choose the columns that identify one trial for a participant, in the "
-        "same order across tables. For example, choose TRIAL_INDEX or session "
-        "and trial number. Studio joins columns with `_`. Unique within a participant.",
+        "Identify each trial within a participant. If numbers repeat, select "
+        "session then trial number in every table. An underscore joins the values.",
         core=core,
         rows=rows,
         default_cols=default_trial,
@@ -2772,8 +2763,8 @@ def _render_start_from(host: DeltaGenerator) -> None:
     )
     tip = tooltip(
         "Start from",
-        "Copy a dataset's column mapping or its full setup, or load a saved "
-        "setup file. You can edit the result or choose Undo.",
+        "Reuse a mapping or setup with your own files. You can edit or undo the "
+        "copied settings.",
     )
     row.markdown(
         f'<span class="sps-fhelp" data-tip="{tip}" aria-label="{tip}">'
@@ -2800,9 +2791,9 @@ def _render_start_from(host: DeltaGenerator) -> None:
             "Copy its setup",
             key="wizard_copy_setup",
             on_click=_copy_dataset_setup,
-            help="Copies its column mapping, kept fields, column derivation, "
-            "character-box merge and recording setup to this screen. You still "
-            "upload your files below.",
+            help="Copy the column mapping, extra fields, ID extraction rules, "
+            "character merging and recording setup. Upload your own data files "
+            "below.",
         )
     elif choice == _START_FILE:
         box = host.container(key="wiz_start_from_file")
@@ -2850,7 +2841,8 @@ def _render_restored_config_caption(host: DeltaGenerator) -> None:
             key="wizard_restore_undo",
             icon=ICONS["undo"],
             on_click=_undo_and_start_from_scratch,
-            help="Put this screen back as it was before.",
+            help="Restore the settings from before the first copy or import. Your "
+            "uploaded tables stay in place.",
         )
 
 
@@ -5949,9 +5941,9 @@ def _render_upload_intro(s1: DeltaGenerator, *, active: bool) -> None:
         gap="small",
     )
     guide.caption(
-        f"{ICONS['upload']} Upload at least one of **Fixations**, "
-        f"**{WORDS_TABLE_LABEL}**, or "
-        "**Raw gaze** below to get started.",
+        f"{ICONS['upload']} Start with **Fixations** for a scanpath, "
+        f"**{WORDS_TABLE_LABEL}** for word boxes or **Raw gaze** for samples. You "
+        "can combine tables.",
         width="content",
     )
     # Before the first upload, not only in the hover help: a file in another
@@ -6040,14 +6032,9 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # `derive_host`/`derive_gap`, reserved before either row so screen order
     # puts it first regardless of fill order.
     if not draft.nothing_uploaded:
-        # The same nudge the top of the part shows before anything is
-        # uploaded, repeated here above *Extract IDs* — once one
-        # table is in, this is the next thing on
-        # screen, and a reader who uploaded only one of the three tables
-        # still benefits from the reminder that each is optional on its own
-        # but at least one is required.
         derive_host.caption(
-            f"{ICONS['upload']} Each table is optional; the dataset needs at least one."
+            f"{ICONS['upload']} Check the column matches. Add another table or continue "
+            "with these files."
         )
         draft = _wizard_filename_derive(derive_host, draft)
         derive_gap.markdown(_BLOCK_GAP, unsafe_allow_html=True)
@@ -6238,7 +6225,7 @@ def _render_problems_footer(
         s6,
         disabled=False,
         on_add=_mark_add_attempted,
-        help_text="Some required fields are still empty. Click to mark them in red.",
+        help_text="Highlight missing required fields without adding the dataset.",
     )
     if setup_blockers:
         problems_line = [
@@ -6290,7 +6277,8 @@ def _wizard_sources(
     # above); beside the others a broken mapping leaves it out of the dataset.
     if draft.raw_gaze.present and raw_gaze_problems:
         rows[TableKind.RAW_GAZE].block.warning(
-            "Raw gaze ignored: " + "; ".join(raw_gaze_problems)
+            "To include raw gaze, fix its column mapping before adding the dataset. "
+            + "; ".join(raw_gaze_problems)
         )
         wizard_schemas["raw_gaze"] = None
     sources = _source_tables(

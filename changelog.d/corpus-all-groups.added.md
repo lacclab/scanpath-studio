@@ -1,1 +1,0 @@
-Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with **Show** (`corpus --kind ranked`, `plot_corpus_figure(kind="ranked")`).

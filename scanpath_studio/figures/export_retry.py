@@ -1,4 +1,5 @@
-"""Repair a bundle's failed figure files: draw only those again, copy the rest."""
+"""Repair a bundle's failed figure and video files: draw only those again, copy
+the rest."""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from .export import (
 )
 from .export_archive import open_bundle
 from .export_status import (
+    REPLAY_ARTIFACT,
     ExportStage,
     ExportStatus,
     FigureArtifact,
@@ -59,6 +61,16 @@ def _figure_row(row: Row) -> bool:
     return artifact == "layers" or FigureArtifact.from_inventory(artifact) is not None
 
 
+def _count(inventory: list[Row], status: str, *, videos: bool) -> int:
+    """How many figure files, or else videos, ``inventory`` lists as ``status``."""
+    return sum(
+        row["status"] == status
+        and _figure_row(row)
+        and (row["artifact"] == REPLAY_ARTIFACT) == videos
+        for row in inventory
+    )
+
+
 def _failed_figure(row: Row) -> bool:
     return row["status"] == "failed" and _figure_row(row)
 
@@ -79,7 +91,8 @@ class UnitRetry:
                 self.rows[output, fmt] = row
                 if path:
                     self.paths[output.path_key, fmt] = path
-            if row["status"] == "failed" and artifact != "figure":
+            of_a_layer = output is None or output.layer is not None
+            if row["status"] == "failed" and of_a_layer:
                 self.layer_failures.append((artifact, fmt, path))
                 self.needs_split |= artifact == "layers"
 
@@ -116,6 +129,17 @@ class RetryPlan:
             or any(
                 row["status"] == "failed" and fmt != "html"
                 for (_, fmt), row in unit.rows.items()
+            )
+            for unit in self.units.values()
+        )
+
+    def needs_figure(self) -> bool:
+        """Whether a still figure or a layer failed, not only videos."""
+        return any(
+            unit.needs_split
+            or any(
+                row["status"] == "failed" and not output.replay
+                for (output, _), row in unit.rows.items()
             )
             for unit in self.units.values()
         )
@@ -264,8 +288,8 @@ def retry_failed_figures(
     sink: zipfile.ZipFile | None = None,
     status_callback: StatusCallback | None = None,
 ) -> tuple[bytes | DiskBundle | None, ExportProgress]:
-    """Keep ``previous``'s files and draw only its failed figures and figure
-    layers again: :func:`export.bulk_export` with ``resume``."""
+    """Keep ``previous``'s files and draw only its failed figures, figure
+    layers and videos again: :func:`export.bulk_export` with ``resume``."""
     started = perf_counter()
     with (
         open_bundle(previous.data) as original,
@@ -295,10 +319,10 @@ def retry_failed_figures(
             progress = replace(
                 previous.progress,
                 files_written=len(archive.namelist()),
-                figures_written=sum(
-                    row["status"] == "written" and _figure_row(row) for row in inventory
-                ),
-                figures_failed=sum(map(_failed_figure, inventory)),
+                figures_written=_count(inventory, "written", videos=False),
+                figures_failed=_count(inventory, "failed", videos=False),
+                videos_written=_count(inventory, "written", videos=True),
+                videos_failed=_count(inventory, "failed", videos=True),
                 # A file this run failed on counts when the failure can pass on
                 # another try; one it did not reach again counts as before.
                 retryable_figures=rerun.retryable_figures + still_failed,

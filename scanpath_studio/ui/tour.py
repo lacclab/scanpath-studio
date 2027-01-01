@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 from typing import TYPE_CHECKING, assert_never, cast
 
 import streamlit as st
@@ -186,7 +187,7 @@ SAMPLE_GUIDE = Guide(
         ),
         GuideStep(
             "Presets",
-            "**Animation** replays the trial, **Scanpath** is the static plot, "
+            "**Replay** plays back the trial, **Scanpath** is the static plot, "
             "**Heatmap** shades word boxes by summed fixation duration, "
             "**Illustration** is a schematic for papers, and **Gaze over time** "
             "plots position against time. **Palette** below sets the colors.",
@@ -260,7 +261,7 @@ TUTORIALS = (
             ),
             GuideStep(
                 "Mark the trial",
-                "Under **Annotations**, add a tag or favorite. For a reading with "
+                "Under **Annotations**, add a tag or a star. For a reading with "
                 "several screens, choose whether the mark applies to one screen or the whole trial.",
                 ".st-key-tutorial_annotations",
                 Surface(subtab=SUBTAB_ANNOTATIONS),
@@ -268,7 +269,7 @@ TUTORIALS = (
             GuideStep(
                 "Filter the trial list",
                 "Open the filter beside **Select trial**. Under **By trial annotation**, "
-                "include or exclude a tag, or show favorites. The trial picker now lists the matching readings.",
+                "include or exclude a tag, or show only starred trials. The trial picker now lists the matching readings.",
                 ".st-key-tour_grp_narrow_by",
                 Surface(popover=FUNNEL_TRIGGER),
             ),
@@ -1151,7 +1152,7 @@ def _scroll_page_script(selector: str) -> str:
 
 
 # A replay that was already open can be paused, finished, or mid-trial. Its
-# iframe might be reused, so mounting Animation with autoplay would not alone
+# iframe might be reused, so mounting a replay with autoplay would not alone
 # replay that reading. Use the player's own controls once, as it becomes ready.
 _RESTART_SAMPLE_SCRIPT = """<script>
 (() => {
@@ -1340,9 +1341,9 @@ def _leave(guide: Guide, *, done: bool = False) -> None:
     st.session_state["_guide_navigation_requested"] = True
 
 
-def _navigate_from_guide(action: Callable[..., None], *args: str) -> None:
+def _navigate_from_guide(action: Callable[[], None]) -> None:
     """Apply navigation in a widget callback, before any target widgets mount."""
-    action(*args)
+    action()
     st.session_state["_guide_navigation_requested"] = True
 
 
@@ -1733,7 +1734,7 @@ def filtered_reason(tutorial: Guide, context: dict[str, object]) -> str | None:
     return "Widen the trial filters to include at least one reading."
 
 
-def _start_use_case(tutorial_id: str) -> None:
+def _start_use_case(tutorial_id: str, *, restart: bool = False) -> None:
     """Start on the first unfinished step and remember where the guide was opened."""
     state = st.session_state
     tutorial = _TUTORIAL_BY_ID.get(tutorial_id)
@@ -1757,7 +1758,7 @@ def _start_use_case(tutorial_id: str) -> None:
     }
     if tutorial.requires_full:
         state[UI_MODE] = ui_mode.ADVANCED
-    if _tutorial_completed().pop(tutorial_id, False):
+    if _tutorial_completed().pop(tutorial_id, False) or restart:
         _tutorial_progress()[tutorial_id] = 0
     _arm(tutorial, _position(tutorial))
     state["tutorial_active"] = tutorial_id
@@ -1883,17 +1884,22 @@ def _tutorial_library_dialog() -> None:
     """Each row can be read locally, even when its walkthrough is unavailable."""
     _rerun_after_guide_navigation()
     context = st.session_state.get("_tutorial_context", {})
-    with st.expander(SAMPLE_GUIDE.title):
-        st.markdown(
-            f"In **Scanpath View**, open **{SAMPLE_DATA_NAME}**. The tour covers:\n"
-            + "\n".join(
-                f"{i}. **{step.title}**" for i, step in enumerate(SAMPLE_GUIDE.steps, 1)
-            )
-        )
-        if sample_reading_available():
+    st.markdown("Choose a task to read the steps or start a walkthrough.")
+    _sample_tour_entry()
+    for tutorial in TUTORIALS:
+        _tutorial_entry(tutorial, context)
+
+
+def _sample_tour_entry() -> None:
+    available = sample_reading_available()
+    title = f"{SAMPLE_GUIDE.title} · {SAMPLE_DATA_NAME}"
+    with st.expander(title if available else f"{title} · Outline only"):
+        if available:
             st.button(
-                "Show me in the app",
+                "Start tour",
                 key="tutorial_start_welcome",
+                type="primary",
+                help="Replay the selected sample reading. Close the tour to return to your view.",
                 on_click=_navigate_from_guide,
                 args=(_arm_tour,),
             )
@@ -1903,40 +1909,70 @@ def _tutorial_library_dialog() -> None:
                 "For a trial with several screens, choose a screen with fixations."
             )
         st.markdown(
+            "\n".join(
+                f"{i}. **{step.title}**" for i, step in enumerate(SAMPLE_GUIDE.steps, 1)
+            )
+        )
+        st.markdown(
             f"[Read the tour guide online ↗]({DOCS_URL}install/#replay-a-sample-reading)"
         )
-    for tutorial in TUTORIALS:
-        with st.expander(tutorial.title):
+
+
+def _tutorial_entry(tutorial: Guide, context: dict[str, object]) -> None:
+    """Show progress and availability before asking the reader to open a task."""
+    steps = steps_of(tutorial)
+    available, reason = tutorial_availability(tutorial, context, needs_add_button=True)
+    completed = bool(_tutorial_completed().get(tutorial.id))
+    paused = not completed and tutorial.id in _tutorial_progress()
+    title = tutorial.title
+    if not available:
+        title += " · Steps only"
+    elif completed:
+        title += " · Completed"
+    elif paused:
+        title += f" · {_progress_text(steps, _position(tutorial))}"
+    elif tutorial.requires_full:
+        title += " · Full mode"
+
+    with st.expander(title):
+        if available:
+            _walkthrough_actions(tutorial, paused=paused, completed=completed)
+        else:
+            st.caption(filtered_reason(tutorial, context) or reason)
             if tutorial.requires_full:
                 st.caption("Uses Full mode.")
-            st.markdown(
-                "\n".join(
-                    f"{i}. {step.body}" for i, step in enumerate(steps_of(tutorial), 1)
-                )
+        st.markdown("\n".join(f"{i}. {step.body}" for i, step in enumerate(steps, 1)))
+        st.markdown(f"[Read the guide online ↗]({tutorial.docs_url})")
+
+
+def _walkthrough_actions(tutorial: Guide, *, paused: bool, completed: bool) -> None:
+    switch = tutorial.requires_full and ui_mode.is_simple()
+    if paused:
+        label = "Resume in Full" if switch else "Resume walkthrough"
+    elif completed:
+        label = "Start again in Full" if switch else "Start again"
+    else:
+        label = "Open in Full" if switch else "Show me in the app"
+
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.button(
+            label,
+            type="primary",
+            key=f"tutorial_start_{tutorial.id}",
+            help="Follow the steps on screen. Exit returns you to your starting view.",
+            on_click=_navigate_from_guide,
+            args=(partial(_start_use_case, tutorial.id),),
+        )
+        if paused and _position(tutorial) > 0:
+            st.button(
+                "Restart in Full" if switch else "Restart walkthrough",
+                key=f"tutorial_restart_{tutorial.id}",
+                help="Start at step 1 instead of resuming at your saved step.",
+                on_click=_navigate_from_guide,
+                args=(partial(_start_use_case, tutorial.id, restart=True),),
             )
-            available, reason = tutorial_availability(
-                tutorial, context, needs_add_button=True
-            )
-            if available:
-                completed = bool(_tutorial_completed().get(tutorial.id))
-                paused = not completed and tutorial.id in _tutorial_progress()
-                if tutorial.requires_full and ui_mode.is_simple():
-                    label = "Resume in Full" if paused else "Open in Full"
-                elif paused:
-                    label = "Resume walkthrough"
-                elif completed:
-                    label = "Start again"
-                else:
-                    label = "Show me in the app"
-                st.button(
-                    label,
-                    key=f"tutorial_start_{tutorial.id}",
-                    on_click=_navigate_from_guide,
-                    args=(_start_use_case, tutorial.id),
-                )
-            else:
-                st.caption(filtered_reason(tutorial, context) or reason)
-            st.markdown(f"[Read the guide online ↗]({tutorial.docs_url})")
+    if switch:
+        st.caption("This walkthrough switches to Full. Exit returns you to Essentials.")
 
 
 @st.fragment

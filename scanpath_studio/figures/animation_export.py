@@ -35,7 +35,8 @@ import io
 import queue
 import threading
 from collections.abc import Callable, Generator, Iterable, Iterator
-from contextlib import closing
+from contextlib import closing, contextmanager, nullcontext
+from functools import partial
 from itertools import chain
 from pathlib import Path
 from time import perf_counter
@@ -98,7 +99,14 @@ _GIF_MIN_FRAME_MS = 20
 # (`clip_frame_count`), so the clip's runtime tracks the replay across the range.
 _MP4_FPS = 60.0
 
+#: Roughly what drawing one frame costs in a warm browser, and starting that
+#: browser once, in seconds: for the estimates shown before an export.
+RENDER_S_PER_FRAME = 0.18
+RENDER_START_S = 3.0
+
 ProgressCallback = Callable[[int, int], None]
+#: Draws one frame: ``(figure, Kaleido's options) -> PNG bytes``.
+DrawFrame = Callable[[go.Figure, dict[str, Any]], bytes]
 
 # Kaleido's warm server (`start_sync_server` → `calc_fig_sync` → `stop_sync_server`)
 # is one process-wide singleton whose task and result queues are unlocked: two
@@ -119,7 +127,13 @@ class AnimationExportError(RuntimeError):
     """
 
 
-class AnimationBudgetError(AnimationExportError):
+class ClipSettingsError(AnimationExportError):
+    """The clip can't be made with these settings, however often it is tried.
+
+    Raised before anything is rendered."""
+
+
+class AnimationBudgetError(ClipSettingsError):
     """The requested GIF is over this server's pixel budget.
 
     Raised before anything is rendered. A subclass so a caller that already
@@ -346,7 +360,7 @@ def _add_elapsed_annotation(base: go.Figure) -> int:
     return len(base.layout.annotations) - 1
 
 
-def _served_to_other_machines() -> bool:
+def served_to_other_machines() -> bool:
     """Whether this export runs inside a Streamlit server others can reach.
 
     Outside a Streamlit runtime (a script, the CLI) the caller is on their own
@@ -377,7 +391,7 @@ def check_gif_budget(
     fewer frames, a lower resolution — with the frame count that would fit at
     this scale, so the message is something to act on.
     """
-    shared = budget is None and _served_to_other_machines()
+    shared = budget is None and served_to_other_machines()
     if budget is None:
         budget = GIF_PIXEL_BUDGET_HOSTED if shared else GIF_PIXEL_BUDGET_LOCAL
     per_frame = max(round(width * scale), 1) * max(round(height * scale), 1)
@@ -507,6 +521,32 @@ def _stop_sync_server(kaleido: ModuleType) -> None:
         pass
 
 
+@contextmanager
+def _warm_browser() -> Generator[DrawFrame]:
+    """One browser of this module's own for every frame of a clip, holding the
+    process-wide Kaleido server for as long.
+
+    If it won't start, fall back to per-frame cold ``to_image`` (slow, ~10
+    s/frame) only when Chrome is actually present (a transient port or profile
+    issue), mirroring ``export._figure_renderer``. When Chrome is missing,
+    abort early with the actionable hint."""
+    kaleido = _import_kaleido()
+    cold_fallback = False
+    browser_path = chromium_browser_path()
+    if browser_path is None:
+        raise AnimationExportError(CHROME_INSTALL_HINT)
+    with KALEIDO_LOCK:
+        try:
+            kaleido.start_sync_server(path=browser_path, silence_warnings=True)
+        except Exception:
+            cold_fallback = True
+        try:
+            yield partial(_render_frame, cold_fallback=cold_fallback)
+        finally:
+            if not cold_fallback:
+                _stop_sync_server(kaleido)
+
+
 def render_png_frames(
     fig: go.Figure,
     *,
@@ -546,13 +586,12 @@ def _iter_png_frames(
     frame_indices: list[int] | None,
     reading_times: list[float] | None = None,
     progress_callback: ProgressCallback | None,
+    draw: DrawFrame | None = None,
 ) -> Generator[bytes]:
     """Keep a warm browser while the consumer takes frames. Close on early exit."""
-    kaleido = _import_kaleido()
-
     n_frames = _frame_count(fig)
     if not n_frames:
-        raise AnimationExportError("This animation has no frames to export.")
+        raise AnimationExportError("This replay has no frames to export.")
 
     indices = frame_indices if frame_indices is not None else list(range(n_frames))
     base = _static_base(fig)
@@ -563,40 +602,23 @@ def _iter_png_frames(
     )
     elapsed_index = _add_elapsed_annotation(base) if elapsed is not None else None
 
-    # A single warm browser renders every frame fast; if it won't start, fall back
-    # to per-frame cold `to_image` (slow, ~10 s/frame) ONLY when Chrome is actually
-    # present (a transient/port/profile issue), mirroring export._figure_renderer.
-    # When Chrome is genuinely missing, abort early with the actionable hint.
-    cold_fallback = False
-    browser_path = chromium_browser_path()
-    if browser_path is None:
-        raise AnimationExportError(CHROME_INSTALL_HINT)
     options = {"format": "png", "width": width, "height": height, "scale": scale}
-    with KALEIDO_LOCK:
-        try:
-            kaleido.start_sync_server(path=browser_path, silence_warnings=True)
-        except Exception:
-            cold_fallback = True
-
-        try:
-            frames = _frame_updates(fig, indices, reading_times)
-            for done, (k, updates) in enumerate(frames, start=1):
-                for trace_idx, change in updates:
-                    base.data[trace_idx].update(change)
-                if elapsed_index is not None and elapsed is not None:
-                    base.layout.annotations[
-                        elapsed_index
-                    ].text = f"Elapsed: {elapsed[done - 1]}"
-                try:
-                    png = _render_frame(base, options, cold_fallback=cold_fallback)
-                except Exception as exc:
-                    raise _frame_error(k, n_frames, exc) from exc
-                if progress_callback is not None:
-                    progress_callback(done, len(indices))
-                yield png
-        finally:
-            if not cold_fallback:
-                _stop_sync_server(kaleido)
+    with _warm_browser() if draw is None else nullcontext(draw) as draw_frame:
+        frames = _frame_updates(fig, indices, reading_times)
+        for done, (k, updates) in enumerate(frames, start=1):
+            for trace_idx, change in updates:
+                base.data[trace_idx].update(change)
+            if elapsed_index is not None and elapsed is not None:
+                base.layout.annotations[
+                    elapsed_index
+                ].text = f"Elapsed: {elapsed[done - 1]}"
+            try:
+                png = draw_frame(base, options)
+            except Exception as exc:
+                raise _frame_error(k, n_frames, exc) from exc
+            if progress_callback is not None:
+                progress_callback(done, len(indices))
+            yield png
 
 
 def _load_rgb_frames(pngs: list[bytes]) -> list[np.ndarray]:
@@ -790,6 +812,7 @@ def _clip_grid(
                 run.get("points")
                 or run.get("saccades") is not None
                 or "sample_slot" in run
+                or "spotlight" in run
                 for run in readings
             )
             # Keep a word active during the last interval. Advance to the end
@@ -800,7 +823,7 @@ def _clip_grid(
             ):
                 slots[-1] = times[-1]
             if words_only and not replay_frames.movie_shows_a_word(readings, slots):
-                raise AnimationExportError(
+                raise ClipSettingsError(
                     "Every movie frame falls outside the highlighted words. "
                     "Use a finer frame interval, allow more frames or export the HTML replay."
                 )
@@ -820,6 +843,7 @@ def export_animation(
     max_frames: int | None = None,
     progress_callback: ProgressCallback | None = None,
     status_callback: StatusCallback | None = None,
+    draw: DrawFrame | None = None,
 ) -> bytes:
     """Render a scanpath-animation figure to GIF or MP4 bytes.
 
@@ -839,12 +863,18 @@ def export_animation(
             coarse cap, a fixation that begins between two images first shows
             in the later one.
         progress_callback: ``(done, total)`` after each rendered frame.
+        draw: draws one frame, for a caller that keeps a browser of its own
+            (an export bundle, which draws many clips). A GIF is then encoded
+            as its frames are drawn, as an MP4 always is, so ``progress_callback``
+            covers the encoding too. By default the clip starts and stops a
+            browser.
 
     Raises:
         ValueError: unknown ``fmt``, or no ``frame_duration_ms`` for a figure that
             carries no replay clock.
         AnimationBudgetError: a GIF over :func:`check_gif_budget`'s pixel budget,
             raised before any frame is rendered.
+        ClipSettingsError: no frame of the clip would show a highlighted word.
         AnimationExportError: rendering or encoding failed.
     """
     started = perf_counter()
@@ -871,7 +901,7 @@ def export_animation(
     emit_status(
         status_callback,
         ExportStage.PREPARING,
-        f"Preparing {len(indices)} animation frames…",
+        f"Preparing {len(indices)} replay frames…",
         started_at=started,
     )
     try:
@@ -907,7 +937,7 @@ def export_animation(
                     started_at=started,
                 )
 
-        if fmt == "gif":
+        if fmt == "gif" and draw is None:
             pngs, _size = render_png_frames(
                 fig,
                 scale=scale,
@@ -934,20 +964,22 @@ def export_animation(
                     frame_indices=indices,
                     reading_times=reading_times,
                     progress_callback=_on_frame,
+                    draw=draw,
                 )
             ) as frames:
-                result = encode_mp4(frames, effective_duration)
+                encode = encode_gif if fmt == "gif" else encode_mp4
+                result = encode(frames, effective_duration)
         emit_status(
             status_callback,
             ExportStage.FINALIZING,
-            "Finishing the animation…",
+            "Finishing the replay…",
             started_at=started,
         )
         result = bytes(result)
         emit_status(
             status_callback,
             ExportStage.READY,
-            "Animation is ready to download.",
+            "Replay is ready to download.",
             started_at=started,
             completed=len(indices),
             total=len(indices),
@@ -957,7 +989,7 @@ def export_animation(
         emit_status(
             status_callback,
             ExportStage.ERROR,
-            "Animation export failed.",
+            "Replay export failed.",
             started_at=started,
             error=str(exc),
         )

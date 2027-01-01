@@ -55,8 +55,17 @@ def test_contact_actions_and_bug_only_details():
     assert not at.exception
     assert CITATION["bug_report_url"] in {b.proto.url for b in at.link_button}
     assert at.code[0].value == feedback.environment_details()
+    assert not at.expander
+    assert any("**Background**" in item.value for item in at.markdown)
+    assert any("Leave out participant IDs" in item.value for item in at.caption)
+    at.button(key="help_back_to_answers").click().run()
+    assert not at.exception
+    assert at.expander and not at.code
+    assert CITATION["bug_report_url"] not in {b.proto.url for b in at.link_button}
+    assert at.button(key="help_report_bug")
     template = CITATION["bug_report_url"].split("template=", 1)[1]
-    assert (ROOT / ".github" / "ISSUE_TEMPLATE" / template).is_file()
+    issue = ROOT / ".github" / "ISSUE_TEMPLATE" / template
+    assert "## Background" in issue.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("local", [True, False])
@@ -85,6 +94,9 @@ def test_answers_stay_short_and_use_edition_specific_links():
         "faq/#export-fails",
     ):
         assert f"]({build_info().docs_url}{section})" in answers
+    mapping = next(answer for title, answer in items if "wrong field" in title)
+    assert "columns you skipped" in mapping
+    assert "If the column is missing" in mapping and "new dataset name" in mapping
     export = next(answer for title, answer in items if "PDF" in title)
     assert all(browser in export for browser in ("Chrome", "Chromium", "Edge"))
 
@@ -98,8 +110,8 @@ def test_storage_answer_matches_the_actual_installation(local, saving, monkeypat
     assert f"processed on this {'computer' if local else 'server'}" in answer
     if saving:
         assert "recovery copy keeps" in answer
-        assert "Data Management → Saved work" in answer
-        assert "Your session → Saved session details → Clear saved session…" in answer
+        assert "Data Management → Dataset library" in answer
+        assert "Storage settings → Clear saved session…" in answer
     else:
         assert "memory for this session" in answer
         assert "before refreshing" in answer.lower()
@@ -167,3 +179,22 @@ def test_about_shows_the_storage_state_for_a_hosted_run(monkeypatch, problem, st
     body = " ".join(md.value for md in details.markdown)
     assert "on this server" in body and status in body
     assert f"{app.build_info().docs_url}about/#privacy" in body
+    assert app.BACKUP_GUIDE_URL in body
+
+
+@pytest.mark.parametrize("paused", [True, False])
+def test_backup_advice_tracks_whether_the_session_is_being_saved(monkeypatch, paused):
+    from scanpath_studio.ui import app
+
+    monkeypatch.setattr(app, "persistence_enabled", lambda _url: True)
+    monkeypatch.setattr(app, "persistence_paused", lambda _state: paused)
+
+    def about():
+        from scanpath_studio.ui import app
+
+        app._about_dialog()
+
+    at = AppTest.from_function(about).run()
+    assert not at.exception
+    details = next(tab for tab in at.tabs if tab.label == "App details")
+    assert any(app.BACKUP_GUIDE_URL in md.value for md in details.markdown) is paused

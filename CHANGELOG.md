@@ -8,6 +8,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.55.3] - 2027-01-01
+<!-- change-counts {"Added": 3, "Fixed": 4} -->
+
+### Feature highlights
+
+**Replay videos of many trials at once.** Under Scanpath View → Export → **Export bundle**, choose **MP4** or **GIF** under **Videos** to put a video of each trial's replay in the ZIP. The videos follow your Playback settings, and the panel says about how long they will take.
+
+![The Export bundle panel set to all trials of one participant, with MP4 chosen under Videos above its Resolution and Frame cap](https://raw.githubusercontent.com/lacclab/scanpath-studio/20daab78cdd13a6aa9555049aa79baa1bf6f0586/.github/release-highlights/videos-in-bundle.png)
+
+**The selected trial beside its matches.** Under Scanpath View → **Comparisons**, tick **Show selected trial** to draw the trial you are looking at as the first panel of the grid.
+
+![Comparisons with Show selected trial ticked: two readings of the same paragraph side by side, the first one marked as selected](https://raw.githubusercontent.com/lacclab/scanpath-studio/20daab78cdd13a6aa9555049aa79baa1bf6f0586/.github/release-highlights/selected-trial-in-grid.png)
+
+**MECO as a public dataset.** Next to Select dataset, choose **+** → **Open a public dataset** to open the two waves of MECO L2, the second-language part of the Multilingual Eye-movement Corpus: 1,205 participants who all read the same 12 English texts. MECO publishes no word positions, so the app shows the recorded fixations without the text.
+
+**Code that reopens the whole view.** Under **Share** → Code → **Open it in the app**, the Python code and the command now open the same view as the shared link, including compared readings, labels, title and font. Settings without an argument of their own go in `link_params` in Python, or `--link-param` on the command line.
+
+### Added
+- MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts. It shows the recorded fixations without the text, because MECO publishes no word positions (`load_meco`, `render --meco` with `--meco-release`, `cite --corpus meco` or `meco_l2_wave2`). ([#1024](https://github.com/lacclab/scanpath-studio/issues/1024))
+- Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick **Show selected trial**, or use `match_selected=1` in a link, `scanpath-studio open --match-selected` or `app_link(match_selected=True)`. ([#1131](https://github.com/lacclab/scanpath-studio/issues/1131))
+- Export many trials' replays as videos: under Export bundle, choose MP4 or GIF for a video of each trial in the ZIP, made with your Playback settings. Also `ExportOptions(include_mp4=True)` and `scanpath-studio export --formats mp4`. ([#1135](https://github.com/lacclab/scanpath-studio/issues/1135))
+
+### Fixed
+- A fixations table whose true/false column, such as a blink flag, is empty in every row no longer fails to load. ([#1132](https://github.com/lacclab/scanpath-studio/issues/1132))
+- Overlay in Comparisons keeps the text at its true size when the plot is cropped to it, instead of drawing it too large with its words running together, and so does Compare when long names wrap its legend. ([#1133](https://github.com/lacclab/scanpath-studio/issues/1133))
+- A compared reading from another dataset without a Words table is now labeled with its text, as the first reading is. ([#1138](https://github.com/lacclab/scanpath-studio/issues/1138))
+- Share → Code → Open it in the app now restores the same view as a shared link, including compared readings, screens, labels, layout, title, caption and font. ([#1141](https://github.com/lacclab/scanpath-studio/issues/1141))
+
+## [0.55.2] - 2026-12-31
+<!-- change-counts {"Added": 3, "Changed": 5} -->
+
+### Feature highlights
+
+**A spotlight on the current gaze.** In a replay, tick Playback settings → Current gaze → Spotlight → **Shade the rest** to shade the whole screen except a circle around where the reader is looking. The rest of the Playback settings menu is now sorted into groups.
+
+![A replay paused partway through a paragraph, with the screen shaded except for a white circle around the current fixation](https://raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/.github/release-highlights/gaze-spotlight.png)
+
+**Arrows at the end of each saccade.** Under Saccades, tick **Direction arrows**, then set Line and arrow appearance → Arrows → **Position** to **End**. Each arrow then touches the fixation that the saccade lands on.
+
+![A scanpath over a paragraph with an arrowhead at the end of every saccade, touching the fixation it lands on](https://raw.githubusercontent.com/lacclab/scanpath-studio/f1cf1ab72335f291f02e0fde3702e0ee9a27616a/.github/release-highlights/arrows-at-the-end.png)
+
+**Charts without error bars.** In Corpus Analysis, set **Spread** or **Error bars** to **None** to draw the values alone.
+
+**New places and names.** Saved figures are now under Scanpath View → **Export**, and Data Management → **Dataset library** shows what is saved and how much space it takes. The Animation preset is called **Replay**, and Favorite is called **Star**. Links and settings files work as before, but a script that reads the `favorite` column of an annotations table needs the new name, `star`.
+
+### Added
+- The replay can shade the whole screen except a circle around the current gaze (Playback settings → Current gaze → Spotlight), on every surface: `gaze_spotlight`, `spotlight_size` and `spotlight_shade` in a link and in Python, `--gaze-spotlight`, `--spotlight-size` and `--spotlight-shade` on the command line. ([#1121](https://github.com/lacclab/scanpath-studio/issues/1121))
+- Direction arrows can sit at the end of each saccade, touching the fixation it lands on, instead of at its middle: Saccades → Line and arrow appearance → Arrows → Position, `render --saccade-arrow-position end`, `saccade_arrow_position="End"` in Python. ([#1123](https://github.com/lacclab/scanpath-studio/issues/1123))
+- In Corpus Analysis, Spread and Error bars can be set to None, which draws a chart without its band or error bars, and Group trend and Fixation duration over time have a Spread menu. ([#1128](https://github.com/lacclab/scanpath-studio/issues/1128))
+
+### Changed
+- The Playback settings menu is grouped (current gaze, earlier fixations, raw gaze, timing), and each tick box shares its row with its amount, which is grayed while the box is off. ([#1121](https://github.com/lacclab/scanpath-studio/issues/1121))
+- Data Management has two tabs: the Dataset library now also shows the space each dataset takes on this computer, deletes a public dataset's download from its row (all of OneStop's at once, or one reading regime), and says under the table whether your work is saved, in place of the separate Saved work tab. ([#1122](https://github.com/lacclab/scanpath-studio/issues/1122))
+- The import form's Fixations, Words and Raw gaze rows no longer explain what a row of the table is; until a file is in, they say only what the table needs. ([#1122](https://github.com/lacclab/scanpath-studio/issues/1122))
+- Saved figures moved from Data Management to Scanpath View → Export, under Prepare figure for export; the list shows a figure as soon as you save it, and opens without a dataset too. ([#1125](https://github.com/lacclab/scanpath-studio/issues/1125))
+- The Animation preset is now called Replay, and Favorite on a trial is now Star. Share links and settings files are unchanged. A saved replay's file name starts with `replay_` instead of `animation_`. An annotations table (`read_annotations`, a CSV export) names its column `star` instead of `favorite`; tables with a `favorite` column can still be imported. ([#1126](https://github.com/lacclab/scanpath-studio/issues/1126))
+
+## [0.55.1] - 2026-12-28
+<!-- change-counts {"Added": 3} -->
+
+### Feature highlights
+
+**Every text or participant on one chart.** Under Corpus Analysis → **Texts** or **Participants**, set **Show** to **All texts** or **All participants** to see the whole corpus side by side, from the lowest value to the highest.
+
+![Total fixation duration for all 18 texts of the sample data side by side, from the lowest mean to the highest, most with a line for the range across participants](https://raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/.github/release-highlights/every-text.png)
+
+**The words of all texts together.** In a text's word profile, choose Chart settings → View → **Measure vs feature** and set **Words of** to **All texts**. Set Chart settings → **Line** to **Mean** to draw the mean along the feature.
+
+![Total fixation duration against GPT-2 surprisal for 1,893 words from 18 texts, with a line of means that rises with surprisal and then levels off](https://raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/.github/release-highlights/words-of-all-texts.png)
+
+**Bars for two groups.** Under **Groups**, set Chart settings → Chart to **Bars** to compare two means with SEM or SD error bars.
+
+![Two bars for the mean total fixation duration of the advanced and elementary texts, with error bars of one SEM across participants](https://raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/.github/release-highlights/group-bars.png)
+
+### Added
+- Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with **Show** (`corpus --kind ranked`, `plot_corpus_figure(kind="ranked")`). ([#1117](https://github.com/lacclab/scanpath-studio/issues/1117))
+- Measure vs feature can plot the words of all texts together, draw the mean along the feature instead of a straight trend, and spread the overlapping dots of a whole-number feature sideways (`--feature-line`, `--feature-jitter`). Version 0.55.0 and earlier can't redraw recipes saved from Measure vs feature with a numeric feature, from an all-texts or all-participants chart, or from the group bars. ([#1117](https://github.com/lacclab/scanpath-studio/issues/1117))
+- Group means & difference can draw bars with SEM or SD error bars, has a Chart layout panel, and its CSV gained `sd` and `sem` columns (`corpus --kind means`, `plot_corpus_figure(kind="means")`). ([#1117](https://github.com/lacclab/scanpath-studio/issues/1117))
+
 ## [0.55.0] - 2026-12-28
 <!-- change-counts {"Added": 8, "Changed": 13, "Removed": 1, "Fixed": 11} -->
 

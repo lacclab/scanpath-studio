@@ -20,6 +20,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio.dataio.corpora import CORPORA
 from scanpath_studio.dataio.data import (
     load_sample_data,
     normalize,
@@ -325,6 +326,28 @@ class TestUnnamedParticipantsAreNotCounted:
         counts = _measure(loaded.words, loaded.fixations, key=("no-participants",))
         assert counts["Participants"] is None
         assert counts["Trials"] == 2
+        assert app.dataset_added_message("Study", loaded.words, loaded.fixations) == (
+            "**Study** added. 2 trials. Participant count unknown."
+        )
+
+    def test_explicit_participant_named_like_the_placeholder_counts(self):
+        raw = self.fixations.assign(participant_id="(all)")
+        fixations = normalize(
+            TableKind.FIXATIONS, raw, propose_fixation_schema(raw)
+        ).frame
+        assert app.dataset_added_message("Study", None, fixations) == (
+            "**Study** added: 2 trials, 1 participant."
+        )
+
+    def test_confirmation_includes_readings_only_in_raw_gaze(self):
+        gaze = pd.DataFrame({"participant_id": ["a", "a", "b"], "trial_id": [1, 1, 1]})
+        assert app.dataset_added_message("Gaze", None, None, gaze) == (
+            "**Gaze** added: 2 trials, 2 participants."
+        )
+        fixations = pd.DataFrame({"participant_id": ["a", "c"], "trial_id": [1, 2]})
+        assert app.dataset_added_message("Study", None, fixations, gaze) == (
+            "**Study** added: 3 trials, 3 participants."
+        )
 
     def test_stimulus_words_alone(self):
         words = normalize(
@@ -402,9 +425,12 @@ def test_the_packaged_sources_publish_figures(token):
     assert _published(token)
 
 
-def test_the_public_corpora_publish_figures():
-    """A corpus nobody has opened still has a filled row."""
-    assert _published("PoTeC — Potsdam Textbook Corpus")
+@pytest.mark.parametrize(
+    "dataset", [d for corpus in CORPORA for d in corpus.datasets], ids=lambda d: d.short
+)
+def test_the_public_corpora_publish_figures(dataset):
+    """Each unopened dataset carries the counts its own release declares."""
+    assert _published(dataset.choice) == dataset.published_counts
 
 
 @pytest.mark.parametrize("dataset", ONESTOP.datasets, ids=lambda d: d.variant)
@@ -474,14 +500,15 @@ class TestWhatTheDataPageSays:
         for token in tokens:
             assert "geometry" not in dataset_registry.dataset_about(token, registry)
 
-    def test_only_the_datasets_whose_figures_read_differently_carry_a_note(self):
+    def test_the_data_page_shows_each_datasets_own_reading_note(self):
         tokens, registry = self._catalogue()
-        noted = {
+        for corpus in CORPORA:
+            for dataset in corpus.datasets:
+                about = dataset_registry.dataset_about(dataset.choice, registry)
+                assert (about.get("reading_note") or "") == dataset.reading_note
+        assert {
             token
             for token in tokens
-            if dataset_registry.dataset_about(token, registry).get("reading_note")
-        }
-        assert noted == {
-            "PoTeC — Potsdam Textbook Corpus",
-            DEMO_CHOICE,
-        }
+            if token not in registry
+            and dataset_registry.dataset_about(token, registry).get("reading_note")
+        } == {DEMO_CHOICE}

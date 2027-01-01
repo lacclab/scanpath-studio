@@ -17,18 +17,21 @@ used in the experiment.
 
 ## 2. Inspect a trial
 
-In the :material/route: **Scanpath View**, pick a trial in **Select trial**.
-Turn on :material/crop_square: **Word boxes** and check:
+In the :material/route: **Scanpath View**, choose a reading in **Select trial**.
+For a trial with several screens, choose the passage in **Screen**. Select
+**Scanpath** under **Presets** to see all fixations at once. In **Layers**,
+turn on :material/crop_square: **Word boxes**.
 
-- whether the boxes match the stimulus image, if you have one;
-- where the fixations sit relative to the words;
-- unexpected gaps, shifts or off-screen positions.
+- Compare the word boxes with the stimulus image, if available.
+- Check where the fixations fall relative to the words.
+- Look for gaps, shifts or off-screen positions. If you have gaze samples,
+  turn on **Raw gaze** to compare the samples with the fixation markers.
 
 For a consistent offset, check [coordinate units and screen setup](../../faq.md#the-fixations-dont-line-up-with-the-text).
 
 ## 3. Replay the recording { #3-replay-the-recording }
 
-Choose :material/movie: **Animation** to follow the fixation order and timing.
+Choose :material/movie: **Replay** to follow the fixation order and timing.
 To mark short or long fixations, or fixations outside the text, open
 :material/filter_list: **Filters & highlights** ▾ → **Fixations** and set
 **Short**, **Long** or **Outside the text** to **Highlight**. A gap or an
@@ -42,20 +45,25 @@ unusual scanpath does not tell you its cause.
 
 ## 4. Record the review
 
-In :material/edit_note: **Annotations**, tag the trial `review` and write what
-you observed in **Notes**. Use ◀ ▶ beside **Select trial** to move through the
-session.
+In :material/edit_note: **Annotations**, choose **Whole trial** if the trial
+has several screens. Add the tag `review` and describe the observation in
+**Notes**. Choose **This screen** for a separate screen-specific note.
+Use ◀ ▶ beside **Select trial** to move to the next reading.
 
 ## 5. Save the review { #5-save-the-review }
 
-Export favorites, tags and notes from :material/database: **Data Management**
+Export stars, tags and notes from :material/database: **Data Management**
 → **Current dataset → Annotations → Export**. The file includes participant and trial IDs.
 **Open** on an annotation row returns to that trial.
 
-To reconcile a second reviewer's notes, choose **Import**. The preview counts
-new, identical and differing entries. **Open disputed reading** displays both
-entries beside the scanpath for that reading. You can download the differences
-for discussion. **Apply import** adds new entries and keeps the current version
-of a differing note unless you select the replacement option.
+Choose **Import** to compare a second reviewer’s file with your annotations.
+The preview counts new, identical and differing entries. Use **Open disputed
+reading** to inspect both entries alongside the scanpath, or **Download
+disagreements** to discuss them later.
+
+**Apply import** adds new entries and keeps yours where the two differ.
+Choose **Replace differing annotations with the file's entries** only if you
+want to replace each entire disputed entry. **Cancel import** leaves your
+annotations unchanged.
 
 For exclusion decisions, follow [Exclude unsuitable trials](../data-filtering/exclude-unsuitable-trials.md).

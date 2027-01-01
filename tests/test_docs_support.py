@@ -117,7 +117,7 @@ def test_figure_reference_names_the_views_that_draw_the_option():
     assert "*Single plot.*" in rows["heatmap_style"]
     assert "*Single plot, Compare.*" in rows["heatmap_colorbar_length"]
     assert "<br>*" not in rows["raw_gaze_marker_size"]
-    assert "*Single replay, Compare + Animate.*" in rows["gaze_history"]
+    assert "*Single replay, Compare + Replay.*" in rows["gaze_history"]
     for name in (
         "compare_stimulus",
         "label_b",
@@ -125,7 +125,7 @@ def test_figure_reference_names_the_views_that_draw_the_option():
         "style_a",
         "words_b",
     ):
-        assert "*Compare, Compare + Animate.*" in rows[name]
+        assert "*Compare, Compare + Replay.*" in rows[name]
 
 
 def test_the_views_table_lists_each_option_that_skips_a_view_once():
@@ -146,7 +146,7 @@ def test_the_views_table_lists_each_option_that_skips_a_view_once():
     assert sorted(name for names in rows.values() for name in names) == sorted(partial)
     assert "heatmap_style" in rows["Single plot"]
     assert "fixation_index_font_color" in rows["Single plot, Single replay"]
-    assert "grow_start" in rows["Single replay, Compare + Animate"]
+    assert "grow_start" in rows["Single replay, Compare + Replay"]
 
 
 def test_a_figure_option_without_a_section_fails_the_build():
@@ -174,10 +174,15 @@ def test_the_render_reference_is_split_by_topic():
 
 
 def test_the_api_index_lists_what_the_page_documents():
+    from scanpath_studio.dataio.corpora import CORPORA
+
     page = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
-    documented = re.findall(r"^::: (\S+)$", page, flags=re.MULTILINE)
+    expanded = docs_support.expand_corpus_loaders(page)
+    documented = re.findall(r"^::: (\S+)$", expanded, flags=re.MULTILINE)
     index = docs_support.api_index()
-    assert documented
+    for corpus in CORPORA:
+        path = f"scanpath_studio.dataio.{corpus.key}.load_{corpus.key}"
+        assert documented.count(path) == 1
     for path in documented:
         assert f"][{path}] |" in index, path
 

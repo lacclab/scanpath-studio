@@ -437,6 +437,27 @@ class TestComputePerWordMeasures:
 
 
 class TestSaccadeAmplitudePreserved:
+    @pytest.mark.parametrize("dtype", ["Int16", "UInt16", "UInt32"])
+    def test_geometry_respects_screens_and_fills_integer_reports(self, dtype):
+        from scanpath_studio.analysis.measures import with_saccade_geometry
+
+        fix = _make_fixations(
+            [
+                (900, 300, 200, 0),
+                (200, 300, 200, 200),
+                (500, 301, 200, 400),
+                (50, 301, 200, 600),
+                (30, 305, 200, 800),
+            ]
+        ).astype({"x": dtype, "y": dtype})
+        fix["screen_id"] = ["A", "A", "A", "B", "B"]
+        fix["saccade_amplitude"] = pd.array([None, None, None, None, 10], dtype="Int64")
+        result = with_saccade_geometry(fix)
+        np.testing.assert_allclose(
+            result["saccade_amplitude"], [np.nan, 700, np.hypot(300, 1), np.nan, 10]
+        )
+        assert abs(result["angle_incoming"].iloc[1]) == pytest.approx(180)
+
     def test_existing_saccade_amplitude_kept(self, four_word_layout):
         fix = _make_fixations([(140, 70, 200, 0), (240, 70, 250, 200)])
         fix["saccade_amplitude"] = [42.0, np.nan]

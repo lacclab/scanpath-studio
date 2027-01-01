@@ -58,7 +58,7 @@ scanpath_studio/
 │  ├─ comprehension.py  the structured questions in a stimulus table, parsed without the UI
 │  ├─ app.py             entry point: page config, data preparation (`prepare_data`),
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
-│  │                     (Current dataset and its editor, Dataset library, Saved work)
+│  │                     (Current dataset and its editor, Dataset library)
 │  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
 │  │                     picker name and *About* text, file status, downloads and the local-folder switch
 │  ├─ dataset_setup.py   which screen and recording setup a dataset uses (its own record, a saved
@@ -155,16 +155,16 @@ scanpath_studio/
 │  │                     `--setup-file`: mapping, derive lines, kept fields, merge, screen
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
-│  ├─ annotations.py     favorites / tags / notes, one store per dataset
+│  ├─ annotations.py     stars / tags / notes, one store per dataset
 │  ├─ selection.py       naming the fixations and words picked by hand, and listing them on a link or command line
 │  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
 │  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
 │  ├─ phrases.py         session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
-│  │                     names, link tokens, citations. A new corpus is one module and one line here
+│  ├─ corpus_keys.py     add a corpus module's key here for the catalogue, lazy exports and API docs
+│  ├─ corpora.py         the public corpora (`CORPORA`), dataset names, link tokens and citations
 │  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
-│  ├─ potec.py, onestop.py  one public corpus each: its loader and its `PublicCorpus`
+│  ├─ potec.py, onestop.py, meco.py  one public corpus each: its loader and its `PublicCorpus`
 │  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
 │  │                     reader
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
@@ -228,9 +228,10 @@ scanpath_studio/
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ bundle_snippet.py  the Python / CLI code that writes an export bundle
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
-│  ├─ export.py          bulk export (figures + tables, per trial or combined)
+│  ├─ export.py          bulk export (figures, replay videos + tables, per trial or combined)
 │  ├─ bulk_renderer.py   Kaleido page reuse and browser recycling for bulk figures
 │  ├─ animation_export.py GIF / MP4 from the replay (warm Kaleido + Pillow / imageio-ffmpeg)
+│  ├─ export_video.py    one reading's replay video in an export bundle
 │  ├─ export_status.py   shared export stages and byte signatures
 │  ├─ chart_axes.py      coordinates shared by fixation charts and their raw-gaze layer
 │  ├─ replay_frames.py   a replay as completed traces plus each reading's fixation onsets
@@ -239,9 +240,9 @@ scanpath_studio/
 │  ├─ export_archive.py  disk-backed bulk downloads, served one ZIP piece per request
 │  ├─ export_dictionary.py
 │  │                     the types and units of the CSV columns an export bundle writes
-│  ├─ export_formats.py  the table formats a bundle writes (csv / parquet / both), for panel, CLI and API
+│  ├─ export_formats.py  the figure, video and table formats a bundle writes, for panel, CLI and API
 │  ├─ export_png.py      lossless compression of the browser-drawn PNGs for bulk export
-│  ├─ export_retry.py    retries a bundle's failed figure files within the session
+│  ├─ export_retry.py    retries a bundle's failed figure and video files within the session
 │  ├─ authoring.py       the editable path in one trial
 │  ├─ authored_trials.py multi-trial drafts
 │  └─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
@@ -342,10 +343,11 @@ pre-computed IA values on the words table win column by column over computed
 ones. Fixations are enriched with `saccade_amplitude`, `progression`,
 `is_regression`, incoming/outgoing angles, and run/pass columns.
 
-**Corpus Analysis shows only the measures the dataset brought**, mapped as
+**Word summaries use the measures the dataset brought**, mapped as
 optional Words-table fields (`data_fields.BROUGHT_MEASURES`, schema keys
-`measure_*`, auto-detected from EyeLink `IA_*` names). Without one it shows a
-notice and greys its sections. The measures the app computes itself are off by
+`measure_*`, auto-detected from EyeLink `IA_*` names). Without one, Corpus
+Analysis offers participant charts from recorded fixation durations and,
+where available, incoming saccades. The measures the app computes itself are off by
 default — see *Experimental features*. `total_skip_flag` is not a field of its
 own: `data.normalize` derives it from the fixation count the dataset brought,
 or else its total fixation duration (`measures.never_fixated`).
@@ -399,7 +401,7 @@ selection changes.
 
 ### Annotations & trial filtering
 
-`annotations.py` keeps favorites / tags / notes keyed by
+`annotations.py` keeps stars / tags / notes keyed by
 `(participant_id, trial_id)` (or with `screen_id`), and in the same entries the
 flag and tags on single fixations and words, **one store per dataset**,
 swapped by `annotations.activate_dataset` through the same

@@ -79,29 +79,27 @@ copy is saved.
 A local install (`scanpath-studio`) and the desktop app save your work on your
 computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings
-  and, for a dataset that keeps one, a compressed copy of the files it was
-  added from, whole, columns it did not keep included
-  ([which keep one](guides/loading-data/index.md#manage-datasets)); your
-  annotations, your saved designs, attached metadata tables, and your view,
-  trial and plot settings. The sample data and public datasets are not
-  copied, since they reload from their source.
+- **What is saved** includes your datasets, column mappings, metadata tables,
+  annotations, saved designs, and view, trial and plot settings. For
+  [imports that retain source files](guides/loading-data/index.md#manage-datasets),
+  the app also saves a compressed copy of those files, including columns you
+  left out of the mapping. Sample data and public datasets reload from their
+  own files.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder
   (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the
   folder set by `SCANPATH_STUDIO_STATE_DIR`. :material/database: **Data
-  Management** → **Saved work → Your session** lists the saved items.
-  Open **Saved session details** for the folder. You can also check with
-  `scanpath-studio cache`.
+  Management** → **Dataset library** says whether saving is on, and **On disk**
+  gives the size of each dataset. Open **Storage settings** for the folder. You
+  can also check with `scanpath-studio cache`.
 - **How long:** until you clear it. Removing a dataset from the app removes
   its saved copy.
-- **To clear it:** **Clear saved session…** under **Saved session details**,
+- **To clear it:** **Clear saved session…** under **Storage settings**,
   or close the app and run `scanpath-studio cache --clear`.
 - **To turn it off:** start the app with `scanpath-studio --no-persist`, or
   set `SCANPATH_STUDIO_PERSIST=0`.
 - **Downloaded public datasets** remain in their download folders when you
-  clear saved work. **Dataset downloads** lists
-  each one with its size and folder. Its
-  :material/delete: button deletes that download's files, after a
+  clear the saved session. In the **Dataset library**, a dataset's
+  :material/delete: button deletes its downloaded files, after a
   confirmation, and leaves anything else in the folder.
 
 The online demo processes uploads on Streamlit Community Cloud and does not

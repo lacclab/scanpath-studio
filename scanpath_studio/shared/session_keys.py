@@ -202,6 +202,10 @@ TRIAL_SUMMARY_SEEDED = "_trial_summary_seeded"
 #: Panels per row in the Comparisons grid, and the link param that sets it.
 MULTI_N_COLS = "multi_n_cols"
 MATCH_COLUMNS_PARAM = "match_columns"
+#: Whether the Comparisons grid opens with the selected trial's own panel, and
+#: the link param that sets it.
+MULTI_SHOW_SELECTED = "multi_show_selected"
+MATCH_SELECTED_PARAM = "match_selected"
 #: The Comparisons subtab's view: its matches in a grid of panels, or overlaid
 #: with the selected trial on one figure.
 MULTI_VIEW = "multi_view"
@@ -734,6 +738,7 @@ URL_OPTIONAL_PARAMS = frozenset(
         "trial_summary_fields_json",
         # Beside a `match=` only (`url_state._build_share_query`).
         MATCH_COLUMNS_PARAM,
+        MATCH_SELECTED_PARAM,
         *LEGEND_PARAMS,
         SETUP_PROVENANCE_PARAM,
         COMPARE_PARAM,
@@ -903,6 +908,11 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
         MULTI_N_COLS: (
             "The Comparisons grid's columns lay out the page, not the figure the "
             "file restores; the recovery cache keeps them."
+        ),
+        MULTI_SHOW_SELECTED: (
+            "Whether the Comparisons grid includes the selected trial lays out "
+            "the page, not the figure the file restores; the recovery cache "
+            "keeps it."
         ),
         SINGLE_EYE: (
             "Which eye the data is read from is a choice about the data, like "

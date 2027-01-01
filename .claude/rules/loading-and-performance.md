@@ -17,6 +17,7 @@ paths:
   - "scanpath_studio/dataio/corpus_spec.py"
   - "scanpath_studio/dataio/potec.py"
   - "scanpath_studio/dataio/onestop.py"
+  - "scanpath_studio/dataio/meco.py"
   - "scanpath_studio/dataio/eyelink.py"
   - "scanpath_studio/figures/export.py"
   - "scanpath_studio/analysis/aggregation.py"

@@ -17,6 +17,7 @@ from scanpath_studio.shared.constants import (
     DATA_WORKSPACE_KEY,
     DEMO_CHOICE,
     NO_DATASET_CHOICE,
+    SUBTAB_EXPORT,
     VIEW_CORPUS,
     VIEW_DATA,
     VIEW_SCANPATH,
@@ -29,7 +30,13 @@ from scanpath_studio.ui.empty_start import (
     opens_empty,
 )
 from scanpath_studio.ui.tabs import subtab_labels_for
-from tests.conftest import APP_SCRIPT, keys_around, pin_data_view, pin_view
+from tests.conftest import (
+    APP_SCRIPT,
+    SUBTAB_KEY,
+    keys_around,
+    pin_data_view,
+    pin_view,
+)
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -193,6 +200,35 @@ class TestWhoOpensEmpty:
         assert opens_empty() is expected
 
 
+class TestSavedFigures:
+    """Export → **Saved figures** opens what the browser kept, so it is there
+    with a dataset open or without one."""
+
+    @staticmethod
+    def _expander(at: AppTest):
+        return next(e for e in at.expander if e.label == "Saved figures")
+
+    def test_export_offers_them_without_a_dataset(self, desktop):
+        at = _fresh()
+        at.session_state["single_no_dataset_subtab"] = SUBTAB_EXPORT
+        at.session_state["saved_figures"] = True
+        _run(at)
+        assert _shows_panel(at)
+        assert self._expander(at).get("bidi_component")
+
+    def test_export_offers_them_beside_the_current_figure(self):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT
+        at.session_state["saved_figures"] = True
+        _run(at)
+        assert self._expander(at).get("bidi_component")
+        labels = [e.label for e in at.expander]
+        assert labels.index("Saved figures") > labels.index("Prepare figure for export")
+        # Browsing them leaves the current figure's own downloads in place.
+        assert any(m.value == "#### Current figure" for m in at.markdown)
+        assert at.get("download_button") or "single_save_button" in _keys(at)
+
+
 class TestFirstVisit:
     def test_the_desktop_opens_on_open_your_recordings(self, desktop):
         at = _fresh()
@@ -351,8 +387,52 @@ class TestFirstVisit:
         _run(at)
         assert "No dataset open" in _text(at)
         assert not _shows_panel(at)
+        assert {
+            "data_empty_import",
+            "data_empty_library",
+            "data_empty_sample",
+        } <= _keys(at)
         # Add dataset still offers import and drawing.
         assert {"add_data_btn", "create_manual_scanpath_btn"} <= _keys(at)
+
+    def test_data_management_import_keeps_the_empty_session_as_the_return_point(
+        self, forced
+    ):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        pin_data_view(at)
+        _run(at)
+        at.button(key="data_empty_import").click().run()
+        assert not at.exception, at.exception
+        assert at.session_state["_show_upload_wizard"]
+        assert at.session_state["_prev_source"] == NO_DATASET_CHOICE
+
+    def test_data_management_opens_all_datasets_without_a_stale_search(self, forced):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        at.session_state[app.DATASET_SEARCH_KEY] = "old name"
+        at.session_state[app.DATASET_KIND_FILTER_KEY] = ["Public"]
+        pin_data_view(at)
+        _run(at)
+        at.button(key="data_empty_library").click()
+        pin_data_view(at)
+        _run(at)
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
+        assert not at.session_state[app.DATASET_SEARCH_KEY]
+        assert not at.session_state[app.DATASET_KIND_FILTER_KEY]
+        assert "saved_open_annotations" not in _keys(at)
+        assert "saved_open_settings" not in _keys(at)
+        assert any("Open a dataset to see how" in c.value for c in at.caption)
+
+    def test_data_management_opens_the_local_sample(self, forced):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        pin_data_view(at)
+        _run(at)
+        sample = at.button(key="data_empty_sample")
+        assert sample.label == "Open sample data"
+        sample.click()
+        pin_data_view(at)
+        _run(at)
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
+        assert "data_inspect_trial" in _keys(at)
 
 
 class TestThePanelsWaysOut:
@@ -531,6 +611,15 @@ class TestSampleDataNotDownloaded:
         package.mkdir(parents=True)
         monkeypatch.setattr(sample_store, "package_folder", lambda: package)
         monkeypatch.setenv(sample_store.DOWNLOAD_DIR_ENV, str(tmp_path / "dl"))
+
+    def test_data_management_names_the_download_before_a_click(self, absent, forced):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        pin_data_view(at)
+        _run(at)
+        sample = at.button(key="data_empty_sample")
+        assert sample.label == "Download sample data (13 MB)"
+        assert "Download about 13 MB once" in sample.help
+        assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
 
     def test_the_page_keeps_its_picker_and_offers_the_download(self, absent):
         at = _fresh(source="demo")

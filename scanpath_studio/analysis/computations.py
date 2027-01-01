@@ -875,7 +875,7 @@ REGISTER: tuple[Computation, ...] = (
             "present. A missing onset between two recorded ones is placed by the "
             "durations, with the time left over shared equally between the "
             "pauses. Any other missing onset follows the previous fixation's end, "
-            "after the replay's *Fixation gap* (0 ms by default)."
+            "after the replay's *Gap (ms)* (0 by default)."
         ),
         code="scanpath_studio/analysis/measures.py:reading_clock",
         output="Onset array",
@@ -1093,8 +1093,9 @@ REGISTER: tuple[Computation, ...] = (
         formula=(
             "Average the word values within each reading. For a participant, summarize "
             "those reading means. For a text, first average each participant’s readings "
-            "of that text, then summarize the participant means. Show the mean with "
-            "either the observed minimum and maximum or ±1 sample standard deviation (n − 1)."
+            "of that text, then summarize the participant means. Show the mean "
+            "alone, or with either the observed minimum and maximum or ±1 sample standard "
+            "deviation (n − 1)."
         ),
         code="scanpath_studio/analysis/aggregation.py:corpus_overview",
         unit="same as the measure",
@@ -1144,7 +1145,7 @@ REGISTER: tuple[Computation, ...] = (
             "`SD` → ±1 sample std (ddof=1) · `SEM` → ±std/√n · `IQR` → the 25th "
             "and 75th percentiles · `Bootstrap CI` → `agg.bootstrap_ci`. With "
             "`agg='sum'`, SD/SEM/IQR fall back to the bootstrap: the spread of "
-            "individual observations does not bracket a total."
+            "individual observations does not bracket a total. `None` draws no band."
         ),
         code="scanpath_studio/analysis/aggregation.py:spread_bounds",
         missing="Empty input or NaN center ⇒ a zero-width band.",
@@ -1660,7 +1661,7 @@ REGISTER: tuple[Computation, ...] = (
     ),
     Computation(
         id="disp.animation_timing",
-        name="Animation timing",
+        name="Replay timing",
         category=CATEGORY_DISPLAY,
         summary="How recorded time maps to playback time.",
         formula=(

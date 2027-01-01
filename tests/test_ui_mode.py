@@ -394,13 +394,37 @@ def test_more_lists_cover_the_spec():
     assert all(line.strip() for items in more.values() for *_, line in items)
 
 
-def test_a_more_row_switches_to_advanced():
+@pytest.mark.parametrize(
+    "index, target",
+    [
+        (0, tabs.SUBTAB_ANNOTATIONS),
+        (1, tabs.SUBTAB_STIMULUS),
+        (2, tabs.SUBTAB_COMPARISONS),
+        (3, tabs.SUBTAB_EXPORT),
+    ],
+)
+def test_a_more_row_opens_its_destination_in_full(index, target):
     at = _boot()
     at.session_state["single_subtab"] = tabs.SUBTAB_MORE
     at.run()
-    at.button(key="more_subtabs_tool_2").click().run()
+    at.button(key=f"more_subtabs_tool_{index}").click().run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
+    assert at.session_state["single_subtab"] == target
+    if target == tabs.SUBTAB_EXPORT:
+        bundle = next(e for e in at.expander if e.label == "Export bundle")
+        assert bundle.proto.expanded and not bundle.proto.id
+
+
+def test_a_shortcut_with_no_dataset_selects_only_the_empty_tab_bar(monkeypatch):
+    monkeypatch.setenv("SCANPATH_OPEN_EMPTY", "1")
+    at = _boot()
+    at.session_state["single_no_dataset_subtab"] = tabs.SUBTAB_MORE
+    at.run()
+    at.button(key="more_subtabs_tool_1").click().run()
+    assert not at.exception
+    assert at.session_state["single_no_dataset_subtab"] == tabs.SUBTAB_STIMULUS
+    assert "single_subtab" not in at.session_state
 
 
 def test_more_button_switches_to_advanced():
@@ -514,7 +538,7 @@ def _tile_type(at: AppTest, name: str) -> str:
 
 @pytest.mark.parametrize("still", ["heatmap", "illustration", "gaze_over_time"])
 def test_the_animation_tile_replays_the_scanpath_from_a_still_view(still):
-    """One preset tile is lit at a time: Animation is the animated scanpath,
+    """One preset tile is lit at a time: Replay is the replayed scanpath,
     Scanpath the static one."""
     at = _boot()
     at.button(key=f"viz_view_{still}").click().run()
@@ -560,7 +584,7 @@ def test_the_animation_tile_replays_a_hand_edited_design_as_it_is():
 
 def test_essentials_leaves_a_saved_presets_replay_by_the_animation_tile():
     """A saved preset has no tile in the grid, and Essentials has no Playback
-    switch: the lit Animation tile brings back its still figure."""
+    switch: the lit Replay tile brings back its still figure."""
     at = _boot(mode="full")
     at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     at.button(key="viz_view_heatmap").click().run()
@@ -576,7 +600,7 @@ def test_essentials_leaves_a_saved_presets_replay_by_the_animation_tile():
     name = saved.removeprefix("design:")
     assert (
         at.button(key="viz_view_animation").help
-        == f"Return to the still {name} preset."
+        == f"Stop the replay and return to “{name}”."
     )
     at.button(key="viz_view_animation").click().run()
     assert not at.exception
@@ -589,8 +613,8 @@ def test_essentials_leaves_a_saved_presets_replay_by_the_animation_tile():
 @pytest.mark.parametrize(
     ("tile", "playback", "folded"),
     [
-        ("scanpath", True, "Animation"),
-        ("heatmap", True, "Heatmap + Animation"),
+        ("scanpath", True, "Replay"),
+        ("heatmap", True, "Heatmap + Replay"),
         ("heatmap", False, "Heatmap"),
     ],
 )
@@ -603,9 +627,9 @@ def test_the_folded_presets_line_names_the_replay(tile, playback, folded):
     assert any(f">Presets · {folded}</div>" in m.value for m in at.markdown)
 
 
-def test_playback_over_a_heatmap_lights_animation_and_returns_to_it():
+def test_playback_over_a_heatmap_lights_replay_and_returns_to_it():
     """Full's Playback switch replays whatever layers are on; the grid lights
-    Animation while it plays and the design's tile again after."""
+    Replay while it plays and the design's tile again after."""
     at = _boot(mode="full")
     at.button(key="viz_view_heatmap").click().run()
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
@@ -670,7 +694,7 @@ def test_both_modes_draw_one_grid_and_palette(mode):
         }
     ]
     assert names == ["Scanpath", "Heatmap", "Illustration", "Gaze over time", "Custom"]
-    assert at.button(key="viz_view_animation").label == "Animation"
+    assert at.button(key="viz_view_animation").label == "Replay"
     assert at.button(key="viz_palette_default_colorblind_safe").proto.type == "primary"
     assert at.button(key="viz_palette_print_grayscale").label == "Grayscale"
     assert at.toggle(key=editor_key(at, "single_compare_toggle")) is not None
@@ -705,7 +729,7 @@ def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
 @pytest.mark.parametrize("mode", ["essentials", "full"])
 def test_replay_settings_leave_the_view_highlighted(mode):
     """How the replay plays is not part of the design: changing it keeps
-    Animation lit on the same design, and Essentials does not list it as a
+    Replay lit on the same design, and Essentials does not list it as a
     setting from Full."""
     at = _boot(mode=mode)
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
@@ -962,7 +986,7 @@ def _open_samples_only(mode: str = "essentials") -> AppTest:
 
 
 SIMPLE_TILES = ("scanpath", "heatmap", "illustration", "gaze_over_time", "custom")
-#: Every preset tile, Animation first as the grid draws it.
+#: Every preset tile, Replay first as the grid draws it.
 ALL_TILES = ("animation", *SIMPLE_TILES)
 
 
@@ -1392,10 +1416,11 @@ def test_simple_export_points_to_the_bundle_in_advanced():
     assert not at.exception
     assert any(b.key == "export_to_advanced" for b in at.button)
     at.button(key="export_to_advanced").click().run()
+    assert next(e for e in at.expander if e.label == "Export bundle").proto.expanded
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
     assert at.session_state["_ui_mode_chosen"] is True
-    assert any(e.label == "Export bundle" for e in at.expander)
+    assert at.session_state["single_subtab"] == tabs.SUBTAB_EXPORT
 
 
 def test_advanced_export_has_no_pointer():

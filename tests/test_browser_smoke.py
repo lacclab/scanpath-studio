@@ -292,25 +292,53 @@ def test_help_menu_opens_five_destinations_over_the_current_view(app_url, browse
         sync_api.expect(shortcuts.get_by_role("table")).to_contain_text("Cmd/Ctrl + Z")
 
 
+def test_about_downloads_software_references_without_closing_the_preview(
+    app_url, browser
+):
+    from scanpath_studio.shared.citation import software_bibtex, software_ris
+
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.goto(f"{app_url}/help-about")
+        about = page.get_by_role("dialog", name="About Scanpath Studio")
+        about.get_by_role("tab", name="Citation", exact=True).click()
+        about.get_by_text("BibTeX", exact=True).click()
+        preview = about.locator("code").filter(has_text="@software{")
+        sync_api.expect(preview).to_be_visible()
+        for label, suffix, reference in (
+            ("BibTeX (.bib)", "bib", software_bibtex()),
+            ("RIS (.ris)", "ris", software_ris()),
+        ):
+            with page.expect_download() as event:
+                about.get_by_role("button", name=label, exact=True).click()
+            download = event.value
+            assert download.suggested_filename == f"scanpath_studio.{suffix}"
+            assert (
+                download.path().read_text(encoding="utf-8").strip() == reference.strip()
+            )
+            sync_api.expect(preview).to_be_visible()
+
+
 def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/data")
-        saved = page.get_by_role("tab", name="Saved work", exact=True)
-        saved.click()
-        heading = page.get_by_role("heading", name="Your session", exact=True)
-        sync_api.expect(heading).to_be_visible()
+        # The first run loads the sample data, longer than an `expect` waits.
+        _settle(page)
+        library = page.get_by_role("tab", name="Dataset library", exact=True)
+        library.click()
+        saved = page.locator(".st-key-storage_session")
+        sync_api.expect(saved).to_be_visible()
         page.get_by_role("button", name=re.compile("Help · (Dev|Stable)")).click()
         page.get_by_role("menuitem", name="Task guides", exact=True).click()
         chooser = page.get_by_role("dialog", name="Task guides", exact=True)
         chooser.get_by_text("Import and check a recording", exact=True).click()
         chooser.get_by_role("button", name="Show me in the app", exact=True).click()
-        library = page.get_by_role("tab", name="Dataset library", exact=True)
         sync_api.expect(library).to_have_attribute("aria-selected", "true")
         guide = page.locator(".st-key-tour_card")
         guide.get_by_role("button", name="Exit", exact=True).click()
-        sync_api.expect(saved).to_have_attribute("aria-selected", "true")
-        sync_api.expect(heading).to_be_visible()
+        sync_api.expect(library).to_have_attribute("aria-selected", "true")
+        sync_api.expect(saved).to_be_visible()
 
 
 def test_phone_dataset_list_sorts_by_participant_count(app_url, browser):
@@ -585,7 +613,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo&animate=0")
     try:
         grid = page.locator(".st-key-tour_grp_views")
-        replay_tile = grid.get_by_role("button", name="Animation", exact=True)
+        replay_tile = grid.get_by_role("button", name="Replay", exact=True)
         tiles = [
             replay_tile,
             *(
@@ -624,7 +652,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         _assert_controls_hold_across_modes(page, positions, expected, tiles, contrast)
         _assert_rail_section_order(page, grid, palette)
         animation_switch = page.locator(".st-key-single_animate input")
-        # From Heatmap, Animation replays the Scanpath design, alone lit.
+        # From Heatmap, the Replay tile replays the Scanpath design, alone lit.
         replay_tile.click()
         _settle(page)
         assert animation_switch.is_checked()
@@ -2096,6 +2124,33 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         page.context.close()
 
 
+def test_a_figure_saved_in_the_editor_joins_the_open_saved_figures(app_url, browser):
+    """Saving lists the figure under Export → Saved figures at once, and a press
+    there opens it."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1")
+    try:
+        frames = 'iframe[title="Publication figure workspace"]'
+        editor = page.frame_locator(f".st-key-prepare_figure_scanpath {frames}")
+        editor.locator("#sheet > svg").wait_for()
+        page.locator(".st-key-saved_figures summary").click()
+        saved = page.frame_locator(f".st-key-saved_figures {frames}")
+        saved.get_by_text(
+            "Figures you save on this device will appear here."
+        ).wait_for()
+
+        editor.get_by_role("button", name="Save or open", exact=True).click()
+        editor.get_by_label("Figure name", exact=True).fill("Canal draft")
+        editor.get_by_label("Figure name", exact=True).press("Tab")
+        editor.get_by_role("button", name="Save on this device", exact=True).click()
+
+        saved.get_by_role("button", name="Canal draft").click()
+        saved.locator("#figure-name").filter(has_text="Canal draft").wait_for()
+        saved.locator("#sheet > svg").wait_for()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
 def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
     """The file formats are a row of buttons, all in view, not a browser
     select; a press keeps focus on the button it pressed."""
@@ -2701,6 +2756,54 @@ def test_draw_canvas_loading_a_reading_starts_in_select_mode(drawing_page):
     sync_api.expect(layers).to_have_attribute("aria-expanded", "true")
     layers.click()
     sync_api.expect(layers).to_have_attribute("aria-expanded", "false")
+
+
+def test_more_opens_the_bundle_and_the_scope_stays_visible(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=demo&ui=essentials")
+    try:
+        subtabs = page.locator(".st-key-single_subtab")
+        subtabs.get_by_role("tab", name=re.compile(r"More$")).click()
+        _settle(page)
+        subtabs.get_by_role("button", name="Export bundle").click()
+        _settle(page)
+        panel = subtabs.locator("details").filter(has_text="Trials to include").first
+        trial = panel.get_by_text("This trial", exact=True)
+        sync_api.expect(trial).to_be_visible()
+        trial.click()
+        _settle(page)
+        sync_api.expect(trial).to_be_visible()
+        sync_api.expect(panel).to_contain_text("1 trial ·")
+        subtabs.get_by_role("tab", name=re.compile(r"Share$")).click()
+        _settle(page)
+        subtabs.get_by_role("tab", name=re.compile(r"Export$")).click()
+        _settle(page)
+        sync_api.expect(panel).to_have_count(1)
+        sync_api.expect(trial).to_be_hidden()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_copy_link_offers_manual_copy_when_the_browser_refuses(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=demo&ui=full")
+    try:
+        subtabs = page.locator(".st-key-single_subtab")
+        subtabs.get_by_role("tab", name=re.compile(r"Share$")).click()
+        _settle(page)
+        frame = next(f for f in page.frames if f.locator("#sps-share-url").count())
+        # A browser can refuse the legacy fallback by returning false, too.
+        frame.evaluate("""() => {
+            Object.defineProperty(navigator, "clipboard", {value: undefined});
+            document.execCommand = () => false;
+        }""")
+        frame.get_by_role("button", name="Copy link").click()
+        assert "copy the selected link" in frame.get_by_role("status").inner_text()
+        assert frame.get_by_label("Shareable link").evaluate(
+            "e => document.activeElement === e && e.selectionStart === 0 && e.selectionEnd === e.value.length"
+        )
+        assert not page.errors
+    finally:
+        page.context.close()
 
 
 def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):

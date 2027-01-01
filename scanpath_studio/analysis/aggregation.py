@@ -221,6 +221,10 @@ def bootstrap_ci(
     return (lo, hi)
 
 
+#: The *Spread* or *Error bars* choice that draws neither band nor error bars.
+NO_SPREAD = "None"
+#: What a word profile can draw around each word's value.
+PROFILE_SPREADS = ("SD", "SEM", "IQR", "Bootstrap CI", NO_SPREAD)
 #: Spreads that describe individual values, which cannot bracket a total.
 _VALUE_SPREADS = ("SD", "SEM", "IQR")
 
@@ -645,7 +649,9 @@ def _overview_statistics(units: pd.Series, field: str, spread: str) -> pd.DataFr
         return pd.DataFrame({"value": mean, "sd": sd})
     if spread == "Range":
         return cast("pd.DataFrame", groups.agg(value="mean", lo="min", hi="max"))
-    raise ValueError("Choose Range or SD for the overview spread.")
+    if spread == NO_SPREAD:
+        return groups.mean().to_frame("value")
+    raise ValueError("Choose Range, SD or None for the overview spread.")
 
 
 def corpus_overview(
@@ -655,7 +661,8 @@ def corpus_overview(
     *,
     spread: str = "Range",
 ) -> pd.DataFrame:
-    """Mean and observed range or sample SD by text or participant.
+    """Mean and observed range or sample SD by text or participant, or with
+    ``spread="None"`` the mean alone.
 
     Each reading contributes its mean over finite word values across its screens.
     For a text, repeated readings are averaged within participant before taking
@@ -784,30 +791,42 @@ def per_reader_word_measure(
     normalize: bool = False,
     screen_id: object = None,
     version: object = None,
+    keep_missing: bool = False,
 ) -> pd.DataFrame:
     """Tidy ``[participant_id, word_id, value, word_text]`` for one text.
 
     One row per (reader, word). ``agg`` collapses any repeated readings; values
     are optionally z-scored within reader first. ``screen_id`` picks the
     screen on a multipart text and ``version`` the word version — see
-    :func:`_text_subset` for why there is no "all screens".
+    :func:`_text_subset` for why there is no "all screens". For a heatmap,
+    keep missing cells so even a word skipped by everyone has a column.
     """
     sub = _text_subset(words, text_col, text_id, screen_id, version)
-    return _reader_word_aggregate(sub, measure, agg, normalize=normalize)
+    return _reader_word_aggregate(
+        sub, measure, agg, normalize=normalize, keep_missing=keep_missing
+    )
 
 
 def _reader_word_aggregate(
-    sub: pd.DataFrame, measure: Measure, agg: str, *, normalize: bool = False
+    sub: pd.DataFrame,
+    measure: Measure,
+    agg: str,
+    *,
+    normalize: bool = False,
+    keep_missing: bool = False,
 ) -> pd.DataFrame:
-    df = _word_observations(sub, measure, normalize=normalize).dropna(subset=["value"])
+    df = _word_observations(sub, measure, normalize=normalize)
+    if not keep_missing:
+        df = df.dropna(subset=["value"])
     if df.empty:
         return pd.DataFrame(columns=["participant_id", "word_id", "value", "word_text"])
-    keys = ["participant_id", "word_id"]
-    agg_map = {"value": agg}
+    grouped = df.groupby(["participant_id", "word_id"])
+    values = grouped["value"]
+    # An all-missing sum is unknown. A recorded zero still contributes.
+    out = (values.sum(min_count=1) if agg == "sum" else values.agg(agg)).to_frame()
     if "word_text" in df.columns:
-        agg_map["word_text"] = "first"
-    out = df.groupby(keys, as_index=False).agg(agg_map)
-    return out.sort_values(["participant_id", "word_id"]).reset_index(drop=True)
+        out["word_text"] = grouped["word_text"].first()
+    return out.reset_index()
 
 
 MIN_SPREAD_READERS = 2
@@ -832,13 +851,14 @@ def cohort_word_profile(
     Returns ``[word_id, value, lo, hi, n, enough, word_text]`` where ``value`` is
     the ``agg`` across readers of each reader's per-word value, ``lo``/``hi`` the
     ``spread`` band, ``n`` the contributing reader count and ``enough`` the
-    min-readers guard. Readers are pooled within one word version
+    min-readers guard. ``spread="None"`` leaves ``lo``/``hi`` out. Readers are pooled within one word version
     (``version``, see :func:`_text_subset`), so a word's value and text are
     one word's.
     """
     sub = _text_subset(words, text_col, text_id, screen_id, version)
     per = _reader_word_aggregate(sub, measure, agg, normalize=normalize)
-    cols = ["word_id", "value", "lo", "hi", "n", "enough", "word_text"]
+    band = [] if spread == NO_SPREAD else ["lo", "hi"]
+    cols = ["word_id", "value", *band, "n", "enough", "word_text"]
     if "word_id" not in sub or measure.column not in sub:
         return pd.DataFrame(columns=cols)
     rows = []
@@ -854,7 +874,7 @@ def cohort_word_profile(
         # table uses the threshold recorded by its recipe.
         lo, hi = (
             spread_bounds(vals, center, spread, agg=agg)
-            if np.isfinite(vals).sum() >= spread_min_readers
+            if band and np.isfinite(vals).sum() >= spread_min_readers
             else (np.nan, np.nan)
         )
         rows.append(
@@ -1995,10 +2015,8 @@ def saccade_vs_duration(
         fx = fx[fx["participant_id"].astype(str) == str(participant_id)]
     out = pd.DataFrame(
         {
-            "duration_ms": pd.to_numeric(fx["duration_ms"], errors="coerce"),
-            "saccade_amplitude": pd.to_numeric(
-                fx["saccade_amplitude"], errors="coerce"
-            ),
+            "duration_ms": _finite_observations(fx, "duration_ms"),
+            "saccade_amplitude": _finite_observations(fx, "saccade_amplitude"),
         }
     ).dropna()
     return out.reset_index(drop=True)
@@ -2665,9 +2683,10 @@ def two_group_cohort_profiles(
     Long ``[group, word_id, value, lo, hi, n, enough, word_text]``: each
     cohort's :func:`cohort_word_profile` of one screen and one word version,
     chosen over both cohorts as in :func:`group_word_difference`, under its
-    label."""
+    label. ``spread="None"`` leaves ``lo``/``hi`` out."""
     label_a, label_b = distinct_group_labels(label_a, label_b)
-    cols = ["group", "word_id", "value", "lo", "hi", "n", "enough", "word_text"]
+    band = [] if spread == NO_SPREAD else ["lo", "hi"]
+    cols = ["group", "word_id", "value", *band, "n", "enough", "word_text"]
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
     version = _shared_version(
         words, text_col, text_id, screen_id, version, specs=(spec_a, spec_b)
@@ -2727,9 +2746,7 @@ def two_group_word_profiles(
             version=version,
         )
         if not prof.empty:
-            frames.append(
-                prof.loc[prof["enough"], ["word_id", "value"]].assign(group=label)
-            )
+            frames.append(prof[["word_id", "value"]].assign(group=label))
     if not frames:
         return pd.DataFrame(columns=["group", "word_id", "value"])
     return pd.concat(frames, ignore_index=True)[["group", "word_id", "value"]]

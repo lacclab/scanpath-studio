@@ -16,8 +16,9 @@ description: "Visualize eye movements over the text: fixations, saccades, word b
 6. Plot controls.
 7. The tabs: Annotations, Stimulus & context, Comparisons, Export and Share.
 
-The :material/route: **Scanpath View** draws one reading at a time, at the size of
-the screen it was recorded on.
+In the :material/route: **Scanpath View**, a reading is one participant’s
+trial. Pick a reading above the plot. For a trial with several screens,
+choose one in **Screen**. Use **Compare trials** to add other readings.
 
 !!! tip "Looking for a specific button?"
 
@@ -35,17 +36,19 @@ Essentials shows:
 
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
-- the **Animation** tile, five static views and the **Palette** tiles;
+- the **Replay** tile, five static views and the **Palette** tiles;
 - **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
-The :material/add: **More** buttons show which additional controls are available
-in Full and offer **Switch to Full**. Both modes keep the selected view and palette.
-An active comparison keeps its switch in Essentials. Settings you chose in Full, such as trial
-filters, remain active in Essentials; a short note tells you when they apply.
-Starting a tutorial from :material/help: **Help** switches to Full for the
-current visit. :material/bar_chart: **Corpus Analysis** and
-:material/database: **Data Management** are the same in both modes.
+Use :material/add: **More** to see what **Full** adds and choose **Switch to Full**.
+Switching back to **Essentials** keeps the view, palette and trial filters.
+If trials are missing, check **Filtered** below the trial picker. Use
+**Clear filters** in either mode to restore all trials, or switch to Full
+and edit individual filters with :material/filter_alt:. An active comparison
+keeps its switch in Essentials.
+In :material/help: **Help → Task guides**, guides that need Full offer
+**Open in Full** when you’re in Essentials. :material/bar_chart: **Corpus
+Analysis** and :material/database: **Data Management** work the same in both modes.
 
 To open a mode for one visit, add `?ui=full` or `?ui=essentials` to the app's
 address (use `&` if the address already has a `?`). This leaves your saved
@@ -101,24 +104,28 @@ plot, including framing, titles and legends.
     print(gallery_figure("scanpath"))
     ```
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal
-screen position in pixels on the vertical axis. The line steps through the
-reading: it stays flat for as long as each fixation lasts, then jumps to the
-next fixation, so a forward saccade is a rise and a regression or return sweep
-a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis
+**Gaze over time** shows elapsed seconds on the horizontal axis and the
+fixation’s horizontal screen position in pixels on the vertical axis. A flat
+segment lasts as long as the fixation. A step up means the next fixation
+landed farther right. A step down means it landed farther left. Whether
+that movement goes forward in the text depends on the reading direction
+and line breaks.
+
+To chart word numbers instead of pixels, open **Axes** and set **Axis
 layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is
 drawn on the word whose box it falls in, and so is each fixation your data gives
 no Word ID. Those outside every word box are not drawn, and a note under the
-figure counts them. Choose **Animation** to replay the
-reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings
-back your last hand-edited figure.
+figure counts them.
+
+Choose **Replay** to watch the reading on the text. Choose **Gaze over time**
+to return to the chart or **Custom** to restore your last edited figure.
 
 | Section | What it controls |
 | --- | --- |
-| **Presets** | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **Presets** | choose one: **Replay**, **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
 | :material/palette: **My presets** | save a named preset, apply it to another reading, or share it |
 | **Palette** | choose **Colorblind-safe**, **Grayscale**, or **High contrast** |
-| :material/compare: **Compare trials** | add a second reading over this one, beside it, or below it |
+| :material/compare: **Compare trials** | Choose reading B, then add C and D if needed. Compare up to four readings in separate panels or on one plot. |
 | :material/movie: **Playback settings** | set playback speed, autoplay, and frame quality |
 | :material/blur_on: **Fixations** | the fixation markers: color, shape and size, and the fixation index |
 | :material/arrow_outward: **Saccades** | the saccade lines and arrows, in one color, by direction or by saccade type |
@@ -150,9 +157,9 @@ starting point that you can adapt to your needs.
 
 | Tab | What it is for |
 | --- | --- |
-| **Annotations** | Star, tag and write notes on the trial, to find or filter it later. |
+| **Annotations** | Star, tag or write a note about a trial or one screen. Use **Whole trial** for a star or tag you want to filter by. |
 | **Stimulus & context** | The trial's context, such as its title, question and answers, and its highlighted word spans. |
-| **Comparisons** | Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures. |
+| **Comparisons** | Find trials that share a field value, such as the same Text ID. View matches in a grid or overlay compatible readings. To pick readings yourself, use **Compare trials** in Plot controls. |
 | **Export** | Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials. |
 | **Share** | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** shows the plot settings, saves them and restores them. |
 
@@ -214,7 +221,8 @@ You can save each of these to a file and load it again:
 | column mapping and recording setup | :material/edit: **Edit dataset** → **Download setup file** |
 | saved figure designs | :material/palette: **My presets** → **Export** |
 
-Keep your source data alongside these files, and load the same dataset before
-restoring them. In the desktop app or a local install, the app also keeps your datasets,
-annotations and designs between sessions. See :material/database: **Data
-Management** → **Saved work → Your session**.
+Keep the original tables with these files. On another computer, use the
+setup file when you import the tables, then restore the annotations and
+figure settings for that dataset. In the desktop app or a local installation,
+open :material/database: **Data Management → Dataset library** and look below
+the table to check whether the app saves your session.

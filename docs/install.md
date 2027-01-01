@@ -33,6 +33,8 @@ description: "Download Scanpath Studio for Windows, macOS or Linux, install it w
 - :material-cloud-outline:{ .lg .middle } **Try online**
 
     Explore the sample data without installing anything.
+    The online app processes uploads on its server. Use the desktop app to
+    keep recordings on your computer.
 
     [Open online :material-arrow-right:](https://scanpath-studio.streamlit.app){ .md-button }
 
@@ -70,19 +72,20 @@ revision in your original install command when you are ready to move.
 
 ## Take a quick tour { #replay-a-sample-reading }
 
-The online app opens a reading from the [sample data](guides/loading-data/index.md#choose-a-dataset)
-on your first visit. An installed copy (the desktop app or `scanpath-studio`)
-opens with no dataset, and the Scanpath View shows **Open your recordings**
-where the scanpath would be: choose **Import files** to add your own
-tables or **Draw a scanpath** to place fixations by hand. To look around first,
-choose **Sample data** (downloaded once, about 13 MB) or **Dataset library** on
-the line below them. After that, the app reopens the
-dataset you last had open.
+On your first visit, the online app opens a reading from the
+[sample data](guides/loading-data/index.md#choose-a-dataset). In the desktop
+app or a local Python installation, choose **Sample data** under **Open your
+recordings** in the Scanpath View. The first download is about 13 MB.
 
-With the sample data open, choose **Take a quick tour** for six short cards: the replay and its fixations,
-picking another reading, the presets, Export and Share, and the Essentials and
-Full modes. Press **Pause**, then **Next fixation** to step through the
-recording. You can take the tour again from **Help → Task guides**.
+You can also choose **Import files** for your own tables, **Draw a scanpath**
+to place fixations by hand or **Dataset library** to browse other datasets.
+With session saving on, the app reopens your last dataset when you return.
+
+With the sample data open, choose **Take a quick tour**. Press **Pause**,
+then **›** (Next fixation) to see when each fixation began and how long it
+lasted. The tour also shows how to switch readings, try presets, export and
+share a figure, and switch between Essentials and Full. Reopen it from
+**Help → Task guides**.
 
 To work with your own recording, choose **Import my data** or follow
 [Add your own data](guides/loading-data/index.md#add-your-own-data).
@@ -101,10 +104,10 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
 - **1 · Open a reading**
 
-    In the :material/route: **Scanpath View**, choose **Sample data** in **Select dataset**
-    (or on **Open your recordings** in an installed copy, which downloads it the
-    first time, about 13 MB).
-    Then choose a reading in **Select trial**.
+    In the :material/route: **Scanpath View**, open **Sample data** from
+    **Select dataset** or **Open your recordings**. An installed copy downloads
+    it once (about 13 MB). Pick a reading in **Select trial**, then choose
+    **Paragraph** under **Screen**.
 
 - **2 · Choose a view**
 
@@ -114,9 +117,10 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
 - **3 · Save your figure**
 
-    In the :material/file_export: **Export** tab under the plot, find **Current figure**.
-    Set **Download format** to **HTML**, then click **⬇ Download HTML**.
-    Open the saved file in your browser to zoom and hover over the figure.
+    Under the plot, open :material/file_export: **Export** → **Current figure**.
+    Set **Download format** to **HTML**. For offline use, tick **Self-contained HTML**.
+    Click **⬇ Download HTML**, then open the file in your browser to zoom in
+    and inspect the figure.
 
 </div>
 

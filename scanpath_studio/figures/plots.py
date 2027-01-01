@@ -101,6 +101,7 @@ from .figure_style import (
     SACCADE_DIRECTION_CLASSES,
     SACCADE_DIRECTION_FOLD,
     SACCADE_DIRECTION_LABELS,
+    SPOTLIGHT_SHADE_COLOR,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -2288,12 +2289,14 @@ def _legend_extent(
     *,
     horizontal: bool,
     max_width: float | None = None,
+    row_gap: float = 0.0,
 ) -> tuple[float, float]:
     """A legend's estimated ``(width, height)`` in px, for reserving room.
 
     A row wider than ``max_width`` wraps as Plotly wraps it: every entry then
     takes the widest entry's width, so the row becomes a grid of as many of
-    those cells as fit, and the legend is as tall as its rows."""
+    those cells as fit, and the legend is as tall as its rows, ``row_gap``
+    apart."""
     row = max(font_px * 1.3, 20.0) + 4.0
     widths = [40.0 + 0.6 * font_px * len(str(n)) for n in names] or [0.0]
     if not horizontal:
@@ -2303,7 +2306,7 @@ def _legend_extent(
     cell = max(widths)
     per_row = max(1, min(len(widths), int((max_width - 10.0) // cell)))
     rows = math.ceil(len(widths) / per_row)
-    return per_row * cell + 10.0, rows * row + 10.0
+    return per_row * cell + 10.0, rows * row + (rows - 1) * row_gap + 10.0
 
 
 def _placed_legend_extent(
@@ -2627,6 +2630,11 @@ def _default_legend_entries(fig: go.Figure) -> list[Any]:
     return [title, *names] if title and names else names
 
 
+#: What Plotly puts between the rows of a legend whose entries are groups of
+#: their own, as the default legend's readings are (its ``tracegroupgap``).
+_LEGEND_GROUP_GAP_PX = 10.0
+
+
 def _default_legend_height(fig: go.Figure) -> float:
     """The default legend's height above the plot (0 once it is empty), so a
     legend moved above the plot sits beyond it rather than over it. A row too
@@ -2636,10 +2644,14 @@ def _default_legend_height(fig: go.Figure) -> float:
         return 0.0
     legend_font = fig.layout.legend.font.size if fig.layout.legend.font else None
     font_px = float(legend_font or (fig.layout.font and fig.layout.font.size) or 12)
-    w, h = _legend_extent(names, font_px, horizontal=True)
     plot_w, _plot_h, _margin = _plot_px(fig)
-    rows = max(1, math.ceil(w / plot_w))
-    return h + (rows - 1) * (h - 10.0)
+    return _legend_extent(
+        names,
+        font_px,
+        horizontal=True,
+        max_width=plot_w,
+        row_gap=_LEGEND_GROUP_GAP_PX,
+    )[1]
 
 
 #: The ``name`` of a split comparison's panel titles ("A · …" / "B · …").
@@ -2817,14 +2829,14 @@ def _moved_legend_names(
 def _settle_default_legend(fig: go.Figure) -> tuple[float, float]:
     """Lower the default legend onto the top of the content and size the top
     band for it; return ``(inset, default legend height)``."""
-    # The legends above the plot stand on the top of what is drawn — the text,
-    # the boxes, the fixations — rather than on the plot's edge, which can sit
-    # well above it. The default legend is lowered onto that line, and its
-    # strip above the plot (exactly that reserve on the single-trial figures
-    # and the Compare overlay; a title is added later, in a band of its own)
-    # fits the part that extends above the plot, including wrapped rows. On the side-by-side and
-    # stacked layouts it holds the panels' names and, above them, the default
-    # legend while it has entries.
+    # The legends above the plot stand on the top of what is drawn — the text, the
+    # boxes, the fixations — rather than on the plot's edge, which can sit well above
+    # it. The default legend is lowered onto that line, and its strip above the plot
+    # (exactly that reserve on the single-trial figures, the readings overlay and the
+    # Compare overlay; a title is added later, in a band of its own) fits the part that
+    # extends above the plot, including wrapped rows. On the side-by-side and stacked
+    # layouts it holds the panels' names and, above them, the default legend while it
+    # has entries.
     _plot_w, plot_h, margin = _plot_px(fig)
     inset = _content_top_inset(fig)
     default_h = _default_legend_height(fig)
@@ -3297,8 +3309,35 @@ def _snap_fixations_to_lines(
 # direction arrow — their heading is sub-pixel noise (refixations on one word).
 _ARROW_MIN_LEN_FRAC = 0.005
 
-# Bézier parameter at which the arrowhead sits on an arched saccade.
+# Bézier parameter at which a mid-saccade arrowhead sits on an arched saccade.
 _ARROW_ARCH_T = 0.5
+
+
+class _ArrowHeads(NamedTuple):
+    """Direction arrowheads: each tip's point, its heading in Plotly's
+    ``marker.angle`` degrees, and the px it stands back from the point along
+    that heading (``None``: every tip is on its point)."""
+
+    x: list[Any]
+    y: list[Any]
+    angle: list[Any]
+    standoff: list[float] | None = None
+
+
+class _EndArrows(NamedTuple):
+    """How arrowheads at the saccades' ends meet the fixation markers:
+    ``radii``, the px radius of the marker each saccade lands on, by the index
+    of the fixation it leaves; the arrowheads' ``length`` in px; and the
+    figure's ``scale``, in px per data unit."""
+
+    radii: dict[Any, float]
+    length: float
+    scale: float = 1.0
+
+    def reach(self, index: object) -> float:
+        """How far back from its end, in data units, the arrowhead of the
+        saccade leaving fixation ``index`` stretches."""
+        return (self.radii.get(index, 0.0) + self.length) / self.scale
 
 
 def _arch_point_and_tangent(
@@ -3331,22 +3370,81 @@ def _arch_point_and_tangent(
     return px, py, tx, ty
 
 
+def _arch_end_heading(
+    ends: tuple[float, float, float, float], frac: float, reach: float
+) -> tuple[float, float]:
+    """The heading of an arrowhead at an arch's end: along the chord of the
+    arch's last ``reach`` data units, which it covers. The tangent at the end
+    point would lift the arrowhead off a short, strongly curved arch."""
+    x1, y1 = ends[2:]
+    xs, ys = _arch_points(*ends, frac)
+    back = [(x1 - x, y1 - y) for x, y in zip(xs, ys, strict=True)]
+    second_half = back[len(back) // 2 : -1]
+    return next(
+        (d for d in reversed(second_half) if np.hypot(*d) >= reach), second_half[0]
+    )
+
+
+def _arrow_tip(
+    ends: tuple[float, float, float, float],
+    arch_frac: float | None,
+    reach: float | None,
+) -> tuple[float, float, float]:
+    """One arrowhead's ``(x, y, angle)`` on the saccade from ``ends[:2]`` to
+    ``ends[2:]`` as it is drawn: at its middle, or with a ``reach``
+    (`_EndArrows.reach`) at its end."""
+    x0, y0, x1, y1 = ends
+    dx, dy = x1 - x0, y1 - y0
+    if reach is not None:
+        x, y = x1, y1
+        if arch_frac is not None:
+            dx, dy = _arch_end_heading(ends, arch_frac, reach)
+    elif arch_frac is None:
+        x, y = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    else:
+        x, y, dx, dy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
+    # marker.angle is clockwise from up; screen-up is decreasing data y
+    # (the y-axis is drawn reversed), so negate the heading's dy.
+    return x, y, float(np.degrees(np.arctan2(dx, -dy)))
+
+
+def _landing_radii(
+    fixations: pd.DataFrame,
+    shown: pd.DataFrame,
+    sizes: np.ndarray,
+    outline: float,
+) -> dict[Any, float]:
+    """The px radius of the marker each saccade between ``fixations`` lands
+    on, by the index of the fixation it leaves. ``sizes`` are the ``shown``
+    fixations' marker diameters and ``outline`` their line's width, half of
+    which lies outside the marker; a saccade landing on a fixation that isn't
+    shown has 0."""
+    reach = (np.asarray(sizes, dtype=float) + outline) / 2.0
+    radii = dict(zip(shown.index, reach.tolist(), strict=True))
+    return {
+        leaves: radii.get(lands, 0.0)
+        for leaves, lands in itertools.pairwise(in_fixation_order(fixations).index)
+    }
+
+
 def _saccade_arrow_rows(
     fix_df: pd.DataFrame,
     x_col: str,
     y_col: str,
     arch_frac: float | None = None,
-) -> tuple[list[Any], list[Any], list[Any], list[Any]]:
-    """:func:`_saccade_arrow_markers` plus each arrowhead's saccade index.
+    at_end: _EndArrows | None = None,
+) -> tuple[_ArrowHeads, list[int]]:
+    """The saccades' arrowheads plus each one's saccade index.
 
-    Returns ``(mid_x, mid_y, angle_deg, segment_index)``. Arrowheads are dropped
+    They sit at the saccades' middles or, with ``at_end``, at their ends,
+    touching the fixation markers. Arrowheads are dropped
     for micro/degenerate saccades, so the arrays are shorter than the saccade
     count and the position alone doesn't say which saccade an arrow belongs to —
     ``segment_index[j]`` is the index of the departing fixation, which is what
     lets the animated replay reveal each arrow with its own saccade.
     """
     if len(fix_df) < 2:
-        return [], [], [], []
+        return _ArrowHeads([], [], []), []
     ordered = in_fixation_order(fix_df)
     xv = pd.to_numeric(ordered[x_col], errors="coerce").to_numpy()
     yv = pd.to_numeric(ordered[y_col], errors="coerce").to_numpy()
@@ -3361,29 +3459,27 @@ def _saccade_arrow_rows(
         min_len = np.hypot(x_ext, y_ext) * _ARROW_MIN_LEN_FRAC
     else:
         min_len = 0.0
-    mid_x: list[Any] = []
-    mid_y: list[Any] = []
+    tip_x: list[Any] = []
+    tip_y: list[Any] = []
     angles: list[Any] = []
-    seg_index: list[Any] = []
+    seg_index: list[int] = []
     for i in range(len(ordered) - 1):
         x0, y0, x1, y1 = xv[i], yv[i], xv[i + 1], yv[i + 1]
         if not np.isfinite((x0, y0, x1, y1)).all():
             continue
-        dx, dy = x1 - x0, y1 - y0
-        seg_len = float(np.hypot(dx, dy))
+        seg_len = float(np.hypot(x1 - x0, y1 - y0))
         if seg_len == 0.0 or seg_len < min_len:
             continue
-        if arch_frac is None:
-            mx, my, hx, hy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, dx, dy
-        else:
-            mx, my, hx, hy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
-        mid_x.append(mx)
-        mid_y.append(my)
-        # marker.angle is clockwise from up; screen-up is decreasing data y
-        # (the y-axis is drawn reversed), so negate the heading's dy.
-        angles.append(float(np.degrees(np.arctan2(hx, -hy))))
+        reach = None if at_end is None else at_end.reach(ordered.index[i])
+        x, y, angle = _arrow_tip((x0, y0, x1, y1), arch_frac, reach)
+        tip_x.append(x)
+        tip_y.append(y)
+        angles.append(angle)
         seg_index.append(i)
-    return mid_x, mid_y, angles, seg_index
+    standoff = None
+    if at_end is not None:
+        standoff = [at_end.radii.get(ordered.index[i], 0.0) for i in seg_index]
+    return _ArrowHeads(tip_x, tip_y, angles, standoff), seg_index
 
 
 def _saccade_arrow_markers(
@@ -3406,8 +3502,8 @@ def _saccade_arrow_markers(
     midpoint. ``None`` (the default everywhere) keeps the straight-chord
     placement.
     """
-    mid_x, mid_y, angles, _ = _saccade_arrow_rows(fix_df, x_col, y_col, arch_frac)
-    return mid_x, mid_y, angles
+    heads, _ = _saccade_arrow_rows(fix_df, x_col, y_col, arch_frac)
+    return heads.x, heads.y, heads.angle
 
 
 _RGB_FUNCTION = re.compile(
@@ -4004,10 +4100,8 @@ def _fixation_hover_head(
 ) -> pd.Series:
     """The fixation hover's lead line, one string per row.
 
-    The word a fixation landed on is named by its text when the trial's word
-    table has it (and its word ids are unique), and by its own Word ID when
-    the data spells that as text; a fixation on no word reads "outside the
-    text"."""
+    Name the assigned word by its text when the trial has unique word
+    IDs. The recorded assignment can differ from the box at this position."""
     word_text, word_name = _hover_word_labels(head, words)
     columns = {field: frame[field].tolist() for field in head}
     outside = _hover_outside_text(frame, head, words)
@@ -4023,11 +4117,11 @@ def _fixation_hover_head(
             if pd.notna(value):
                 parts.append(f"{_hover_number(value)} ms")
         if "word_id" in columns:
-            part = _hover_word_part(
-                columns["word_id"][i], word_text, word_name, outside=outside[i]
+            parts.append(
+                _hover_word_part(
+                    columns["word_id"][i], word_text, word_name, outside=outside[i]
+                )
             )
-            if part is not None:
-                parts.append(part)
         lines.append(" · ".join(parts))
     return pd.Series(lines, index=frame.index, dtype=object)
 
@@ -4084,16 +4178,19 @@ def _hover_word_part(
     word_name: dict[float, str],
     *,
     outside: bool,
-) -> str | None:
-    """The lead line's word: by its text, else its Word ID; "outside the text"
-    for a fixation on no word outside every box, nothing for one inside."""
+) -> str:
+    """Name the assigned word or distinguish a blank ID from an outside point."""
     value = pd.to_numeric(raw, errors="coerce")
     if pd.isna(value):
-        return "outside the text" if outside else None
+        return "outside the text" if outside else "no word assigned"
     text = word_text.get(float(value))
     name = word_name.get(float(value))
     word = plotly_literal(name) if name is not None else f"word {_hover_number(value)}"
-    return f"on “{plotly_literal(text)}” ({word})" if text else f"on {word}"
+    return (
+        f"assigned to “{plotly_literal(text)}” ({word})"
+        if text
+        else f"assigned to {word}"
+    )
 
 
 def _hover_cell(value: object) -> object:
@@ -4988,6 +5085,13 @@ def _add_saccade_layer(
     """
     if not (view.spatial and settings.show_saccades and len(view.fixations) > 1):
         return False
+    # The classes and the arrowheads look fixations up by index, which a table
+    # joined from several can repeat.
+    view = replace(
+        view,
+        fixations=view.fixations.reset_index(drop=True),
+        drawn=view.drawn.reset_index(drop=True),
+    )
     by_class = settings.saccade_color_mode in ("By type", "Forward / regression")
     keep = _visible_saccade_types(settings.saccade_types)
     classes = None
@@ -5022,18 +5126,19 @@ def _add_saccade_layer(
                 )
             )
     if settings.show_saccade_arrows:
-        amx, amy, aang = (
-            _saccade_arrows(view.drawn, arch_frac, classes, keep)
+        at_end = _static_end_arrows(view, settings)
+        heads = (
+            _saccade_arrows(view.drawn, arch_frac, classes, keep, at_end)
             if recorded is None
-            else _recorded_arrows(recorded, arch_frac, classes, keep)
+            else _recorded_arrows(recorded, arch_frac, classes, keep, at_end)
         )
-        if amx:
+        if heads.x:
             fig.add_trace(
                 go.Scatter(
-                    x=amx,
-                    y=amy,
+                    x=heads.x,
+                    y=heads.y,
                     mode="markers",
-                    marker=_arrow_marker(aang, settings.saccade_color, settings),
+                    marker=_arrow_marker(heads, settings.saccade_color, settings),
                     opacity=settings.saccade_opacity,
                     hoverinfo="skip",
                     showlegend=False,
@@ -5143,40 +5248,57 @@ def _ends_by_class(
     return out
 
 
+def _static_end_arrows(
+    view: _StaticView, settings: FigureSettings
+) -> _EndArrows | None:
+    """How the static figure's arrowheads meet its markers, or ``None`` while
+    they sit at the saccades' middles."""
+    if settings.saccade_arrow_position != "End":
+        return None
+    radii: dict[Any, float] = {}
+    if settings.show_fixations:
+        rows = _shown_fixations(view, settings).rows
+        sizes = _fixation_sizes(rows, settings)
+        outline = _outline_width(settings, hollow=settings.hollow_fixations)
+        radii = _landing_radii(view.drawn, rows, sizes, outline)
+    return _EndArrows(radii, settings.saccade_arrow_size, view.scale)
+
+
 def _recorded_arrows(
     ends: pd.DataFrame,
     arch_frac: float | None,
     classes: pd.Series | None,
     keep: set[str] | None,
-) -> tuple[list[float], list[float], list[float]]:
+    at_end: _EndArrows | None = None,
+) -> _ArrowHeads:
     """The arrowheads of recorded saccades, as `_saccade_arrows` places them on
     derived ones: none on a saccade too short to have a direction, nor on one
     of the classes ``keep`` leaves out."""
     if ends.empty:
-        return [], [], []
+        return _ArrowHeads([], [], [])
     points = ends[["x0", "x1"]].to_numpy(), ends[["y0", "y1"]].to_numpy()
     extent = np.hypot(np.ptp(points[0]), np.ptp(points[1]))
     min_len = extent * _ARROW_MIN_LEN_FRAC
-    mid_x: list[float] = []
-    mid_y: list[float] = []
+    tip_x: list[float] = []
+    tip_y: list[float] = []
     angles: list[float] = []
+    standoff: list[float] = []
     for index, x0, y0, x1, y1 in ends.itertuples(name=None):
         if keep is not None and classes is not None:
             c = classes.get(index)
             if ("other" if pd.isna(c) else c) not in keep:
                 continue
-        dx, dy = x1 - x0, y1 - y0
-        length = float(np.hypot(dx, dy))
+        length = float(np.hypot(x1 - x0, y1 - y0))
         if length == 0.0 or length < min_len:
             continue
-        if arch_frac is None:
-            mx, my, hx, hy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, dx, dy
-        else:
-            mx, my, hx, hy = _arch_point_and_tangent(x0, y0, x1, y1, arch_frac)
-        mid_x.append(mx)
-        mid_y.append(my)
-        angles.append(float(np.degrees(np.arctan2(hx, -hy))))
-    return mid_x, mid_y, angles
+        reach = None if at_end is None else at_end.reach(index)
+        x, y, angle = _arrow_tip((x0, y0, x1, y1), arch_frac, reach)
+        tip_x.append(x)
+        tip_y.append(y)
+        angles.append(angle)
+        if at_end is not None:
+            standoff.append(at_end.radii.get(index, 0.0))
+    return _ArrowHeads(tip_x, tip_y, angles, None if at_end is None else standoff)
 
 
 def _saccade_line(color: str, settings: FigureSettings) -> dict[str, Any]:
@@ -5254,31 +5376,40 @@ def _saccade_arrows(
     arch_frac: float | None,
     classes: pd.Series | None,
     keep: set[str] | None,
-) -> tuple[list[Any], list[Any], list[Any]]:
-    """Each saccade's arrowhead on screen axes, ``(x, y, angle)``: on the
+    at_end: _EndArrows | None = None,
+) -> _ArrowHeads:
+    """Each saccade's arrowhead on screen axes (`_saccade_arrow_rows`): on the
     drawn line (``arch_frac`` as the segments), without the arrows of the
     classes ``keep`` leaves out."""
-    amx, amy, aang, aseg = _saccade_arrow_rows(fixations, "x", "y", arch_frac)
-    if amx and classes is not None and keep is not None:
-        mask = _arrow_class_mask(fixations, classes, keep, aseg)
-        amx = [v for v, m in zip(amx, mask) if m]
-        amy = [v for v, m in zip(amy, mask) if m]
-        aang = [v for v, m in zip(aang, mask) if m]
-    return amx, amy, aang
+    heads, segments = _saccade_arrow_rows(fixations, "x", "y", arch_frac, at_end)
+    if segments and classes is not None and keep is not None:
+        mask = _arrow_class_mask(fixations, classes, keep, segments)
+
+        def kept(values: list[Any]) -> list[Any]:
+            return list(itertools.compress(values, mask))
+
+        standoff = None if heads.standoff is None else kept(heads.standoff)
+        heads = _ArrowHeads(kept(heads.x), kept(heads.y), kept(heads.angle), standoff)
+    return heads
 
 
 def _arrow_marker(
-    angles: list[Any], color: str, settings: FigureSettings
+    heads: _ArrowHeads, color: str, settings: FigureSettings
 ) -> dict[str, Any]:
-    """The direction arrowheads' marker: ``color``, at the figure's arrow size."""
-    return dict(
+    """The direction arrowheads' marker: ``color``, at the figure's arrow size.
+    The standoff is in px, as the fixation markers are, so arrows at the
+    saccades' ends keep touching the markers at every zoom."""
+    marker = dict(
         symbol="arrow",
         size=settings.saccade_arrow_size,
-        angle=angles,
+        angle=heads.angle,
         angleref="up",
         color=color,
         line=dict(width=0),
     )
+    if heads.standoff is not None:
+        marker["standoff"] = heads.standoff
+    return marker
 
 
 def _sample_value(coordinate: str, field: str) -> str:
@@ -6151,6 +6282,25 @@ def _styled_fixation_marker(
     return _make_hollow(marker) if hollow else marker
 
 
+def _outline_width(
+    settings: FigureSettings, *, hollow: bool, side_color: str | None = None
+) -> float:
+    """The px width of the line `_styled_fixation_marker` draws round a marker."""
+    marker = _styled_fixation_marker(
+        settings, [], None, opacity=None, hollow=hollow, side_color=side_color
+    )
+    return float(marker["line"]["width"])
+
+
+def _fixation_sizes(rows: pd.DataFrame, settings: FigureSettings) -> np.ndarray:
+    """The marker diameters (px) of the fixations a static figure draws."""
+    return compute_marker_sizes(
+        rows["duration_ms"],
+        settings.marker_size_range,
+        **_settings_size_scale(settings),
+    )
+
+
 def _fixation_marker(
     rows: pd.DataFrame, color: _FixationColor, settings: FigureSettings
 ) -> tuple[dict[str, Any], list[Any]]:
@@ -6165,11 +6315,7 @@ def _fixation_marker(
             settings, settings.color_by, color_by_line=settings.color_by_line
         ),
     )
-    sizes = compute_marker_sizes(
-        rows["duration_ms"],
-        settings.marker_size_range,
-        **_settings_size_scale(settings),
-    )
+    sizes = _fixation_sizes(rows, settings)
     bar = (
         _colorbar_style(settings, "fixation")
         if color.numeric and settings.show_fixation_colorbar
@@ -8578,12 +8724,21 @@ def _add_replay_track(
             **common,
         )
         if settings.show_saccade_arrows:
-            ax, ay, angles, spec["arrow_seg"] = _saccade_arrow_rows(ordered, "x", "y")
-            if ax:
+            at_end = None
+            if settings.saccade_arrow_position == "End":
+                radii: dict[Any, float] = {}
+                if settings.show_fixations:
+                    outline = spec["marker"]["line"]["width"]
+                    radii = _landing_radii(ordered, ordered, spec["sizes"], outline)
+                at_end = _EndArrows(radii, settings.saccade_arrow_size)
+            heads, spec["arrow_seg"] = _saccade_arrow_rows(
+                ordered, "x", "y", at_end=at_end
+            )
+            if heads.x:
                 spec["idx_arrow"] = layers.add(
-                    dict(x=ax, y=ay, mode="markers"),
+                    dict(x=heads.x, y=heads.y, mode="markers"),
                     visible=0,
-                    marker=_arrow_marker(angles, color, settings),
+                    marker=_arrow_marker(heads, color, settings),
                     name="saccade direction",
                     showlegend=False,
                     **common,
@@ -8731,8 +8886,12 @@ def _render_scanpath_animation(
         and settings.show_text
         and not settings.redact_text
     )
-    if not show_fixations and not show_saccades and not follow_words:
-        all_fixations = [None if f is None else f.iloc[:0] for f in all_fixations]
+    if not (show_fixations or show_saccades or follow_words):
+        # Only a spotlight still reads the fixations, where no samples play.
+        all_fixations = [
+            f if f is None or (settings.gaze_spotlight and gaze is None) else f.iloc[:0]
+            for f, gaze in zip(all_fixations, samples)
+        ]
     view = _replay_view(all_fixations, all_words, samples, settings)
     stimulus_words = _replay_stimulus_words(
         words, all_fixations, all_words, samples, settings=settings
@@ -8746,6 +8905,8 @@ def _render_scanpath_animation(
         compact=compact,
     )
     timeline = [*scene.specs, *scene.sample_clocks]
+    spotlight = settings.gaze_spotlight and bool(timeline)
+    light = _add_spotlight(scene, view, shapes) if spotlight else None
     if follow_words:
         _add_word_highlights(scene, stimulus_words)
     sample_indices = _add_replay_traces(scene)
@@ -8768,9 +8929,11 @@ def _render_scanpath_animation(
     readings = []
     if frame_times:
         readings = _replay_readings(
-            scene, frame_times, sample_indices, fade=fade, compact=compact
+            scene, frame_times, sample_indices, light=light, fade=fade, compact=compact
         )
-    if follow_words and not (show_fixations or show_saccades or scene.sample_clocks):
+    if follow_words and not (
+        show_fixations or show_saccades or spotlight or scene.sample_clocks
+    ):
         replay_frames.require_word_playback(readings)
 
     if settings.show_plot_frame:
@@ -9034,6 +9197,44 @@ def _cast_replay(
     return _ReplayCast(canvas, words, specs, styles, sample_clocks, dual)
 
 
+#: The trace that shades the screen around the current gaze.
+SPOTLIGHT_NAME = "Gaze spotlight"
+
+
+def spotlight_fill(settings: FigureSettings) -> str:
+    """The color of the gaze spotlight's shade, which no frame restates."""
+    return color_with_alpha(SPOTLIGHT_SHADE_COLOR, settings.spotlight_shade)
+
+
+def _add_spotlight(
+    scene: _ReplayCast, view: _ReplayView, shapes: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Shade the screen over the stimulus and under the scanpaths, and return
+    what the frames need to leave the current gaze clear
+    (`replay_frames.spotlight`), its ``slot`` still the figure's trace index.
+
+    The stimulus's own shapes (the word boxes) go under the traces, so the
+    shade covers them too."""
+    for shape in shapes:
+        shape["layer"] = "between"
+    settings = scene.canvas.settings
+    index = scene.canvas.layers.add(
+        dict(x=[None], y=[None]),
+        visible=0,
+        mode="lines",
+        line=dict(width=0),
+        fill="toself",
+        fillcolor=spotlight_fill(settings),
+        showlegend=False,
+        name=SPOTLIGHT_NAME,
+        meta={"scanpath_layer": "labels", "scanpath_role": "spotlight"},
+        hoverinfo="skip",
+    )
+    (x0, x1), (y0, y1) = sorted(view.x_range), sorted(view.y_range)
+    radius = settings.spotlight_size * settings.canvas_width / 2
+    return replay_frames.spotlight(index, (x0, y0, x1, y1), radius)
+
+
 def _add_word_highlights(scene: _ReplayCast, stimulus: pd.DataFrame) -> None:
     """One moving box per reader, under the dots and over the displayed words.
 
@@ -9226,11 +9427,41 @@ def _replay_gaze_colorbar(scale: dict[str, Any]) -> go.Scatter:
     )
 
 
+def _aim_spotlight(
+    scene: _ReplayCast,
+    readings: list[dict[str, Any]],
+    slots: Mapping[int, int],
+    light: dict[str, Any] | None,
+) -> None:
+    """Have the gaze spotlight follow each scanpath: its raw gaze samples when
+    they play, else its fixations. ``readings`` holds the fixation scripts,
+    then the sample scripts."""
+    if light is None:
+        return
+    light = {**light, "slot": slots[light["slot"]]}
+    sampled = {clock["side"] for clock in scene.sample_clocks}
+    for spec, run in zip(scene.specs, readings):
+        if spec["side"] not in sampled:
+            run["spotlight"] = light
+            run["gaze"] = [
+                [
+                    v if math.isfinite(v) else None
+                    for v in pd.to_numeric(spec["ordered"][axis], errors="coerce")
+                    .to_numpy(dtype=float, na_value=np.nan)
+                    .tolist()
+                ]
+                for axis in ("x", "y")
+            ]
+    for run in readings[len(scene.specs) :]:
+        run["spotlight"] = light
+
+
 def _replay_readings(
     scene: _ReplayCast,
     frame_times: Sequence[float],
     sample_indices: Sequence[int],
     *,
+    light: dict[str, Any] | None,
     fade: bool,
     compact: bool,
 ) -> list[dict[str, Any]]:
@@ -9274,8 +9505,11 @@ def _replay_readings(
             if bar:
                 fig.add_trace(_replay_gaze_colorbar(scale | bar))
         layers.indices.append(idx)
+    _aim_spotlight(scene, readings, slots, light)
     terminal = _replay_terminal(layers.traces, layers.indices)
-    if scene.sample_clocks or any("word_slot" in run for run in readings):
+    if scene.sample_clocks or any(
+        "word_slot" in run or "spotlight" in run for run in readings
+    ):
         initial = replay_frames.at_time(terminal, readings, 0.0, "0")
         for idx, trace in zip(initial["traces"], initial["data"]):
             fig.data[idx].update(trace)
@@ -9322,7 +9556,9 @@ def _sample_reading(scene: _ReplayCast, clock: Mapping[str, Any]) -> dict[str, A
             missing_timestamps=missing_times.tolist(),
             origin=clock["origin"],
         )
-    if settings.gaze_history == "current" and not settings.gaze_hold:
+    # The point's own lifetime, for the current point and for the spotlight on it.
+    current = settings.gaze_history == "current"
+    if (current or settings.gaze_spotlight) and not (current and settings.gaze_hold):
         reading["valid_until"] = (
             samples_for_side["_valid_until_ms"].to_numpy() - clock["origin"]
         ).tolist()
@@ -9902,7 +10138,7 @@ def _add_comparison_fixation_trace(
     fields = (settings.x_field, settings.y_field)
     show_fixations = settings.show_fixations
     spatial = fields == ("x", "y")
-    _add_comparison_saccades(fig, track, settings, cell)
+    _add_comparison_saccades(fig, track, settings, scales, cell)
 
     if spatial and not show_fixations:
         return
@@ -9983,8 +10219,42 @@ def _comparison_saccade_segments(
     return sx, sy
 
 
+def _track_sizes(track: Track, scales: TrackScales) -> np.ndarray:
+    """The marker diameters (px) of the fixations a comparison track draws."""
+    return compute_marker_sizes(
+        track.shown_fixations["duration_ms"],
+        track.style.marker_size_range,
+        **scales.duration,
+    )
+
+
+def _track_end_arrows(
+    track: Track, settings: FigureSettings, scales: TrackScales
+) -> _EndArrows | None:
+    """`_static_end_arrows` of a comparison track, whose saccades are straight."""
+    if settings.saccade_arrow_position != "End":
+        return None
+    radii: dict[Any, float] = {}
+    if settings.show_fixations:
+        sizes = _track_sizes(track, scales)
+        colored = track.category_colors is not None or _numeric_color_column(
+            track.shown_fixations, settings.color_by
+        )
+        outline = _outline_width(
+            settings,
+            hollow=track.style.hollow_fixations,
+            side_color=track.style.fixation_color if colored else None,
+        )
+        radii = _landing_radii(track.fixations, track.shown_fixations, sizes, outline)
+    return _EndArrows(radii, settings.saccade_arrow_size)
+
+
 def _add_comparison_saccades(
-    fig: go.Figure, track: Track, settings: FigureSettings, cell: _Cell
+    fig: go.Figure,
+    track: Track,
+    settings: FigureSettings,
+    scales: TrackScales,
+    cell: _Cell,
 ) -> None:
     """Add a spatial comparison track's saccade line and direction arrows."""
     trial_fix = track.fixations
@@ -10023,18 +10293,19 @@ def _add_comparison_saccades(
                 col=cell.col,
             )
     if spatial and settings.show_saccade_arrows and len(trial_fix) > 1:
-        amx, amy, aang = (
-            _saccade_arrows(trial_fix, arch_frac, class_series, keep)
+        at_end = _track_end_arrows(track, settings, scales)
+        heads = (
+            _saccade_arrows(trial_fix, arch_frac, class_series, keep, at_end)
             if recorded is None
-            else _recorded_arrows(recorded, arch_frac, class_series, keep)
+            else _recorded_arrows(recorded, arch_frac, class_series, keep, at_end)
         )
-        if amx:
+        if heads.x:
             fig.add_trace(
                 go.Scatter(
-                    x=amx,
-                    y=amy,
+                    x=heads.x,
+                    y=heads.y,
                     mode="markers",
-                    marker=_arrow_marker(aang, style.saccade_color, settings),
+                    marker=_arrow_marker(heads, style.saccade_color, settings),
                     opacity=settings.saccade_opacity,
                     meta="saccades",
                     legendgroup=display_name,
@@ -10087,9 +10358,7 @@ def _comparison_fixation_look(
     trial_fix = track.shown_fixations
     style, fixation_color = track.style, track.style.fixation_color
     spatial = (settings.x_field, settings.y_field) == ("x", "y")
-    sizes = compute_marker_sizes(
-        trial_fix["duration_ms"], style.marker_size_range, **scales.duration
-    )
+    sizes = _track_sizes(track, scales)
     # Metric colouring ("Color fixations by") when a numeric column is chosen:
     # colour the FILL by the metric (shared colorscale/range across both
     # scanpaths) and keep the per-scanpath flat colour as the marker OUTLINE so
@@ -11656,6 +11925,8 @@ def make_readings_overlay_figure(
         show_raw_gaze=False,
         color_by_line=False,
         color_by=None,
+        # The legends are placed once, when the readings are on the figure.
+        legend_layout=None,
     )
     fig = make_scanpath_figure(words, pooled, settings=base)
     numeric_color = (
@@ -11732,6 +12003,10 @@ def make_readings_overlay_figure(
                 margin=dict(r=layout.margin.r + _COLORBAR_RESERVE_PX),
             )
     _arrange_colorbars(fig)
+    if fields == ("x", "y"):
+        # A strip of its own for the readings' legend, sized below: Plotly would
+        # otherwise take the room from the plot, whose text keeps its size.
+        _grow(fig, "t", _LEGEND_RESERVE_PX - float(fig.layout.margin.t or 0))
     # Placed as Compare places its A/B legend, clear of the figure's toolbar.
     apply_legend_layout(
         fig,

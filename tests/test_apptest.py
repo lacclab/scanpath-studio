@@ -1333,8 +1333,7 @@ class TestDatasetTable:
         tables = [
             d.value
             for d in at.dataframe
-            if "Note" in getattr(d.value, "columns", [])
-            and "Favorite" in d.value.columns
+            if "Note" in getattr(d.value, "columns", []) and "Star" in d.value.columns
         ]
         assert len(tables) == 1
         table = tables[0].set_index("Note")
@@ -2144,11 +2143,11 @@ class TestUnmappedRawDataView:
         message = "Multipart reports contain orphan screens: no words for ['p2']"
         normalize = uploads.normalize_pair
 
-        def _reject_potec(words_df, word_schema, fixations_df, fixation_schema):
+        def _reject_potec(words_df, *args, **kwargs):
             # Only the PoTeC frames are rejected; the demo still normalizes.
             if "aoi" in words_df.columns:
                 raise ValueError(message)
-            return normalize(words_df, word_schema, fixations_df, fixation_schema)
+            return normalize(words_df, *args, **kwargs)
 
         monkeypatch.setattr(uploads, "normalize_pair", _reject_potec)
 
@@ -2195,7 +2194,7 @@ class TestUnmappedRawDataView:
         # to data/OneStop) would load the full report — tens–hundreds of MB — and
         # blow the class timeout, since the loader reads the real default dir.
         empty_corpus_folders(monkeypatch, tmp_path)
-        for label in dataset_registry.public_dataset_registry():
+        for label, spec in dataset_registry.public_dataset_registry().items():
             at = _make_apptest()
             at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
             at.session_state["public_dataset_choice"] = label
@@ -2205,17 +2204,9 @@ class TestUnmappedRawDataView:
             assert at.error == [], f"{label}: {[e.value for e in at.error]}"
             dir_inputs = [t for t in at.text_input if t.label == "Data directory"]
             assert dir_inputs, f"{label}: expected a Data directory input"
-        # PoTeC + OneStop are downloadable → a Download button is offered when the
-        # files are absent.
-        at = _make_apptest()
-        at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
-        at.session_state["public_dataset_choice"] = next(
-            k for k in dataset_registry.public_dataset_registry() if "PoTeC" in k
-        )
-        at.run(timeout=60)
-        assert any("Download" in b.label for b in at.button), (
-            "expected a Download button"
-        )
+            # Only datasets the app can fetch offer a download.
+            offered = any(b.label == "⬇ Download" for b in at.button)
+            assert offered == bool(spec.get("downloadable")), label
 
     def test_switching_public_dataset_sources_still_clears_filters(self, monkeypatch):
         """Ordinary cross-source switching between built-in public corpora
@@ -4067,8 +4058,18 @@ class TestNavRegressions:
         assert previews[0]["selection"]["trial_id"]
         # What the file holds, and what it does not, beside it.
         captions = " ".join(str(c.value) for c in at.caption)
-        assert "Includes the figure settings, recording setup and trial" in captions
-        assert "Leaves out trial filters, cohort definitions, annotations" in captions
+        assert (
+            "includes the figure settings, recording setup and trial selection"
+            in captions
+        )
+        assert (
+            "leaves out the data, column mapping, annotations, trial filters and cohort definitions"
+            in captions
+        )
+        assert (
+            "Open the matching dataset first. Settings apply immediately on upload."
+            in captions
+        )
 
 
 @pytest.mark.timeout(60)
@@ -4620,7 +4621,7 @@ class TestResetSettings:
         # happens on the confirm click, one run later.
         confirm = [b for b in at.button if b.key == "reset_viz_confirm"]
         assert confirm, "Reset confirmation button not rendered"
-        assert confirm[0].label == f"{ICONS['reset']} Reset it"
+        assert confirm[0].label == f"{ICONS['reset']} Reset plot"
         at = confirm[0].click().run(timeout=30)
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -4800,6 +4801,46 @@ class TestOpenTrialFromCorpusTable:
             and "a-reader-who-is-not-here" in str(w.value)
             for w in at.warning
         ), [w.value for w in at.warning]
+
+    def test_a_profile_row_highlights_the_skipped_word_on_its_own_screen(
+        self, monkeypatch
+    ):
+        from scanpath_studio.shared.session_keys import SELECTION_READING
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
+
+        monkeypatch.delenv("SCANPATH_EXPERIMENTAL", raising=False)
+        at = _make_apptest()
+        pin_view(at, "Corpus Analysis")
+        at.run(timeout=90)
+        at.session_state["single_animate"] = True
+        at.session_state["single_compare_toggle"] = True
+        at.session_state["global_x_field"] = "order_in_trial"
+        at.session_state["global_y_field"] = "duration_ms"
+        at.session_state["global_x_range"] = (0.0, 300.0)
+        at.session_state["global_y_range"] = (0.0, 600.0)
+        at.session_state[PENDING_TRIAL_KEY] = {
+            "participant_id": "l7_183",
+            "trial_id": "l7_183_2_2_1_Adv",
+            "screen_id": "Questions",
+            "word_id": 10,
+        }
+        pin_view(at, "Scanpath Visualization")
+        at.run(timeout=90)
+        assert not at.exception, at.exception
+        state = at.session_state
+        assert state[SELECTION_READING][1:] == (
+            "l7_183",
+            "l7_183_2_2_1_Adv",
+            "Questions",
+        )
+        assert state["single_selected_words"] == ["10"]
+        assert state["single_data_panel"] == "AOIs"
+        assert not state["single_animate"] and not state["single_compare_toggle"]
+        assert (state["global_x_field"], state["global_y_field"]) == ("x", "y")
+        # The word spans x=1270–1346, y=154–261. Only x needs resetting.
+        assert "global_x_range" not in state or state["global_x_range"] is None
+        assert state["global_y_range"] == (0.0, 600.0)
+        assert PENDING_TRIAL_KEY not in state
 
     def test_an_annotation_row_opens_its_screen(self):
         """Data Management → Annotations' **Open** on a screen annotation lands

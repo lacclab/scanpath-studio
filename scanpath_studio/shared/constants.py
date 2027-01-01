@@ -405,7 +405,7 @@ CITATION: Citation = {
     # The Zenodo *concept* DOI — resolves to the latest archived release.
     "doi": "10.5281/zenodo.22933884",
     "license": "GPL-3.0-only",
-    "year": 2026,
+    "year": 2027,
     "url": "https://github.com/lacclab/scanpath-studio",
     "docs_url": DOCS_ROOT,
     # Where a user asks, reports, and gets the desktop app.
@@ -659,7 +659,6 @@ DATA_WORKSPACE_REQUEST = "_requested_data_workspace"
 DATA_WORKSPACE_LAST = "_last_data_workspace"
 DATA_CURRENT = "Current dataset"
 DATA_LIBRARY = "Dataset library"
-DATA_STORAGE = "Saved work"
 DATA_INSPECTION_KEY = "data_inspection_panel"
 DATA_RUN_SHEETS_KEY = "_data_run_sheets"
 DATASET_EDITOR_OPEN_KEY = "_dataset_editor_open"

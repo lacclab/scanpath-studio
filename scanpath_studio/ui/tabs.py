@@ -74,6 +74,7 @@ from scanpath_studio.dataio.data import (
 from scanpath_studio.dataio.dataset_overview import (
     screen_catalog_status,
 )
+from scanpath_studio.dataio.experimental_setup import Provenance
 from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     extract_part,
@@ -112,6 +113,8 @@ from scanpath_studio.figures import chart_axes, overlay, replay_frames
 from scanpath_studio.figures.animation_export import (
     CHROME_INSTALL_HINT,
     EXPORT_FRAME_CAP,
+    RENDER_S_PER_FRAME,
+    RENDER_START_S,
     AnimationBudgetError,
     AnimationExportError,
     chrome_available,
@@ -159,14 +162,14 @@ from scanpath_studio.figures.figure_fields import parse as parse_field
 from scanpath_studio.figures.figure_mode import Mode
 from scanpath_studio.figures.figure_style import (
     COMPARE_SIDE_LETTERS,
-    DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_GAP_MS,
-    DEFAULT_GROW_START,
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_PALETTE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     FIXATION_GLYPH_SYMBOLS,
     PLAYBACK_SPEED_OPTIONS,
@@ -182,6 +185,7 @@ from scanpath_studio.figures.file_citation import (
 from scanpath_studio.figures.plots import (
     ARC_HEADROOM_META,
     COMPARE_FILTER_STYLE_KEYS,
+    SPOTLIGHT_NAME,
     TEXT_STYLE_FIELDS,
     FigureSettings,
     add_illustration_label,
@@ -203,11 +207,13 @@ from scanpath_studio.figures.plots import (
     replay_saccade_opacity,
     replay_size_key_range,
     set_replay_clock,
+    spotlight_fill,
     stimulus_image_settings,
     tagged_trace_layer,
 )
 from scanpath_studio.figures.rail_settings import (
     build_figure_settings,
+    replay_settings,
     snippet_settings_at_api_defaults,
 )
 from scanpath_studio.figures.view_request import Comparison, ViewRequest
@@ -298,6 +304,7 @@ from scanpath_studio.ui.controls import (
     shadow_key_missing,
     shadow_widget_key,
     shown_compare_scanpaths,
+    spotlight_on,
     static_plot_view,
     viz_settings_from_state,
 )
@@ -336,6 +343,7 @@ from scanpath_studio.ui.rail_form import (
     gated_help,
     plot_popover_on_change,
     popover_rows,
+    split_row,
 )
 from scanpath_studio.ui.styles import widen_menu
 from scanpath_studio.ui.trial_filters_ui import (
@@ -398,7 +406,7 @@ from ..dataio.annotation_highlights import with_annotated_rows, without_idle_rul
 from ..dataio.annotations import store_for_prefix
 from ..dataio.data import trial_filter_conflict_note
 from ..dataio.item_annotations import own_columns
-from . import export_ui, original_screen
+from . import export_ui, original_screen, publication_ui
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -1652,7 +1660,7 @@ def _png_scale(figure_width: int) -> float:
     return print_scale(figure_width, size["width"], size["unit"], size["dpi"])
 
 
-def _render_print_size(fig_width: int, fig_height: int) -> None:
+def _render_print_size() -> None:
     """Width (mm or in) + DPI for PNG or TIFF. A blank width writes the figure at
     three times its screen size."""
     ss = st.session_state
@@ -1697,10 +1705,8 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         step=50,
         model_key=EXPORT_FIGURE_DPI,
         disabled=not ss.get(EXPORT_FIGURE_WIDTH),
-        help="Pixels per inch of the print width; written into the image.",
+        help="Set a print width to choose the image resolution in pixels per inch.",
     )
-    scale = _png_scale(fig_width)
-    st.caption(f"{round(fig_width * scale):,} × {round(fig_height * scale):,} px")
 
 
 def _render_save_plot_button(
@@ -1741,16 +1747,20 @@ def _render_save_plot_button(
         default="PNG",
         required=True,
         model_key=f"{key_prefix}_save_format",
-        help="PNG and SVG are saved by your browser from the figure on screen. "
-        "PDF and TIFF use Chrome, Chromium or Edge. HTML is interactive and "
-        "doesn't need Chrome.",
+        help="PNG and TIFF use pixels. SVG and PDF scale smoothly. HTML is interactive. "
+        "PDF and TIFF need Chrome, Chromium or Edge.",
     )
 
     fig_width = int(fig.layout.width or canvas_width)
     fig_height = int(fig.layout.height or canvas_height)
     if fmt in ("PNG", "TIFF"):
-        with st.expander("Print size and resolution"):
-            _render_print_size(fig_width, fig_height)
+        size, dimensions = st.columns([3, 2], vertical_alignment="top")
+        with size.expander("Print size and resolution"):
+            _render_print_size()
+        scale = _png_scale(fig_width)
+        dimensions.caption(
+            f"{fmt} · {round(fig_width * scale):,} × {round(fig_height * scale):,} px"
+        )
     if fmt in _BROWSER_IMAGE_FORMATS:
         _image_download_component()(
             key=f"{key_prefix}_save_image",
@@ -1891,12 +1901,6 @@ def _figure_download_data(
     )
 
 
-# Rough per-frame render cost (warm browser) + one-off browser cold start, for the
-# "~Ns to render" estimate. Approximate by design.
-_ANIM_RENDER_S_PER_FRAME = 0.18
-_ANIM_RENDER_COLD_START_S = 3.0
-
-
 def _animation_html(
     fig: go.Figure | dict[str, Any], *, self_contained: bool = False
 ) -> str:
@@ -1970,7 +1974,7 @@ def _render_clip_note(
     n_frames: int, *, clip_s: float, render_frames: int, fmt: str
 ) -> None:
     """The clip's frame count, length and render-time estimate."""
-    est_s = render_frames * _ANIM_RENDER_S_PER_FRAME + _ANIM_RENDER_COLD_START_S
+    est_s = render_frames * RENDER_S_PER_FRAME + RENDER_START_S
     note = f"{n_frames} frames · clip ≈ {clip_s:.1f}s · ~{est_s:.0f}s to render"
     if render_frames != n_frames:
         note += f" ({render_frames} frames rendered)"
@@ -2001,7 +2005,7 @@ def _render_clip(
     replay: _ReplayView, clip: _ClipRender, slot: DeltaGenerator
 ) -> dict[str, Any] | None:
     """Render and cache the clip, returning None if the export failed."""
-    slot.status("Preparing animation export…")
+    slot.status("Preparing replay export…")
     progress = export_ui.ExportIndicator(slot, _clip_progress_caption)
     fmt = clip.fmt
     try:
@@ -2083,6 +2087,9 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
     )
 
     if fmt == "HTML":
+        st.caption(
+            "HTML keeps the playback controls. Choose GIF or MP4 for a clip to use in slides."
+        )
         _render_html_clip_download(replay, file_stem=file_stem)
         return
 
@@ -3914,7 +3921,7 @@ def _render_extra_trial_picker(
                 (
                     f"Scanpath {letter}'s reading. {SAME_TEXT_MARKER} the same "
                     f"text as the selected trial · {SAME_PARTICIPANT_MARKER} the "
-                    "same participant. ★ favorite · 🏷️ tagged · 📝 has notes.",
+                    "same participant. ★ starred · 🏷️ tagged · 📝 has notes.",
                     trial_id_help(id_part_names),
                 ),
             )
@@ -4605,7 +4612,7 @@ def _render_compare_trial_select(
                 (
                     f"{SAME_TEXT_MARKER} the same text as the selected trial · "
                     f"{SAME_PARTICIPANT_MARKER} the same participant. "
-                    "★ favorite · 🏷️ tagged · 📝 has notes.",
+                    "★ starred · 🏷️ tagged · 📝 has notes.",
                     trial_id_help(lab.id_part_names),
                 ),
             )
@@ -5022,6 +5029,11 @@ def _stimulus_fields(
     return spans, qa, span_options, qa_options
 
 
+def _restore_stimulus_fields() -> None:
+    """Let the next run detect both field lists from the current reading."""
+    st.session_state.pop(_STIMULUS_SIG_KEY, None)
+
+
 def _render_stimulus_field_picker(
     host: DeltaGenerator, span_options: list[str], qa_options: list[str]
 ) -> None:
@@ -5040,10 +5052,7 @@ def _render_stimulus_field_picker(
     if not span_options and not qa_options:
         return
     with host.popover(f"{ICONS['settings']} Fields", width="content"):
-        st.caption(
-            "Choose which columns to show in this panel. Columns are selected "
-            "automatically by name; add or remove them here."
-        )
+        st.caption("Choose word highlights and details for this panel only.")
         if span_options:
             labeled(
                 st,
@@ -5067,9 +5076,14 @@ def _render_stimulus_field_picker(
                 key=_STIMULUS_QA_KEY,
                 editor=ModelMenu(),
                 vocabulary=tuple((c, _field_label(c)) for c in qa_options),
-                help="Trial-level context such as a title, instruction, question, "
-                "or answer.",
+                help="Choose fields with one value for the reading, such as a title, question or answer.",
             )
+        st.button(
+            "Restore detected fields",
+            key="restore_stimulus_fields",
+            on_click=_restore_stimulus_fields,
+            help="Replace both selections with the fields detected by name for this reading.",
+        )
 
 
 _ANSWER_YES_COLOR = "#198754"
@@ -5352,8 +5366,8 @@ def _render_paragraph_panel(
             # The stimulus comes from the Words table — a raw-gaze-only or a
             # fixations-only trial has none.
             st.caption(
-                f"{ICONS['info']} No stimulus text for this trial. The text comes "
-                "from the Words table, which has no rows for this trial."
+                f"{ICONS['info']} No stimulus text. Try another trial or check the Words "
+                "table’s text column."
             )
         return
     # The name-hint detection supplies the defaults; the ⚙️ Fields popover
@@ -5367,28 +5381,23 @@ def _render_paragraph_panel(
         st.container() if bare else st.expander("Stimulus & context", expanded=expanded)
     )
     with container:
-        text_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
+        phrase_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
         _render_stimulus_field_picker(picker_col, span_options, qa_options)
-        with text_col:
+        with phrase_col:
             phrase = (
                 render_phrase(trial_words, data_panel.select_aois) if bare else None
             )
-            _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
+        _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
 
-        # Breathing room between the stimulus text and the question block (generic
-        # Q&A fields and/or MultiplEYE's structured comprehension questions).
-        has_comprehension = bool(_first_str(trial_words, "comprehension_questions"))
-        if qa_cols or has_comprehension:
-            st.markdown("<div style='height:1.2rem'></div>", unsafe_allow_html=True)
+        spans = _span_lines(trial_words, trial_fixations, span_cols, span_bg)
+        if spans:
+            st.markdown("#### Highlighted spans")
+            st.markdown(_context_block_html(spans), unsafe_allow_html=True)
 
         # MultiplEYE structured comprehension questions (target + distractors).
         _render_comprehension_questions(trial_words)
-
-        lines = [
-            *_qa_lines(trial_words, qa_cols),
-            *_span_lines(trial_words, trial_fixations, span_cols, span_bg),
-        ]
-        if lines:
+        if lines := _qa_lines(trial_words, qa_cols):
+            st.markdown("#### Context")
             st.markdown(_context_block_html(lines), unsafe_allow_html=True)
 
 
@@ -5971,13 +5980,14 @@ def render_settings_file(
     )
     # The file's boundary, as `_build_studio_config` draws it — the
     # Corpus Analysis tutorial explains the excluded choices at more length.
-    st.caption(
-        "Includes the figure settings, recording setup and trial selection. "
-        "Leaves out trial filters, cohort definitions, annotations, the column "
-        "mapping and the data."
+    save, restore = st.columns(2, gap="medium")
+    save.markdown("**Save this view**")
+    save.caption(
+        "The JSON file includes the figure settings, recording setup and trial selection. "
+        "It leaves out the data, column mapping, annotations, trial filters and cohort definitions."
     )
     contents = json.dumps(plot_config, indent=2)
-    st.download_button(
+    save.download_button(
         "Download settings",
         icon=ICONS["download"],
         data=contents,
@@ -5985,19 +5995,24 @@ def render_settings_file(
         mime="application/json",
         key="plot_config_download",
     )
-    # The file as it would be downloaded, in a box that scrolls so Restore
-    # settings below stays within reach.
-    st.markdown("**Settings preview**")
-    st.code(contents, language="json", height=320)
-    st.file_uploader(
+    save.markdown("**Settings preview**")
+    save.code(contents, language="json", height=240)
+    restore.markdown(
+        "**Restore settings**",
+        help="Settings that do not match the loaded data are skipped and listed here.",
+    )
+    restore.caption(
+        "Open the matching dataset first. Settings apply immediately on upload."
+    )
+    restore.file_uploader(
         "Restore settings",
+        label_visibility="collapsed",
         type=["json"],
         key="plot_config_upload",
-        help="Re-apply a settings file. Settings that do not match the loaded "
-        "data are skipped and listed here.",
         max_upload_size=upload_limit_mb(),
     )
-    render_settings_file_notes()
+    with restore:
+        render_settings_file_notes()
 
 
 def render_settings_file_notes() -> None:
@@ -6049,11 +6064,9 @@ def _compare_setups(
 ) -> tuple[bool, str]:
     """May A and B be drawn in one coordinate space? Plus the reason.
 
-    A *same-dataset* pair is ``(True, "")`` while B's screen (``compare_meta``'s
-    ``"canvas"``, its selected screen's own canvas) matches the one A is drawn
-    on; one dataset can hold screens of different sizes, so two that differ
-    are refused with the same reason as two datasets' would be. Its
-    provenance is one corpus's either way, so there is no caveat to add.
+    Within one dataset, compare the selected screens' own sizes. A public
+    corpus that supplies a common canvas for several lab setups also needs
+    a warning when two readings of that corpus are compared.
 
     For a cross-dataset pair both snapshots go through
     `data_source.snapshot_for`, deliberately: A's live ``global_*`` canvas
@@ -6078,18 +6091,19 @@ def _compare_setups(
         canvas_b = compare_meta.get("canvas")
         canvas_a = (int(canvas_width), int(canvas_height))
         if canvas_b is None or tuple(canvas_b) == canvas_a:
-            return True, ""
+            return _shared_canvas_note(canvas_a, words, fixations)
         return setups_comparable(
             SetupSnapshot(canvas_width=canvas_a[0], canvas_height=canvas_a[1]),
             SetupSnapshot(
                 canvas_width=int(canvas_b[0]), canvas_height=int(canvas_b[1])
             ),
         )
+    side = compare_meta.get("letter", "B")
     setup_b = compare_meta.get("setup")
     if setup_b is None:
         # Why, not what happens next — like `setups_comparable`'s reason.
         return False, (
-            "Scanpath B's dataset doesn't record its screen, so there's no way "
+            f"Scanpath {side}'s dataset doesn't record its screen, so there's no way "
             "to tell whether the two trials share screen coordinates."
         )
     active = str(current_dataset_token() or "")
@@ -6098,7 +6112,24 @@ def _compare_setups(
         canvas_width=int(canvas_width),
         canvas_height=int(canvas_height),
     )
-    return setups_comparable(setup_a, setup_b)
+    return setups_comparable(setup_a, setup_b, side=side)
+
+
+def _shared_canvas_note(
+    canvas: tuple[int, int], words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[bool, str]:
+    """Two readings of one corpus may have been recorded in different labs."""
+    from scanpath_studio.dataio.corpora import find_dataset
+
+    active = current_dataset_token()
+    if active and (found := find_dataset(active)) and found[0].screen_assumed:
+        setup = snapshot_for(active, words, fixations)
+        if setup.screen_provenance is Provenance.ASSUMED:
+            return True, (
+                f"The {canvas[0]}×{canvas[1]} canvas is a default. Check that both "
+                "recordings used the same screen size before comparing positions."
+            )
+    return True, ""
 
 
 # These three live in `readings.py`: the app, `api.compare_scanpaths` and
@@ -6307,17 +6338,25 @@ def _build_compare_meta(
         "dataset": source.name if source is not None else None,
         "setup": setup_b,
         "canvas": canvas_b,
-        "text_id": _first_text_id(compare_words) if source is not None else None,
+        "text_id": (
+            _first_text_id(compare_words, compare_fix) if source is not None else None
+        ),
     }
 
 
-def _first_text_id(words: pd.DataFrame) -> str | None:
-    """The text id of a single-trial frame, for a trial A's combos can't answer for."""
-    col = text_column(words)
-    if col is None or words.empty:
-        return None
-    value = words[col].iloc[0]
-    return str(value) if pd.notna(value) else None
+def _first_text_id(*frames: pd.DataFrame) -> str | None:
+    """A single trial's text id, for a trial A's combos can't answer for.
+
+    The first of ``frames`` that has one gives it: a dataset without a words
+    table carries its text ids on the fixations."""
+    for frame in frames:
+        col = text_column(frame)
+        if col is None or frame.empty:
+            continue
+        value = frame[col].iloc[0]
+        if pd.notna(value):
+            return str(value)
+    return None
 
 
 # Default playback speed — real time, so the replay a user first sees runs at
@@ -6335,9 +6374,15 @@ _ANIM_QUALITY_PRESETS = {
     # High-fidelity review/export: noticeably smoother than the 100 ms grid.
     "Fine": (40, 900),
 }
-#: A Playback-settings checkbox row: its sentence of a label ("Grow over its
-#: duration") takes the field, with the end of the line left empty.
+#: A Playback-settings checkbox row with nothing beside the box: its label takes
+#: the field, with the end of the line left empty.
 _ANIM_CHECK_W = (0.76, 0.24)
+#: A row with a box's amount: ``☑ label | slider | number box``, and the same
+#: line with one field after the box.
+_ANIM_AMOUNT_W = (0.45, 0.34, 0.21)
+_ANIM_PAIR_W = (0.45, 0.55)
+#: The same line with a caption before that field.
+_ANIM_CAPTIONED_W = (0.45, 0.2, 0.35)
 
 
 def _timed_trial_samples(samples: pd.DataFrame, side: str) -> pd.DataFrame | None:
@@ -6382,7 +6427,7 @@ def _render_anim_info(
     fixation_gap_ms: float = 0,
     show_events: bool = True,
 ) -> float:
-    """Write the replay's timing and frame count into the Animate popover.
+    """Write the replay's timing and frame count into the Playback settings.
 
     The duration sits beside the playback controls. The frame count and
     effective interval follow the smoothness preset.
@@ -6463,7 +6508,7 @@ def _estimated_span_note(part: dict[str, Any]) -> str:
 
 
 def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
-    """The Animate popover's Duration row, before its playback time, from one
+    """The Playback settings' Duration row, before its playback time, from one
     `animation_timeline_summary` per scanpath keyed by its label — ``{"": s}``
     for one replay, ``{"A": a, "B": b}`` for a co-animation — each span named
     for what it measured."""
@@ -6611,8 +6656,10 @@ def _replay_timing_note(
             f"of order, so {layout}."
         )
     if sentences and not gap_ms:
-        action = "Switch to Full to add" if essentials else "Add"
-        sentences.append(f"{action} a **Fixation gap** in Playback settings.")
+        action = "Switch to Full to set" if essentials else "Set"
+        sentences.append(
+            f"{action} the **Gap** beside Start times in Playback settings."
+        )
     if paced:
         sentences.append(
             f"Without durations, each fixation plays for {NOMINAL_FIXATION_MS:.0f} ms."
@@ -7200,8 +7247,6 @@ def _plan_replay(
     each in its own style."""
     dual = fixations_b is not None and (not fixations_b.empty or raw_gaze_b is not None)
     extras = tuple(extras) if dual else ()
-    grid_step_ms = viz_settings.get("anim_grid_step_ms")
-    max_frames = viz_settings.get("anim_max_frames")
     # Read only where it places a fixation: any other replay's key and frames
     # don't change with it.
     replayed = (
@@ -7210,7 +7255,7 @@ def _plan_replay(
         *(extra.fixations for extra in extras),
     )
     uses_gap = any(_replay_uses_gap(f) for f in replayed)
-    # The reading-time / playback info renders in the rail's Animate popover
+    # The reading-time / playback info renders in the rail's Playback settings
     # (see `_render_anim_info`), not here.
     animation_settings = settings.with_overrides(
         playback_speed=playback_speed,
@@ -7239,23 +7284,7 @@ def _plan_replay(
             else "Scanpath B"
         ),
         autoplay=viz_settings.get("anim_autoplay", True),
-        gaze_history=viz_settings.get("gaze_history", "current"),
-        gaze_trail_ms=viz_settings.get("gaze_trail_ms", 250),
-        gaze_hold=viz_settings.get("gaze_hold", False),
-        gaze_fade=viz_settings.get("gaze_fade", False),
-        highlight_current_word=bool(viz_settings.get("highlight_current_word")),
-        grow_fixations=bool(viz_settings.get("anim_grow_fixations")),
-        fade_fixations=bool(viz_settings.get("anim_fade_fixations")),
-        grow_start=float(viz_settings.get("anim_grow_start", DEFAULT_GROW_START)),
-        fade_opacity=float(viz_settings.get("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
-        trail_fixations=bool(viz_settings.get("trail_fixations")),
-        trail_length=int(viz_settings.get("trail_length", DEFAULT_TRAIL_LENGTH)),
-        estimate_onsets=bool(viz_settings.get("estimate_onsets")),
-        fixation_gap_ms=int(
-            viz_settings.get("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)
-        ),
-        anim_grid_step_ms=grid_step_ms,
-        anim_max_frames=max_frames,
+        **replay_settings(viz_settings),
         # The co-animation wears the rail's per-scanpath styles, as the static
         # comparison does. Their filters are left behind: B's flags already
         # reach the replay as `fixation_flags_b`, and the replay has no
@@ -7303,6 +7332,15 @@ def _plan_replay(
             if animation_settings.trail_fixations
             else {"trail_length": DEFAULT_TRAIL_LENGTH}
         ),
+        # So is the spotlight's size.
+        **(
+            {}
+            if animation_settings.gaze_spotlight
+            else {"spotlight_size": DEFAULT_SPOTLIGHT_SIZE}
+        ),
+        # The shade's strength is a trace attribute, stamped in
+        # `finished_figure` like the saccades' opacity.
+        spotlight_shade=DEFAULT_SPOTLIGHT_SHADE,
         **({} if uses_gap else {"fixation_gap_ms": DEFAULT_FIXATION_GAP_MS}),
         **(
             {}
@@ -7395,7 +7433,7 @@ def _build_and_render_animation(
             f"{compare_participant}__{compare_trial}"
         )
         file_stem = (
-            f"animation_{_safe_filename(selected_participant)}__"
+            f"replay_{_safe_filename(selected_participant)}__"
             f"{_safe_filename(selected_trial)}__vs__"
             f"{_safe_filename(compare_participant)}__"
             f"{_safe_filename(compare_trial)}"
@@ -7403,7 +7441,7 @@ def _build_and_render_animation(
     else:
         save_slug = f"{selected_participant}__{selected_trial}"
         file_stem = (
-            f"animation_{_safe_filename(selected_participant)}__"
+            f"replay_{_safe_filename(selected_participant)}__"
             f"{_safe_filename(selected_trial)}"
         )
     plot_key = "single_anim"
@@ -7444,6 +7482,10 @@ def _build_and_render_animation(
             opacity=replay_saccade_opacity(animation_settings),
             selector=dict(meta="saccades"),
         )
+        fig.update_traces(
+            fillcolor=spotlight_fill(animation_settings),
+            selector=dict(name=SPOTLIGHT_NAME),
+        )
         # A co-animation whose two size ranges differ has no one key.
         key_range = replay_size_key_range(
             animation_settings, trial_fixations, anim_inputs["fixations_b"]
@@ -7477,6 +7519,7 @@ def _build_and_render_animation(
         # Not in `anim_key` (the frames never read it), so the view keys on it.
         repr(normalize_legend_layout(animation_settings.legend_layout)),
         float(animation_settings.saccade_opacity),
+        float(animation_settings.spotlight_shade),
         # The title/caption styling is pinned out of `anim_key` and
         # stamped in `finished_figure`, so the view keys on it.
         tuple(figure_text_style(viz_settings).items()),
@@ -8187,236 +8230,311 @@ def _render_playback_settings(
     while the view is static).
     """
     anim_disabled = not facts.animate
-    with menu, popover_rows("animation") as form:
+    with menu, popover_rows("animation", label_w=0.23) as form:
         st.session_state.setdefault("single_playback_speed", _ANIM_DEFAULT_SPEED)
         if facts.gate:
             st.caption(facts.gate)
-        playback_speed = form.field(
-            "select_slider",
+        speed_col, autoplay_col = form.row(
+            "Speed",
+            "At ×1 one second of reading time takes one second to play. "
+            "**Autoplay** starts the replay when you open the reading.",
+            split=(0.68, 0.32),
+        )
+        playback_speed = ModelMenu().draw(
+            speed_col.select_slider,
             "Playback speed",
-            display="Speed",
             options=PLAYBACK_SPEED_OPTIONS,
             format_func=lambda x: f"×{x:g}",
             key="single_playback_speed",
-            editor=ModelMenu(),
             disabled=anim_disabled,
-            help="At ×1 one second of reading time takes one second to play.",
+            label_visibility="collapsed",
         )
-        form.check(
+        ModelMenu().draw(
+            autoplay_col.checkbox,
             "Autoplay",
-            "Start the replay when you open the reading.",
-            label="Play on load",
-            split=_ANIM_CHECK_W,
             key="global_autoplay",
-            editor=ModelMenu(),
             disabled=anim_disabled,
-        )
-        if facts.has_gaze_clock:
-            _playback_gaze_rows(form, facts)
-        form.check(
-            "Current word",
-            "Highlight the assigned word until the fixation ends. Gaps and "
-            "unassigned fixations have no highlight."
-            + (f" {facts.word_reason}" if facts.word_reason else ""),
-            label="Highlight",
-            split=_ANIM_CHECK_W,
-            key="global_highlight_current_word",
-            editor=ModelMenu(),
-            disabled=anim_disabled or bool(facts.word_reason),
-        )
-        _playback_fixation_rows(form, facts)
-        form.check(
-            "Start times",
-            "Play fixations without a recorded start time at one estimated from "
-            "the durations and the recorded start times. Off, a trial that lacks "
-            "any is not replayed. Your data does not change."
-            + (
-                ""
-                if facts.lacks_onsets
-                else " Every fixation here has a recorded start time."
-            ),
-            label="Estimate missing ones",
-            split=_ANIM_CHECK_W,
-            key="global_estimate_onsets",
-            editor=ModelMenu(),
-            disabled=not facts.lacks_onsets
-            or (anim_disabled and not facts.awaits_estimate),
-        )
-        form.field(
-            "number_input",
-            "Fixation gap (ms)",
-            min_value=field_bounds("fixation_gap_ms")[0],
-            max_value=field_bounds("fixation_gap_ms")[1],
-            step=5,
-            key="global_fixation_gap_ms",
-            editor=ModelMenu(),
-            disabled=anim_disabled or not facts.uses_gap,
-            help="The pause between two estimated fixations when the data has no "
-            "start times to place them by. 0 plays them back to back. Recorded start "
-            "times stay as they are."
-            + (
-                ""
-                if facts.uses_gap
-                else " The recorded start times already place every fixation here."
-            ),
         )
         # The duration depends on both readings when comparing.
         anim_timing_slot = st.container() if facts.animate else None
+        _playback_current_rows(form, facts)
+        _playback_earlier_rows(form, facts)
+        _playback_gaze_rows(form, facts)
+        form.group("Timing", "playback_timing")
+        _playback_start_time_row(form, facts)
         anim_frames_slot = _playback_frame_rows(form, facts)
     return playback_speed, anim_timing_slot, anim_frames_slot
 
 
+def _playback_slider(
+    cells: Sequence[DeltaGenerator],
+    label: str,
+    field: str,
+    help: str,
+    *,
+    disabled: bool,
+) -> None:
+    """The slider and number box of the figure setting ``field``."""
+    low, high = field_bounds(field)
+    numeric_slider(
+        cells,
+        label,
+        key=f"global_{field}",
+        min_value=low,
+        max_value=high,
+        step=0.01 if field == "spotlight_size" else 0.05,
+        slider_format="%.2f",
+        disabled=disabled,
+        help=help,
+    )
+
+
+def _playback_current_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """What makes the current gaze stand out: the spotlight, the current word
+    and a fixation that grows. Each box shares its row with its amount, greyed
+    while the box is off."""
+    ss = st.session_state
+    anim_disabled = not facts.animate
+    form.group("Current gaze", "playback_current")
+    _, *shade_cells = form.check(
+        "Spotlight",
+        "Keep a circle around the current gaze clear and shade the rest of the "
+        "screen. It follows the raw gaze point while **Raw gaze** is shown, "
+        "otherwise the current fixation. The slider sets how dark the rest gets: "
+        "0 leaves it as it is, 1 is black.",
+        label="Shade the rest",
+        split=_ANIM_AMOUNT_W,
+        key="global_gaze_spotlight",
+        editor=ModelMenu(),
+        disabled=anim_disabled,
+    )
+    spotlight_off = not ss.get("global_gaze_spotlight")
+    _playback_slider(
+        shade_cells,
+        "Shade",
+        "spotlight_shade",
+        "How dark the rest of the screen gets.",
+        disabled=anim_disabled or spotlight_off,
+    )
+    size_help = "The circle's width as a share of the screen's width." + (
+        " Used only with **Shade the rest** on." if spotlight_off else ""
+    )
+    _, *size_cells = split_row(form.indented("Size", size_help), *_ANIM_AMOUNT_W)
+    _playback_slider(
+        size_cells,
+        "Spotlight size",
+        "spotlight_size",
+        size_help,
+        disabled=anim_disabled or spotlight_off,
+    )
+    form.check(
+        "Word",
+        "Highlight the assigned word until the fixation ends. Gaps and "
+        "unassigned fixations have no highlight."
+        + (f" {facts.word_reason}" if facts.word_reason else ""),
+        label="Highlight",
+        split=_ANIM_CHECK_W,
+        key="global_highlight_current_word",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(facts.word_reason),
+    )
+    # Growing restyles the markers, so it does nothing while fixations are
+    # hidden or drawn as a glyph (♥, a text layer).
+    marks_reason = facts.marks_reason
+    _, *start_cells = form.check(
+        "Fixation",
+        "The current fixation starts small and reaches its full size when its "
+        "duration has passed. The slider sets the share of its full size it "
+        "starts at." + (f" {marks_reason}" if marks_reason else ""),
+        label="Grow from size",
+        split=_ANIM_AMOUNT_W,
+        key="global_grow_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(marks_reason),
+    )
+    _playback_slider(
+        start_cells,
+        "Start size",
+        "grow_start",
+        "The share of its full size a fixation starts at: 0.15 starts at 15 %.",
+        disabled=anim_disabled
+        or bool(marks_reason)
+        or not ss.get("global_grow_fixations"),
+    )
+
+
+def _playback_earlier_rows(form: Form, facts: _PlaybackFacts) -> None:
+    """Fading the fixations before the current one, and keeping only the last
+    few. Each box shares its row with its amount, greyed while the box is off."""
+    ss = st.session_state
+    anim_disabled = not facts.animate
+    marks_reason = facts.marks_reason
+    form.group("Earlier fixations", "playback_earlier")
+    _, *fade_cells = form.check(
+        "Fade",
+        "Draw the fixations before the current one, their numbers and the "
+        "saccades faded, so the current fixation stands out. The slider sets the "
+        "share of their opacity they keep: 0 hides them, 1 leaves them as they "
+        "are." + (f" {marks_reason}" if marks_reason else ""),
+        label="Draw at opacity",
+        split=_ANIM_AMOUNT_W,
+        key="global_fade_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled or bool(marks_reason),
+    )
+    _playback_slider(
+        fade_cells,
+        "Faded opacity",
+        "fade_opacity",
+        "The share of its opacity what has faded keeps.",
+        disabled=anim_disabled
+        or bool(marks_reason)
+        or not ss.get("global_fade_fixations"),
+    )
+    # A trail hides markers and saccades rather than restyling them, so it
+    # works with a glyph shape and with the saccades alone.
+    _, kept_col = form.check(
+        "Trail",
+        "Keep only the last few fixations before the current one, with their "
+        "numbers and the saccades between them. Older ones disappear. 0 keeps "
+        "only the current one.",
+        label="Keep only the last",
+        split=_ANIM_PAIR_W,
+        key="global_trail_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled,
+    )
+    low, high = field_bounds("trail_length")
+    ModelMenu().draw(
+        kept_col.number_input,
+        "Fixations kept",
+        min_value=low,
+        max_value=high,
+        step=1,
+        key="global_trail_length",
+        disabled=anim_disabled or not ss.get("global_trail_fixations"),
+        label_visibility="collapsed",
+    )
+
+
 def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """*Gaze history* and the rows that go with the chosen history."""
+    """Which gaze samples show, and the settings that go with that choice,
+    greyed for the choices they don't affect."""
+    untimed = all(timed is None for timed in facts.timed)
     gaze_disabled = (
         not facts.animate
+        or not facts.has_gaze_clock
         or not facts.raw_gaze_shown
-        or all(timed is None for timed in facts.timed)
+        or untimed
     )
+    if not facts.has_gaze_clock:
+        gaze_reason = "This reading has no raw gaze. "
+    elif not facts.raw_gaze_shown:
+        gaze_reason = "Turn on **Raw gaze** to use this. "
+    elif facts.animate and untimed:
+        gaze_reason = "These samples have no recorded times. "
+    else:
+        gaze_reason = ""
     gaze_modes = {
         "current": "Current point",
         "trail": "Trail",
         "all": "Full history",
     }
-    gaze_mode = form.field(
-        "selectbox",
+    form.group("Raw gaze", "playback_gaze")
+    mode_col, trail_label, trail_col = form.row(
+        "Show",
+        gaze_reason
+        + "Show the latest measured point, a moving time window, or all points "
+        "reached so far. **Trail (ms)** sets the window's length in milliseconds "
+        "of recording time; playback speed and frame spacing do not change it.",
+        split=_ANIM_CAPTIONED_W,
+    )
+    row_label(trail_label, "Trail (ms)", muted=True)
+    gaze_mode = ModelMenu().draw(
+        mode_col.selectbox,
         "Gaze history",
         options=list(gaze_modes),
         format_func=gaze_modes.get,
         key="global_gaze_history",
-        editor=ModelMenu(),
         disabled=gaze_disabled,
-        help="Show the latest measured point, a moving time window, or all points reached so far.",
+        label_visibility="collapsed",
     )
-    if gaze_mode == "current":
-        form.check(
-            "Tracking gaps",
-            "Keep the last measured position visible during a blink or a gap. With this off, the point disappears at an invalid sample or after three typical sampling intervals.",
-            label="Hold last point",
-            key="global_gaze_hold",
-            editor=ModelMenu(),
-            disabled=gaze_disabled,
-        )
-    else:
-        form.check(
-            "Earlier samples",
-            "Reduce the opacity of older points, down to one fifth of the layer opacity.",
-            label="Fade by age",
-            key="global_gaze_fade",
-            editor=ModelMenu(),
-            disabled=gaze_disabled,
-        )
-    if gaze_mode == "trail":
-        st.session_state.setdefault("global_gaze_trail_ms", 250)
-        form.field(
-            "number_input",
-            "Trail length (ms)",
-            min_value=1,
-            max_value=60000,
-            step=1,
-            key="global_gaze_trail_ms",
-            editor=ModelMenu(),
-            disabled=gaze_disabled,
-            help="Milliseconds of recording time. Playback speed and frame spacing do not change the length of the trail.",
-        )
-    if gaze_mode != "current" and any(
-        g is not None and len(g) > 2000 for g in facts.timed
+    st.session_state.setdefault("global_gaze_trail_ms", 250)
+    ModelMenu().draw(
+        trail_col.number_input,
+        "Trail length (ms)",
+        min_value=1,
+        max_value=60000,
+        step=1,
+        key="global_gaze_trail_ms",
+        disabled=gaze_disabled or gaze_mode != "trail",
+        label_visibility="collapsed",
+    )
+    _, fade_col = form.check(
+        "Samples",
+        gaze_reason
+        + "**Hold last point** keeps the last measured position of the **Current "
+        "point** visible during a blink or a gap. With this off, the point "
+        "disappears at an invalid sample or after three typical sampling "
+        "intervals. **Fade by age** reduces the opacity of a trail's or a full "
+        "history's older points, down to one fifth of the layer opacity.",
+        label="Hold last point",
+        split=_ANIM_PAIR_W,
+        key="global_gaze_hold",
+        editor=ModelMenu(),
+        disabled=gaze_disabled or gaze_mode != "current",
+    )
+    ModelMenu().draw(
+        fade_col.checkbox,
+        "Fade by age",
+        key="global_gaze_fade",
+        disabled=gaze_disabled or gaze_mode == "current",
+    )
+    if (
+        not gaze_disabled
+        and gaze_mode != "current"
+        and any(g is not None and len(g) > 2000 for g in facts.timed)
     ):
         st.caption(
             "The player’s Sampled preview can speed up long trails. Exports use every visible sample."
         )
 
 
-def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """Growing the current fixation, fading the earlier ones and keeping
-    only the last few.
-
-    Growing and fading restyle the fixation markers, so they do nothing while
-    fixations are hidden or drawn as a glyph (♥, a text layer).
-    """
+def _playback_start_time_row(form: Form, facts: _PlaybackFacts) -> None:
+    """Allowing estimated start times, for a replay that lacks some, and the
+    pause between fixations where one places them."""
     anim_disabled = not facts.animate
-    marks_reason = facts.marks_reason
-    form.check(
-        "Current fixation",
-        "The current fixation starts small and reaches its "
-        "full size when its duration has passed."
-        + (f" {marks_reason}" if marks_reason else ""),
-        label="Grow over its duration",
-        split=_ANIM_CHECK_W,
-        key="global_grow_fixations",
+    if not facts.lacks_onsets:
+        reason = " Every fixation here has a recorded start time."
+    elif not facts.uses_gap and not facts.awaits_estimate:
+        reason = " The recorded start times already place every fixation here."
+    else:
+        reason = ""
+    _, gap_label, gap_col = form.check(
+        "Start times",
+        "Play fixations without a recorded start time at one estimated from "
+        "the durations and the recorded start times. Off, a trial that lacks "
+        "any is not replayed. Your data does not change. The gap is the pause "
+        "between two estimated fixations when the data has no start times to "
+        "place them by; 0 plays them back to back." + reason,
+        label="Estimate missing",
+        split=_ANIM_CAPTIONED_W,
+        key="global_estimate_onsets",
         editor=ModelMenu(),
-        disabled=anim_disabled or bool(marks_reason),
+        disabled=not facts.lacks_onsets
+        or (anim_disabled and not facts.awaits_estimate),
     )
-    grow_off = not st.session_state.get("global_grow_fixations")
-    grow_help = (
-        "The share of its full size a fixation starts at: "
-        "0.15 starts at 15 %."
-        + (" Used only with **Grow over its duration** on." if grow_off else "")
-    )
-    numeric_slider(
-        form.row("Start size", grow_help, split=SLIDER_W),
-        "Start size",
-        key="global_grow_start",
-        min_value=field_bounds("grow_start")[0],
-        max_value=field_bounds("grow_start")[1],
-        step=0.05,
-        slider_format="%.2f",
-        disabled=anim_disabled or bool(marks_reason) or grow_off,
-        help=grow_help,
-    )
-    form.check(
-        "Earlier fixations",
-        "Draw the fixations before the current one, their "
-        "numbers and the saccades faded, so the current fixation "
-        "stands out." + (f" {marks_reason}" if marks_reason else ""),
-        label="Fade",
-        split=_ANIM_CHECK_W,
-        key="global_fade_fixations",
-        editor=ModelMenu(),
-        disabled=anim_disabled or bool(marks_reason),
-    )
-    fade_off = not st.session_state.get("global_fade_fixations")
-    fade_help = (
-        "The share of its opacity what has faded keeps: 0 "
-        "hides it, 1 leaves it as it is."
-        + (" Used only with **Fade** on." if fade_off else "")
-    )
-    numeric_slider(
-        form.row("Faded opacity", fade_help, split=SLIDER_W),
-        "Faded opacity",
-        key="global_fade_opacity",
-        min_value=field_bounds("fade_opacity")[0],
-        max_value=field_bounds("fade_opacity")[1],
-        step=0.05,
-        slider_format="%.2f",
-        disabled=anim_disabled or bool(marks_reason) or fade_off,
-        help=fade_help,
-    )
-    # A trail hides markers and saccades rather than restyling them, so it
-    # works with a glyph shape and with the saccades alone.
-    form.check(
-        "Fixation trail",
-        "Keep only the last few fixations before the current one, with their "
-        "numbers and the saccades between them. Older ones disappear.",
-        label="Keep only the last",
-        split=_ANIM_CHECK_W,
-        key="global_trail_fixations",
-        editor=ModelMenu(),
-        disabled=anim_disabled,
-    )
-    trail_off = not st.session_state.get("global_trail_fixations")
-    form.field(
-        "number_input",
-        "Fixations kept",
-        min_value=field_bounds("trail_length")[0],
-        max_value=field_bounds("trail_length")[1],
-        step=1,
-        key="global_trail_length",
-        editor=ModelMenu(),
-        disabled=anim_disabled or trail_off,
-        help="How many fixations before the current one stay drawn. 0 keeps "
-        "only the current one."
-        + (" Used only with **Keep only the last** on." if trail_off else ""),
+    row_label(gap_label, "Gap (ms)", muted=True)
+    low, high = field_bounds("fixation_gap_ms")
+    ModelMenu().draw(
+        gap_col.number_input,
+        "Fixation gap (ms)",
+        min_value=low,
+        max_value=high,
+        step=5,
+        key="global_fixation_gap_ms",
+        disabled=anim_disabled or not facts.uses_gap,
+        label_visibility="collapsed",
     )
 
 
@@ -8478,7 +8596,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
     quality_key = shadow_widget_key("anim_quality", quality, seed=False)
     form.field(
         "selectbox",
-        "Animation smoothness",
+        "Replay smoothness",
         display="Smoothness",
         options=quality_options,
         index=quality_options.index(quality),
@@ -8571,7 +8689,7 @@ def _render_compare_mode(
             key=SINGLE_COMPARE_TOGGLE,
             wrap=True,
             disabled=compare_unavailable,
-            help="Choose Scanpath, Animation or Heatmap to compare trials."
+            help="Choose Scanpath, Replay or Heatmap to compare trials."
             if compare_unavailable
             else "Add a second scanpath to the figure, overlaid or in a separate panel.",
         )
@@ -8649,7 +8767,7 @@ def _render_compare_mode(
             stored_layout = st.session_state.get(SINGLE_COMPARE_LAYOUT)
             if animate and stored_layout != "Overlay":
                 st.caption(
-                    "Overlaid in **Animation**. Your layout "
+                    "Overlaid in **Replay**. Your layout "
                     "comes back when you turn it off."
                 )
             # Overlay pools both trials into one axis range, so
@@ -9061,7 +9179,7 @@ def _render_replay(
     with loading.card(
         view.loading_slot,
         key="single_anim",
-        title="Building the animation",
+        title="Building the replay",
         steps=("Building frames", "Preparing the player"),
         size=loading.plot_size(
             "single_anim", canvas_width, canvas_height, animation=True
@@ -9109,6 +9227,8 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
             f"screen. {readings.setup_note} Only scanpath A is replayed.",
             icon=ICONS["warning"],
         )
+    elif readings.comparing and readings.mode is Mode.CO_REPLAY and readings.setup_note:
+        st.warning(readings.setup_note, icon=ICONS["warning"])
     elif readings.comparing and readings.mode is not Mode.CO_REPLAY:
         st.warning(
             "Scanpath B has no fixations or visible timed samples here, so only scanpath A is replayed."
@@ -9305,7 +9425,9 @@ def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
     # A link's `?match=` opens Comparisons until the subtab has read it;
     # Essentials, which has no Comparisons, says where it is instead.
     match_link = st.session_state.get(MATCH_LINK_STATE_KEY)
-    match_waiting = bool(match_link) and not match_link.get("done")
+    match_waiting = (
+        bool(match_link) and match_link.get("open", True) and not match_link.get("done")
+    )
     if match_waiting and not simple:
         st.session_state["single_subtab"] = SUBTAB_COMPARISONS
     link_note = st.container()
@@ -9566,7 +9688,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
     anim_gate = (
         ""
         if facts.animate
-        else f"{ICONS['warning']} Playback needs a start time for every fixation. Turn on **Estimate missing ones** below."
+        else f"{ICONS['warning']} Playback needs a start time for every fixation. Turn on **Estimate missing** below."
         if facts.awaits_estimate
         else f"{ICONS['warning']} Playback needs fixations or a visible raw gaze layer with recorded timestamps."
         if facts.animate_requested
@@ -9845,8 +9967,9 @@ _IDLE_SUBTAB_NOTES = {
 
 def _render_idle_subtabs(host: DeltaGenerator) -> None:
     """The subtab bar under the figure with no dataset open: the mode's
-    subtabs, each saying it needs a dataset. Its own key, so the subtab open
-    here is not the one the view with a dataset opens on (``single_subtab``)."""
+    subtabs, each saying it needs a dataset; Export still opens the saved
+    figures. Its own key, so the subtab open here is not the one the view with
+    a dataset opens on (``single_subtab``)."""
     labels = subtab_labels_for(
         simple=ui_mode.is_simple(), line_assignment=drift_correction_enabled()
     )
@@ -9855,9 +9978,12 @@ def _render_idle_subtabs(host: DeltaGenerator) -> None:
         if not tab.open:
             continue
         if label == SUBTAB_MORE:
-            ui_mode.render_more_list(tab, "subtabs")
-        else:
-            tab.caption(_IDLE_SUBTAB_NOTES[label])
+            ui_mode.render_more_list(tab, "subtabs", idle=True)
+            continue
+        tab.caption(_IDLE_SUBTAB_NOTES[label])
+        if label == SUBTAB_EXPORT:
+            with tab:
+                publication_ui.render_saved()
 
 
 def _render_idle_transport(host: DeltaGenerator) -> None:
@@ -10082,8 +10208,9 @@ def _compare_setups_all(
             extra_meta, words, fixations, *canvas
         )
         if comparable and not extra_comparable:
-            comparable = False
-            note = f"Scanpath {extra_meta['letter']}: {extra_note}"
+            return False, f"Scanpath {extra_meta['letter']}: {extra_note}"
+        if comparable and extra_note and extra_note not in note:
+            note = f"{note} {extra_note}".strip()
     return comparable, note
 
 
@@ -10106,6 +10233,15 @@ def _own_window(fixations: pd.DataFrame) -> pd.DataFrame:
     if window is None or tuple(window) == full:
         return fixations
     return _slice_fix_range(fixations, window)
+
+
+def _samples_fill_window(trial: _TrialFacts, fixations: pd.DataFrame) -> bool:
+    """Whether A's samples still play once cut to its window's ``fixations``:
+    fixations without start times say nothing about which samples to keep."""
+    if not trial.samples_play or len(fixations) == len(trial.reading.fixations):
+        return trial.samples_play
+    cut = _windowed_gaze(trial.timed_a, trial.reading.raw_gaze, fixations, "a")
+    return cut is not None
 
 
 def _window_reading_b(
@@ -10344,6 +10480,11 @@ class _SnippetCompareView(NamedTuple):
     data_source: SecondaryDataset | None
 
 
+def _snippet_screen_provenance(setup: SetupSnapshot | None) -> Provenance:
+    """A screen with no recorded or saved setup is estimated from the data."""
+    return setup.screen_provenance if setup else Provenance.ESTIMATED
+
+
 def _snippet_compare_target(
     compare_meta: dict[str, Any],
     extra_metas: list[dict[str, Any]],
@@ -10351,8 +10492,11 @@ def _snippet_compare_target(
     view: _SnippetCompareView,
 ) -> Comparison:
     """B, then C and D, as the reproduction snippet names them."""
+    from scanpath_studio.ui.dataset_setup import active_setup_snapshot
+
     other_dataset = bool(compare_meta.get("dataset"))
     return Comparison(
+        primary_screen_provenance=_snippet_screen_provenance(active_setup_snapshot()),
         b=ComparedReading(
             # The real ids, never the namespaced ones — a snippet names
             # readers the way their own corpus does, as
@@ -10426,6 +10570,7 @@ def _second_dataset_files(
 
     return replace(
         second_dataset_load(compare_meta["dataset"]),
+        screen_provenance=_snippet_screen_provenance(compare_meta.get("setup")),
         raw_gaze=() if not view.raw_gaze_b.empty else None,
         samples_only=bool(
             view.data_source is not None
@@ -10443,6 +10588,7 @@ def _extra_dataset_files(meta: dict[str, Any]) -> ReadingFiles:
     raw_gaze = meta.get("raw_gaze")
     return replace(
         second_dataset_load(meta["dataset"], letter=meta["letter"]),
+        screen_provenance=_snippet_screen_provenance(meta.get("setup")),
         raw_gaze=() if raw_gaze is not None and not raw_gaze.empty else None,
         samples_only=bool(meta.get("samples_only")),
     )
@@ -10738,21 +10884,31 @@ def _resolve_compare(
     samples_play = trial.samples_play or (
         trial.raw_shown and replays_b and window.timed_b is not None
     )
+    # With nothing else to play, the rail turns the fixations on. A spotlight
+    # alone reads those of the readings whose samples don't play.
+    events_play = replay_draws_events() or not samples_play
+    own_fixations = _own_window(reading.fixations)
+    timed_by_fixations = [
+        frame
+        for frame, sampled in [
+            (own_fixations, _samples_fill_window(trial, own_fixations)),
+            *(
+                [
+                    (
+                        window.fig_compare_fix,
+                        trial.raw_shown and window.timed_b is not None,
+                    ),
+                    *((m["fixations"], False) for m in b.extra_metas),
+                ]
+                if replays_b
+                else []
+            ),
+        ]
+        if events_play or (spotlight_on() and not sampled)
+    ]
     estimate_prompt = (
-        _estimate_prompt(
-            [
-                _own_window(reading.fixations),
-                *(
-                    [window.fig_compare_fix, *(m["fixations"] for m in b.extra_metas)]
-                    if replays_b
-                    else []
-                ),
-            ]
-        )
-        if animate
-        # With nothing else to play, the rail turns the fixations on.
-        and (replay_draws_events() or not samples_play)
-        and not st.session_state.get("global_estimate_onsets")
+        _estimate_prompt(timed_by_fixations)
+        if animate and not st.session_state.get("global_estimate_onsets")
         else ""
     )
     if estimate_prompt:
@@ -11775,6 +11931,17 @@ def _render_view_anim_info(
                 and not figure.settings.redact_text
             )
         )
+        if not show_events and viz_settings.get("gaze_spotlight"):
+            # A spotlight alone plays the fixations only where no samples do.
+            show_events = True
+            if trial.raw_shown and figure.window.timed_a is not None:
+                info_fixations = info_fixations.iloc[:0]
+            if (
+                trial.raw_shown
+                and info_compare_fix is not None
+                and cmp.window.timed_b is not None
+            ):
+                info_compare_fix = info_compare_fix.iloc[:0]
         timing_note = _replay_timing_note(
             _replayed_fixations(cmp, info_fixations, info_compare_fix),
             gap_ms,
@@ -12124,7 +12291,9 @@ def _draw_view_comparison(
         )
 
 
-def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
+def _panel_scope(
+    ctx: _ViewContext, window: _FixWindow | None = None
+) -> tuple[object, ...]:
     """The reading the data panel's selection belongs to, and its window."""
     selected_participant, selected_trial, _ = ctx.selected
     return (
@@ -12132,7 +12301,7 @@ def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
         selected_participant,
         selected_trial,
         ctx.trial.reading.screen,
-        window.fix_range if window.windowed else None,
+        window.fix_range if window is not None and window.windowed else None,
     )
 
 
@@ -12200,6 +12369,10 @@ def _render_view_subtabs(
         tab_more = by_label.get(SUBTAB_MORE)
     _render_reading_subtabs(ctx, viz_settings, by_label)
 
+    # Keep the shortcut's initial expansion constant while editing the scope.
+    # Changing the default on the next rerun folds the panel in the browser.
+    if simple or not tab_export.open:
+        st.session_state.pop("publication_bundle", None)
     with tab_export:
         # Only the selected tab's body runs (see the st.tabs call).
         # Nothing to render when closed — a hidden panel is not on screen.
@@ -12363,7 +12536,7 @@ def _render_view_export(
     def save() -> None:
         if ctx.compare.animate and drawn.replay is not None:
             _render_animation_export(
-                drawn.replay, file_stem=drawn.file_stem or "animation"
+                drawn.replay, file_stem=drawn.file_stem or "replay"
             )
         elif fig is not None:
             _render_save_plot_button(
@@ -12416,6 +12589,7 @@ def _render_view_export(
                 settings.get("color_by"), whole.fixations
             ),
             stimulus_image_resolver=_reading_stimulus_image,
+            replay_settings=export_ui.bundle_replay_settings(viz_settings),
         )
 
     export_ui.render_bundle(
@@ -12533,6 +12707,7 @@ def render_single_trial_tab(
         trial,
         _resolve_compare(inputs, selection, selected, trial),
     )
+    data_panel.pick_requested_word(_panel_scope(ctx), reading_a.words)
     rail = _render_view_rail(ctx)
     _render_hidden_settings_note(ctx, rail.viz_settings)
     figure = _plan_figure(ctx, rail)
@@ -13001,7 +13176,12 @@ def _render_screen_sizes_note(
     of two screen sizes in one."""
     settings, setup_note = view.settings, view.setup_note
     canvas_a, canvas_b = resolved.canvas_a, resolved.canvas_b
-    if inp.cross_dataset and (settings.x_field, settings.y_field) == ("x", "y"):
+    if (settings.x_field, settings.y_field) != ("x", "y"):
+        return
+    # A caution can come from C or D even when A and B share a dataset.
+    if view.layout == "overlay" and setup_note:
+        st.warning(setup_note, icon=ICONS["warning"])
+    if inp.cross_dataset:
         # The one thing a cross-dataset figure must never be is silent
         # about its own geometry. Each panel is true-to-scale on its *own*
         # monitor, so a box twice the size of the one beside it may be the same
@@ -13023,8 +13203,6 @@ def _render_screen_sizes_note(
                 f"{canvas_a[0]}×{canvas_a[1]}. Positions are compared in screen "
                 "pixels, without rescaling."
             )
-            if setup_note:
-                st.warning(setup_note, icon=ICONS["warning"])
         elif tuple(canvas_a) != tuple(canvas_b):
             st.caption(
                 "Each panel is drawn at its dataset's screen size: "
@@ -13035,15 +13213,11 @@ def _render_screen_sizes_note(
             )
         else:
             st.caption(
-                f"Comparing {active} and {other}, which share "
-                f"a {canvas_a[0]}×{canvas_a[1]} screen."
+                f"Comparing {active} and {other} on "
+                f"{canvas_a[0]}×{canvas_a[1]} canvases."
                 + (f" {setup_note}" if setup_note else "")
             )
-    elif (
-        (settings.x_field, settings.y_field) == ("x", "y")
-        and canvas_b is not None
-        and canvas_b != canvas_a
-    ):
+    elif canvas_b is not None and canvas_b != canvas_a:
         # One dataset, two screen sizes: each panel is drawn to its own screen,
         # and `setup_note` says why an Overlay could not be drawn.
         st.caption(
@@ -13052,6 +13226,8 @@ def _render_screen_sizes_note(
             "Sizes are not comparable across panels."
             + (f" {setup_note}" if setup_note else "")
         )
+    elif view.layout != "overlay" and setup_note:
+        st.caption(setup_note)
 
 
 def _render_comparison_figure(

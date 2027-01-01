@@ -373,7 +373,9 @@ def test_adding_a_dataset_splits_the_groups_by_dataset():
     # most read one, the made-up study's.
     state["cmp_view"] = "Difference word profile"
     at.run()
-    assert any("**Sample data** read none of this text" in i.value for i in at.info)
+    assert any(
+        "No readings of this text in **Sample data**" in i.value for i in at.info
+    )
 
     # The added dataset's own filters narrow its group.
     _filter(at, "reader_group", ["L1"])

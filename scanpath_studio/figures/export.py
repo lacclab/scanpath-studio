@@ -1,8 +1,8 @@
 """Configurable bulk export of figures and tabular data for filtered trials.
 
 This module powers the "Bulk export" button. Users pick which artifacts they
-want per trial (PNG, SVG, JSON plot config, fixations CSV/Parquet, per-word
-measures CSV/Parquet), or each table once with every trial stacked in it
+want per trial (PNG, SVG, a replay video, JSON plot config, fixations
+CSV/Parquet, per-word measures CSV/Parquet), or each table once with every trial stacked in it
 (*Combine all trials into one file*). Everything is packaged into a
 single zip archive with a clean folder structure:
 
@@ -16,6 +16,7 @@ single zip archive with a clean folder structure:
     │  │  │  ├─ fixations.svg
     │  │  │  ├─ saccades.svg
     │  │  │  └─ …                    (one per visible layer)
+    │  │  ├─ replay.mp4              (and/or .gif, optional)
     │  │  ├─ plot_config.json
     │  │  ├─ fixations.csv (and/or .parquet)
     │  │  └─ measures.csv (and/or .parquet)
@@ -101,12 +102,20 @@ from ..shared.session_keys import SELECTION_STATE_KEYS
 from . import chart_axes
 from .export_dictionary import R_IMPORT, CsvDictionary
 from .export_formats import (
+    VIDEO_FORMAT_FIELDS,
     ExportTableFormat,
     TableFileFormat,
     table_files,
 )
 from .export_png import MAX_RGBA_PIXELS, compact_png
-from .export_status import ExportStage, FigureArtifact, StatusCallback, emit_status
+from .export_status import (
+    REPLAY_ARTIFACT,
+    ExportStage,
+    FigureArtifact,
+    SettingsFailure,
+    StatusCallback,
+    emit_status,
+)
 from .figure_fields import accepted
 from .figure_style import (
     DEFAULT_CAPTION_COLOR,
@@ -414,8 +423,8 @@ class ExportOptions:
         include_svg: An SVG of each figure.
         include_pdf: A PDF of each figure.
         include_html: An interactive HTML page of each figure. It needs no
-            browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or
-            Edge.
+            browser to build; PNG, SVG, PDF, TIFF and the videos need Chrome,
+            Chromium or Edge.
         include_plot_config: Each figure's settings file, ``plot_config.json``,
             which reopens the figure in the app.
         include_annotations: The exported trials' annotations, and those on
@@ -475,6 +484,14 @@ class ExportOptions:
             width in mm. ``None`` keeps each figure's own size.
         dpi: The PNG and TIFF resolution at ``width_mm``.
         include_tiff: A TIFF of each figure.
+        include_mp4: An MP4 video of each trial's replay, ``replay.mp4``, as
+            [`animate_scanpath`][scanpath_studio.api.animate_scanpath] builds
+            it. A trial with nothing to replay is listed in ``index.csv`` with
+            the reason.
+        include_gif: The same as an animated GIF.
+        video_scale: The videos' size against their size on screen, 0.5 to 2.
+        video_frame_cap: The most frames drawn for each video, for a faster
+            build. A video lasts as long either way. ``None`` for every frame.
     """
 
     include_png: bool = True
@@ -505,6 +522,10 @@ class ExportOptions:
     width_mm: float | None = None
     dpi: int = DEFAULT_PRINT_DPI
     include_tiff: bool = False
+    include_mp4: bool = False
+    include_gif: bool = False
+    video_scale: float = 1.0
+    video_frame_cap: int | None = None
 
     def metadata_fields_for(self, grain: Grain) -> tuple[str, ...] | None:
         """The fields of the attached ``grain`` table the bundle carries."""
@@ -569,24 +590,31 @@ class ExportOptions:
             return []
         return self.raster_formats() or ["svg"]
 
+    def video_formats(self) -> list[str]:
+        """The formats each trial's replay is written in as a video."""
+        return [fmt for fmt, name in VIDEO_FORMAT_FIELDS.items() if getattr(self, name)]
+
     def needs_figure(self) -> bool:
-        """Whether the export builds each trial's figure at all (combined figure
-        formats, or the per-layer breakdown)."""
+        """Whether the export builds each trial's still figure at all (combined
+        figure formats, or the per-layer breakdown)."""
         return bool(self.figure_formats()) or self.separable_layers
 
     def writes_anything(self) -> bool:
         """Whether the bundle holds any file of the data at all."""
         return (
             self.needs_figure()
+            or bool(self.video_formats())
             or self.include_plot_config
             or self.include_annotations
             or self.any_table()
         )
 
     def needs_kaleido(self) -> bool:
-        """Whether any figure render goes through Kaleido/Chrome (combined raster
-        formats, or per-layer non-HTML formats)."""
-        return bool(self.raster_formats()) or bool(self.layer_formats())
+        """Whether anything goes through Kaleido/Chrome (combined raster
+        formats, per-layer non-HTML formats, or videos)."""
+        return bool(
+            self.raster_formats() or self.layer_formats() or self.video_formats()
+        )
 
 
 @dataclass
@@ -596,13 +624,16 @@ class ExportProgress:
     errors: list[str] = field(default_factory=list)
     # What the build produced, for the summary under it — every file in
     # the zip, and the figure files (combined figures and per-layer files)
-    # written and failed, one per format per trial.
+    # and the videos written and failed, one per format per trial.
+    # `retryable_figures` counts the failed files of either kind.
     files_written: int = 0
     figures_written: int = 0
     figures_failed: int = 0
     trials_skipped: int = 0
     retryable_figures: int = 0
     missing_stimulus_images: int = 0
+    videos_written: int = 0
+    videos_failed: int = 0
 
 
 @dataclass(frozen=True)
@@ -628,21 +659,26 @@ def html_plotlyjs(*, self_contained: bool) -> bool | str:
     return True if self_contained else "cdn"
 
 
-def missing_browser_note(*, static_formats: bool) -> str:
+def missing_browser_note(*, static_formats: bool = False, videos: bool = False) -> str:
     """The bundle's browser prerequisite, when it is unmet, else ``""``.
 
-    The bundle draws PNG, SVG and PDF through Kaleido on the server, which
-    needs Chrome, Chromium or Edge there; the current figure's PNG and SVG are
-    saved by the reader's own browser and need none. Saying so up front keeps a
-    machine without a browser from building a zip of failures. Asked only when
-    ``static_formats`` are picked.
+    The bundle draws PNG, SVG, PDF and videos through Kaleido on the server,
+    which needs Chrome, Chromium or Edge there; the current figure's PNG and SVG
+    are saved by the reader's own browser and need none. Saying so up front keeps
+    a machine without a browser from building a zip of failures. Asked only when
+    ``static_formats`` or ``videos`` are picked.
     """
-    if not static_formats:
+    if not (static_formats or videos):
         return ""
     from .animation_export import chrome_available
 
     if chrome_available():
         return ""
+    if videos:
+        return (
+            "Videos need Chrome, Chromium or Edge on the computer running "
+            "Scanpath Studio, and none was found. Install one to export them."
+        )
     return (
         "PNG, SVG and PDF bundle figures need Chrome, Chromium or Edge on the "
         "computer running Scanpath Studio, and none was found. Pick **HTML**, "
@@ -670,15 +706,23 @@ def summarize_export(progress: ExportProgress, size_bytes: int) -> ExportSummary
     asked = progress.figures_written + progress.figures_failed
     if asked:
         parts.append(f"{progress.figures_written:,} of {plural(asked, 'figure')} made")
-    if progress.figures_failed:
-        parts.append(f"{progress.figures_failed:,} failed")
+    asked_videos = progress.videos_written + progress.videos_failed
+    if asked_videos:
+        parts.append(
+            f"{progress.videos_written:,} of {plural(asked_videos, 'video')} made"
+        )
+    if failed := progress.figures_failed + progress.videos_failed:
+        parts.append(f"{failed:,} failed")
     if progress.trials_skipped:
         parts.append(f"{plural(progress.trials_skipped, 'trial')} skipped (no data)")
     message = " · ".join(parts)
-    if asked and not progress.figures_written:
+    if asked + asked_videos and not progress.figures_written + progress.videos_written:
+        kinds = " or ".join(
+            kind for kind, n in (("figures", asked), ("videos", asked_videos)) if n
+        )
         return ExportSummary(
             "error",
-            f"No figures were made · {message}. The errors are listed below.",
+            f"No {kinds} were made · {message}. The errors are listed below.",
             True,
         )
     if progress.errors:
@@ -949,7 +993,9 @@ def reading_label(
     return render_pattern(pattern, fields) or default
 
 
-def pattern_error(pattern: str, fields: dict[str, Any]) -> str | None:
+def pattern_error(
+    pattern: str, fields: dict[str, Any], *, field_menu: str | None = None
+) -> str | None:
     """A human message naming any unknown placeholder, or ``None`` if valid.
 
     Validated up front (and shown live in the UI) rather than at export time —
@@ -965,6 +1011,8 @@ def pattern_error(pattern: str, fields: dict[str, Any]) -> str | None:
         + (
             f"Available: {', '.join('{' + k + '}' for k in sorted(known))}."
             if len(known) <= 25
+            else f"Open {field_menu} to see all {len(known)} fields."
+            if field_menu
             else f"{len(known)} fields are available; the app's Fields list shows them."
         )
     )
@@ -1434,6 +1482,10 @@ def _write_table(
 
 
 def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) -> None:
+    # A video holds nothing left to compress.
+    if fmt in VIDEO_FORMAT_FIELDS:
+        zf.writestr(path, data, compress_type=zipfile.ZIP_STORED)
+        return
     # PNG already compresses its pixels. Level 3 keeps the additional ZIP pass cheap.
     zf.writestr(path, data, compresslevel=3 if fmt == "png" else None)
 
@@ -1842,7 +1894,10 @@ def _plan_unit(
     requests = (
         []
         if row.get(_UNASSIGNED)
-        else [("figure", fmt) for fmt in options.figure_formats()]
+        else [
+            *(("figure", fmt) for fmt in options.figure_formats()),
+            *((REPLAY_ARTIFACT, fmt) for fmt in options.video_formats()),
+        ]
     )
     if options.include_plot_config and not row.get(_UNASSIGNED):
         requests.append(("plot_config", "json"))
@@ -2004,11 +2059,6 @@ def _print_dimensions(
     }
 
 
-class _SettingsFailure(ValueError):
-    """A figure file the bundle's own settings rule out. A retry keeps those
-    settings, so it would fail the same way and is not offered for this file."""
-
-
 MAX_RASTER_PIXELS = 64_000_000
 
 
@@ -2062,7 +2112,7 @@ def _bundle_image(
     raster = fmt in {"png", "tiff"}
     scale = options.image_scale(fmt, width)
     if raster and width * height * scale**2 > MAX_RASTER_PIXELS:
-        raise _SettingsFailure("Use a smaller raster width or DPI, or export as SVG.")
+        raise SettingsFailure("Use a smaller raster width or DPI, or export as SVG.")
     data = renderer(figure, "png" if fmt == "tiff" else fmt, width, height, scale)
     if fmt == "svg" and mm is not None:
         return size_svg(data, width, height, mm)
@@ -2272,6 +2322,7 @@ class ExportPlan:
     units: int
     figure_files: int
     layer_files: int
+    video_files: int = 0
 
 
 def count_export_units(
@@ -2330,6 +2381,7 @@ def plan_from_counts(trials: int, units: int, options: ExportOptions) -> ExportP
         units=units,
         figure_files=units * len(options.figure_formats()),
         layer_files=units * len(SCANPATH_LAYER_ORDER) * len(options.layer_formats()),
+        video_files=units * len(options.video_formats()),
     )
 
 
@@ -2349,9 +2401,13 @@ def describe_plan(plan: ExportPlan, *, total_trials: int | None = None) -> str:
         parts.append(plural(plan.figure_files, "figure file"))
     if plan.layer_files:
         parts.append(f"up to {plural(plan.layer_files, 'layer file')}")
+    if plan.video_files:
+        parts.append(plural(plan.video_files, "video"))
     if not parts:
         return f"Exports {readings}."
-    return f"Exports {readings}: {' and '.join(parts)}."
+    *others, last = parts
+    listed = f"{', '.join(others)} and {last}" if others else last
+    return f"Exports {readings}: {listed}."
 
 
 def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None:
@@ -2674,12 +2730,16 @@ class _BundlePreview:
                 "Word-measure tables include the recorded stimulus words. Figure text masking applies to figures only."
             )
         settings = self.request.settings
-        if self.options.needs_figure() and (
+        if (self.options.needs_figure() or self.options.video_formats()) and (
             settings.get("show_stimulus_image")
             or settings.get("original_image_screens")
         ):
             self.contents.notes.append(
                 "Figures can include the stimulus image where an image is available and permitted."
+            )
+        if self.options.video_formats():
+            self.contents.notes.append(
+                "A trial with nothing to replay gets no video. The finished index says why."
             )
         if self.options.separable_layers:
             self.contents.notes.append(
@@ -2752,7 +2812,7 @@ def bulk_export(
     ``None``.
 
     ``resume`` is a bundle built earlier from this same request and options:
-    only its failed figure and layer files are drawn again, under the names it
+    only its failed figure, layer and video files are drawn again, under the names it
     gave them, and every other file is copied from it. With none failed it is
     handed back as it is. A reading it holds that the request no longer has
     raises ``ValueError``.
@@ -2852,6 +2912,15 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
         "unless the File naming pattern put them elsewhere (`index.csv` has "
         "every path). A file whose name is already taken in the bundle has "
         "`-2`, `-3` … added to its name.",
+        *(
+            [
+                "- `replay.<format>` in a trial's folder is a video of its "
+                "replay. The `note` column of `index.csv` says when it plays "
+                "estimated fixation start times."
+            ]
+            if options.video_formats()
+            else []
+        ),
         "- A trial shown on several screens adds `screens/screen-001-<id>/` "
         "inside its folder.",
         *(
@@ -3190,7 +3259,7 @@ class _BundleWriter:
                         if entry.get(kind)
                     }
                     and not self.annotations_kept
-                    and self.options.needs_figure()
+                    and (self.options.needs_figure() or self.options.video_formats())
                 ),
                 written=self.written,
                 maps=self.maps,
@@ -3246,12 +3315,20 @@ class _BundleWriter:
         # One warm Kaleido browser for every trial's figure (see _figure_renderer)
         # instead of cold-starting Chrome on each render. HTML needs no browser, so
         # only spin Kaleido up when a raster/vector format was requested (combined
-        # figure or the per-layer breakdown).
+        # figure or the per-layer breakdown) or a video.
         readings = self.planned_readings()
+        native = len(units) if needs_kaleido else 0
+        if native and options.video_formats():
+            # A video draws as many images as many readings do.
+            native = max(native, 2)
         with (
-            _figure_renderer(len(units) if needs_kaleido else 0) as render,
+            _figure_renderer(native) as render,
+            # It builds the still figures ahead. The videos' replays are built
+            # one at a time.
             ThreadPoolExecutor(max_workers=1)
-            if needs_kaleido and len(units) > 1
+            if needs_kaleido
+            and (options.needs_figure() if retry is None else retry.needs_figure())
+            and len(units) > 1
             else nullcontext(None) as worker,
         ):
             for reading, get_figure in _figures_for_readings(
@@ -3381,10 +3458,12 @@ class _BundleWriter:
                 "stimulus_image_upload_uri"
             ):
                 page = resolver(trial_words, trial_fix)
-                if (
-                    page is None
-                    and self.options.needs_figure()
-                    and chart_axes.in_screen_pixels((x_field, y_field))
+                if page is None and (
+                    self.options.video_formats()
+                    or (
+                        self.options.needs_figure()
+                        and chart_axes.in_screen_pixels((x_field, y_field))
+                    )
                 ):
                     self.progress.missing_stimulus_images += 1
             unit_settings.update(
@@ -3395,18 +3474,34 @@ class _BundleWriter:
             # Never retry an app-refused server path in the builder.
             unit_settings["show_stimulus_image"] = False
         if "illustration_reasons" not in settings:
-            reasons = illustration_reasons(
-                {**unit_settings, "x_field": x_field, "y_field": y_field},
-                data_source=settings.get("data_source"),
-                synthetic=bool(settings.get("synthetic_source")),
-                static=True,
-            )
-            unit_settings["illustration_reasons"] = resolve_label_reasons(
-                str(settings.get("illustration_label", "Auto")).title(),
-                reasons,
-            )
+            unit_settings["illustration_reasons"] = self.label_reasons(unit_settings)
 
         return unit_settings
+
+    def label_reasons(
+        self, unit_settings: Mapping[str, Any], *, static: bool = True
+    ) -> list[str]:
+        """What a reading's Illustration label says of its still figure, or
+        of its replay video (``static=False``)."""
+        request = self.request
+        settings = request.settings
+        drawn = {
+            **unit_settings,
+            "x_field": request.x_field,
+            "y_field": request.y_field,
+        }
+        if static:
+            # A video's alone: a still figure has no speed.
+            drawn.pop("playback_speed", None)
+        reasons = illustration_reasons(
+            drawn,
+            data_source=settings.get("data_source"),
+            synthetic=bool(settings.get("synthetic_source")),
+            static=static,
+        )
+        return resolve_label_reasons(
+            str(settings.get("illustration_label", "Auto")).title(), reasons
+        )
 
     def build_figure(self, reading: _ExportReading) -> _BuiltFigure:
         request = self.request
@@ -3457,6 +3552,45 @@ class _BundleWriter:
             raw_gaze=trial_raw_gaze if not trial_raw_gaze.empty else None,
         )
         return fig, render_settings
+
+    def build_replay(self, reading: _ExportReading) -> tuple[_BuiltFigure, str]:
+        """A reading's replay with the settings it was built with, and what
+        its video estimates (:func:`export_video.estimated_times_note`).
+
+        It plays on the recorded screen whatever axes the still figures have."""
+        from .export_video import build_replay, estimated_times_note
+
+        request, unit_settings = self.request, reading.settings
+        words, fixations, raw_gaze = reading.frames
+        played, _connectors = _drift_corrected_for_figure(
+            fixations, words, request.settings
+        )
+        settings = FigureSettings.from_mapping(
+            {
+                name: unit_settings[name]
+                for name in accepted("animation")
+                if name in unit_settings
+            },
+            canvas_width=reading.width,
+            canvas_height=reading.height,
+            base_font_size=int(request.base_font_size),
+            font_family=request.font_family,
+            color_by_line=bool(request.settings.get("color_by_line", False))
+            or played is not fixations,
+            color_categories=self.color_categories,
+            column_labels=self.column_labels,
+        )
+        reasons = (
+            request.settings["illustration_reasons"]
+            if "illustration_reasons" in request.settings
+            else self.label_reasons(unit_settings, static=False)
+        )
+        words = self.figure_table(WORDS, words)
+        fixations = self.figure_table(FIXATIONS, played)
+        fig = build_replay(words, fixations, raw_gaze, settings, reasons or ())
+        return (fig, settings), estimated_times_note(
+            words, fixations, raw_gaze, settings
+        )
 
     def figure_table(self, kind: str, frame: pd.DataFrame) -> pd.DataFrame:
         """A reading's words or fixations as its figure reads them: with their
@@ -3617,6 +3751,7 @@ class _ReadingWriter:
             return
         self.plan()
         self.write_figures(get_figure)
+        self.write_videos()
         if self.options.include_plot_config and not self.reading.row.get(_UNASSIGNED):
             self.write_config()
         self.write_tables()
@@ -3689,8 +3824,11 @@ class _ReadingWriter:
         self, path: str, artifact: str, fmt: str, exc: BaseException
     ) -> None:
         progress = self.bundle.progress
-        progress.figures_failed += 1
-        if not isinstance(exc, _SettingsFailure):
+        if artifact == REPLAY_ARTIFACT:
+            progress.videos_failed += 1
+        else:
+            progress.figures_failed += 1
+        if not isinstance(exc, SettingsFailure):
             progress.retryable_figures += 1
         label = "layer" if artifact == "layers" else f"{fmt.upper()} {artifact}"
         progress.errors.append(f"{self.slug}: {label} export failed ({exc})")
@@ -3757,6 +3895,88 @@ class _ReadingWriter:
             self.write_image(fig, FigureArtifact(), fmt, (out_w, out_h))
         if layer_formats:
             self.write_layers(fig, layer_formats, (out_w, out_h))
+
+    def write_videos(self) -> None:
+        """The reading's replay as a video in each chosen format."""
+        output = FigureArtifact(replay=True)
+        formats = [
+            fmt
+            for fmt in self.options.video_formats()
+            if not self.reading.row.get(_UNASSIGNED)
+            and (self.retry_unit is None or self.retry_unit.wants(output, fmt))
+        ]
+        if not formats:
+            return
+        self.show_video_progress(0.0, "building the replay")
+        try:
+            (fig, settings), note = self.bundle.build_replay(self.reading)
+            annotate_figure(
+                fig,
+                title=self.title,
+                caption=self.caption,
+                **figure_text_style(settings),
+            )
+        except Exception as exc:
+            for fmt in formats:
+                self.record_failure(
+                    self._path(output.path_key, fmt), output.inventory_name, fmt, exc
+                )
+            return
+        for position, fmt in enumerate(formats):
+            self.write_video(fig, fmt, note, position, len(formats))
+
+    def write_video(
+        self, fig: go.Figure, fmt: str, note: str, position: int, count: int
+    ) -> None:
+        """One video file, the ``position``-th of the reading's ``count``."""
+        from .export_video import render_video
+
+        path = self._path(REPLAY_ARTIFACT, fmt)
+
+        def on_frame(done: int, total: int) -> None:
+            # Stop takes effect between two frames.
+            self.bundle.checkpoint()
+            self.show_video_progress(
+                (position + done / total) / count,
+                f"{fmt.upper()} frame {done:,}/{total:,}",
+            )
+
+        def draw(frame: go.Figure, opts: dict[str, Any]) -> bytes:
+            return self.render(
+                frame, opts["format"], opts["width"], opts["height"], opts["scale"]
+            )
+
+        try:
+            data = render_video(
+                fig,
+                fmt,
+                scale=self.options.video_scale,
+                max_frames=self.options.video_frame_cap,
+                draw=draw,
+                on_frame=on_frame,
+            )
+            _write_figure_file(self.bundle.zf, path, data, fmt)
+        except Exception as exc:
+            self.record_failure(path, REPLAY_ARTIFACT, fmt, exc)
+            return
+        self.bundle.record(
+            path, REPLAY_ARTIFACT, "written", self.unit_ids, note, fmt=fmt
+        )
+        self.bundle.progress.videos_written += 1
+
+    def show_video_progress(self, part: float, detail: str) -> None:
+        """Move the bar within this reading: ``part`` of its videos is done."""
+        progress = self.bundle.progress
+        emit_status(
+            self.bundle.status_callback,
+            ExportStage.RASTERIZING,
+            f"Rendering {progress.finished_trials + 1} of {progress.total_trials}…",
+            started_at=self.bundle.started,
+            completed=progress.finished_trials,
+            total=progress.total_trials,
+            part=part,
+            detail=detail,
+        )
 
     def write_layers(
         self, fig: go.Figure, layer_formats: list[str], size: tuple[int, int]

@@ -95,9 +95,10 @@ def make_trend_figure(
     x_label: str | None = None,
     break_gaps: bool = False,
 ) -> go.Figure:
-    """Line+marker trend of ``value`` vs ``x_col`` with a ±SEM shaded band.
+    """Line+marker trend of ``value`` vs ``x_col``, with a ±SEM shaded band
+    where ``df`` has a ``sem`` column.
 
-    ``df`` has columns ``[x_col, "value", "sem"]`` (see
+    ``df`` has columns ``[x_col, "value"]`` and optionally ``"sem"`` (see
     ``aggregation.metric_by_trial_index``). Used by the Per reader and Groups
     subtabs for the trial-index trend. ``x_label`` titles the x axis — the
     caller's name for what ``x_col`` holds (a frame may call it ``x``, which
@@ -118,31 +119,11 @@ def make_trend_figure(
         return fig
     xs = df[x_col].to_numpy()
     ys = df["value"].to_numpy()
-    sem = df["sem"].to_numpy() if "sem" in df.columns else np.zeros(len(xs))
-    runs = gap_runs(xs) if break_gaps else [slice(0, len(xs))]
-    # One closed band per unbroken run, `None`-separated.
-    band_x: list[Any] = []
-    band_y: list[Any] = []
-    for i, run in enumerate(runs):
-        if i:
-            band_x.append(None)
-            band_y.append(None)
-        band_x += [*xs[run], *xs[run][::-1]]
-        band_y += [*(ys[run] + sem[run]), *(ys[run] - sem[run])[::-1]]
+    if "sem" in df.columns:
+        # Drawn first so the line sits on top.
+        runs = gap_runs(xs) if break_gaps else [slice(0, len(xs))]
+        fig.add_trace(_sem_band(xs, ys, df["sem"].to_numpy(), runs))
     line_x, line_y = break_at_gaps(xs, ys) if break_gaps else (xs, ys)
-    # ±SEM band (drawn first so the line sits on top).
-    fig.add_trace(
-        go.Scatter(
-            x=band_x,
-            y=band_y,
-            fill="toself",
-            fillcolor="rgba(31,119,180,0.15)",
-            line=dict(width=0),
-            hoverinfo="skip",
-            showlegend=False,
-            name="±SEM",
-        )
-    )
     fig.add_trace(
         go.Scatter(
             x=line_x,
@@ -167,6 +148,31 @@ def make_trend_figure(
         showlegend=False,
     )
     return fig
+
+
+def _sem_band(
+    xs: np.ndarray, ys: np.ndarray, sem: np.ndarray, runs: list[slice]
+) -> go.Scatter:
+    """The ±SEM band of a trend: one closed shape per unbroken run,
+    ``None``-separated."""
+    band_x: list[Any] = []
+    band_y: list[Any] = []
+    for i, run in enumerate(runs):
+        if i:
+            band_x.append(None)
+            band_y.append(None)
+        band_x += [*xs[run], *xs[run][::-1]]
+        band_y += [*(ys[run] + sem[run]), *(ys[run] - sem[run])[::-1]]
+    return go.Scatter(
+        x=band_x,
+        y=band_y,
+        fill="toself",
+        fillcolor="rgba(31,119,180,0.15)",
+        line=dict(width=0),
+        hoverinfo="skip",
+        showlegend=False,
+        name="±SEM",
+    )
 
 
 def individual_rows(table: pd.DataFrame) -> pd.Series:
@@ -386,15 +392,19 @@ def make_word_matrix_heatmap(
             font_family=font_family,
             base_font_size=base_font_size,
         )
-    matrix = df.pivot_table(
-        index=row_col, columns="word_id", values=value_col, aggfunc="mean"
+    # Retain all-missing columns and rows. Only real word IDs belong on the
+    # axis, each one cell wide even when the IDs are not consecutive.
+    matrix = df.dropna(subset=[row_col, "word_id"]).pivot_table(
+        index=row_col, columns="word_id", values=value_col, aggfunc="mean", dropna=False
     )
     if row_order is not None:
         keep = [r for r in row_order if r in matrix.index]
         matrix = matrix.reindex(keep)
     fig = go.Figure(
         go.Heatmap(
-            z=matrix.to_numpy(),
+            z=matrix.to_numpy(dtype=float, na_value=np.nan),
+            hoverongaps=False,
+            showscale=bool(matrix.notna().any().any()),
             x=[int(c) if float(c).is_integer() else c for c in matrix.columns],
             y=[str(r) for r in matrix.index],
             colorscale=colorscale,
@@ -406,16 +416,24 @@ def make_word_matrix_heatmap(
     )
     n_rows = max(len(matrix.index), 1)
     fig.update_layout(
-        height=height or min(900, max(220, 26 * n_rows + 120)),
+        height=height or min(900, max(270, 26 * n_rows + 120)),
         width=canvas_width,
         autosize=False,
         margin=dict(l=120, r=10, t=50, b=45),
         template="plotly_white",
         font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{measure_label} — {row_label} × word",
-        xaxis=dict(title="Word (reading order)"),
-        yaxis=dict(title=row_label, autorange="reversed"),
+        xaxis=dict(title="Word (reading order)", type="category", showgrid=False),
+        yaxis=dict(
+            title=row_label, type="category", showgrid=False, autorange="reversed"
+        ),
     )
+    if matrix.isna().any().any():
+        fig.update_layout(
+            plot_bgcolor="#d1d5db",
+            title_subtitle_text="Gray cells have no value. Recorded zeros use the color scale.",
+            margin_t=75,
+        )
     return fig
 
 
@@ -507,7 +525,11 @@ def make_word_profile_figure(
             )
         )
     band = f", {spread_label} band" if any(t.fill == "toself" for t in fig.data) else ""
-    if single and "n" in entries[0][1] and entries[0][1]["n"].max() == 1:
+    if (
+        single
+        and {"n", "lo", "hi"} <= set(entries[0][1].columns)
+        and entries[0][1]["n"].max() == 1
+    ):
         band = " · One reader per word · between-reader spread unavailable"
     title = (
         f"{html.escape(subject)}<br><sup>{aggregate.capitalize()} across participants{band}</sup>"

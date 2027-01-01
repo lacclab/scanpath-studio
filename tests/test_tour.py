@@ -491,10 +491,10 @@ class TestUseCaseTutorials:
         assert "tutorial_start_load_inspect" in keys
         assert "tutorial_start_explore_corpus" in keys
         assert [topic.label for topic in at.expander] == [
-            "Take a quick tour",
+            "Take a quick tour · Sample data",
             "Import and check a recording",
-            "Filter and mark trials",
-            "Compare trials",
+            "Filter and mark trials · Full mode",
+            "Compare trials · Full mode",
             "Analyze a corpus",
             "Export or reproduce a figure",
         ]
@@ -502,6 +502,82 @@ class TestUseCaseTutorials:
         assert (
             at.button(key="tutorial_start_explore_corpus").label == "Show me in the app"
         )
+
+    @pytest.mark.parametrize(
+        ("button", "step"),
+        [
+            ("tutorial_start_filter_annotate", 1),
+            ("tutorial_restart_filter_annotate", 0),
+        ],
+    )
+    def test_resume_or_restart_changes_only_the_selected_guide(self, button, step):
+        at = AppTest.from_function(_tutorial_library_app)
+        at.session_state["tutorial_progress"] = {
+            "filter_annotate": 1,
+            "explore_corpus": 2,
+        }
+        at.session_state["tutorial_completed"] = {"compare_readings": True}
+        at.run()
+        _choose_help_entry(at, "help_tutorials")
+        assert not at.exception
+        assert at.expander[2].label == "Filter and mark trials · Step 2 of 3"
+        assert at.expander[3].label == "Compare trials · Completed"
+        assert (
+            at.button(key="tutorial_start_compare_readings").label
+            == "Start again in Full"
+        )
+        assert at.button(key="tutorial_start_filter_annotate").label == "Resume in Full"
+        assert (
+            at.button(key="tutorial_restart_filter_annotate").label == "Restart in Full"
+        )
+        at.button(key=button).click().run()
+        assert not at.exception
+        assert at.session_state["tutorial_progress"] == {
+            "filter_annotate": step,
+            "explore_corpus": 2,
+        }
+        assert at.session_state["tutorial_completed"] == {"compare_readings": True}
+        assert at.session_state["ui_mode"] == "full"
+
+    def test_a_blocked_guide_keeps_its_steps_and_progress_without_an_action(self):
+        def chooser():
+            from scanpath_studio.ui.tour import _tutorial_library_dialog
+
+            _tutorial_library_dialog()
+
+        at = AppTest.from_function(chooser)
+        at.session_state["_tutorial_context"] = {
+            "n_trials": 0,
+            "unfiltered": {"n_trials": 1, "has_fixations": True},
+        }
+        at.session_state["tutorial_progress"] = {"compare_readings": 1}
+        at.run()
+        assert not at.exception
+        compare = next(
+            e for e in at.expander if e.label == "Compare trials · Steps only"
+        )
+        assert not compare.button
+        assert "Widen the trial filters" in compare.caption[0].value
+        assert any("Trial B" in md.value for md in compare.markdown)
+        assert at.session_state["tutorial_progress"] == {"compare_readings": 1}
+
+    def test_about_opens_the_guides_over_the_same_corpus_selection(self):
+        from scanpath_studio.shared.constants import VIEW_CORPUS
+        from tests.conftest import APP_SCRIPT
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+        at.session_state["main_nav"] = VIEW_CORPUS
+        at.session_state["corpus_subtab"] = "Groups"
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.About()
+        at.run()
+        assert not at.exception
+        at.button(key="about_open_guides").click().run()
+        assert not at.exception
+        assert at.session_state["main_nav"] == VIEW_CORPUS
+        assert at.session_state["corpus_subtab"] == "Groups"
+        assert at.query_params["corpus_subtab"] == "Groups"
+        assert at.button(key="tutorial_start_explore_corpus")
+        assert not any(b.key == "about_open_guides" for b in at.button)
 
     def test_cold_start_uses_this_dataset_and_returns_to_the_original_corpus_view(self):
         from pathlib import Path
@@ -534,14 +610,13 @@ class TestUseCaseTutorials:
         assert at.query_params["corpus_subtab"] == "Groups"
         assert at.query_params["embed"] == "true"
 
-    def test_import_visits_the_library_editor_and_overview_then_returns_to_saved_work(
+    def test_import_visits_the_library_editor_and_overview_then_returns_to_the_tab(
         self, experimental_off
     ):
         from scanpath_studio.shared.constants import (
             DATA_CURRENT,
             DATA_INSPECTION_KEY,
             DATA_LIBRARY,
-            DATA_STORAGE,
             DATA_WORKSPACE_KEY,
             DATASET_EDITOR_OPEN_KEY,
         )
@@ -549,10 +624,10 @@ class TestUseCaseTutorials:
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["ui"] = "essentials"
-        pin_data_view(at, section=DATA_STORAGE)
+        pin_data_view(at, section=DATA_LIBRARY)
         at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
         at.run()
-        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_STORAGE
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         at.button(key="tutorial_start_load_inspect").click().run()
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         at.button(key="tutorial_next").click().run()
@@ -567,7 +642,7 @@ class TestUseCaseTutorials:
         assert DATASET_EDITOR_OPEN_KEY not in at.session_state
         at.button(key="tutorial_done").click().run()
         assert not at.exception, at.exception
-        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_STORAGE
+        assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         assert at.session_state["ui_mode"] == "essentials"
 
     @pytest.mark.parametrize(

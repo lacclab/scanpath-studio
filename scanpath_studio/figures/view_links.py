@@ -39,16 +39,21 @@ from ..shared.constants import (
 )
 from ..shared.link_names import RENAMED_OPTIONS
 from ..shared.session_keys import (
+    COMPARE_EXTRA_PARAMS,
+    COMPARE_PARAM,
     FIXATION_FLAG_TAGS,
     LEGEND_PARAMS,
     PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
+    PARAM_LINK_DEFAULTS,
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
     REPLAY_FIXATIONS_PARAM,
+    URL_OPTIONAL_PARAMS,
 )
+from .compared_readings import parse_compare_value
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
@@ -62,7 +67,7 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     background_state,
 )
-from .settings_kinds import LINK_FIELDS
+from .settings_kinds import LINK_FIELDS, LINK_PARAMS
 from .view_request import LINK_ALIASES, ViewRequest, encode_link
 
 #: The host a link names: the app on this computer.
@@ -297,7 +302,7 @@ UNLINKABLE_OPTIONS = {
             "stimulus_image_size_b",
             "stimulus_image_origin_b",
         ),
-        "a comparison's; a link from a script opens one reading",
+        "a comparison's; use the comparison parameters from Share in link_params",
     ),
 }
 
@@ -498,7 +503,6 @@ def _check_link_values(params: Mapping[str, str]) -> None:
     """Refuse a value the app would ignore or clamp when it reads the link."""
     from .settings_kinds import (
         BOUNDS,
-        LINK_PARAMS,
         MAX_LINK_VALUE_CHARS,
         read_link_value,
     )
@@ -521,6 +525,46 @@ def _check_link_values(params: Mapping[str, str]) -> None:
         if clamped != value:
             lo, hi = BOUNDS[state_key]
             raise ValueError(f"{name}={raw} is outside the app's range {lo}–{hi}.")
+
+
+# Share's additional parameters, under the current spellings. The dataset,
+# primary reading, replay and Match have their own arguments. Neither a URL
+# nor arbitrary app query parameters belong here.
+EXTRA_LINK_PARAMS = {
+    LINK_ALIASES.get(key, key): key
+    for key in LINK_PARAMS.keys() | URL_OPTIONAL_PARAMS
+    if key not in (PARAM_MATCH, PARAM_MATCH_VIEW, PARAM_DATASET, PARAM_CORPUS)
+}
+
+
+def checked_link_params(values: Mapping[str, str] | None) -> dict[str, str]:
+    """Read the unescaped parameters written by Share → Code."""
+    if values is None:
+        return {}
+    if not isinstance(values, Mapping):
+        raise TypeError("link_params must map Share parameter names to strings.")
+    params: dict[str, str] = {}
+    for name, text in values.items():
+        if name not in EXTRA_LINK_PARAMS:
+            raise ValueError(f"Unknown or reserved Share parameter {name!r}.")
+        if not isinstance(text, str):
+            raise TypeError(f"link_params[{name!r}] must be a string.")
+        key = EXTRA_LINK_PARAMS[name]
+        if (gate := GATED_URL_PARAMS.get(key)) is not None and not gate():
+            if PARAM_LINK_DEFAULTS in values:
+                # As on the incoming link, leave disabled settings alone.
+                continue
+            raise ValueError(f"{name} is not enabled.")
+        params[key] = text
+    for key in (
+        COMPARE_PARAM,
+        *(side["trial"] for side in COMPARE_EXTRA_PARAMS.values()),
+    ):
+        if key in params and parse_compare_value(params[key]) is None:
+            raise ValueError(
+                f"{key} needs a participant and trial, as PARTICIPANT:TRIAL."
+            )
+    return params
 
 
 @dataclass(frozen=True)
@@ -572,13 +616,20 @@ def _match_params(match: str | None, match_view: str | None) -> dict[str, str]:
 
 
 def _view_chrome(
+    *,
     match: str | None,
     match_columns: int | None,
+    match_selected: bool | None,
     trial_summary_fields: Sequence[str] | None,
 ) -> dict[str, object]:
     """The session keys a link sets for the page around the figure: the
-    Comparisons grid's columns and the trial summary's fields."""
-    from ..shared.session_keys import MULTI_N_COLS, TRIAL_SUMMARY_FIELDS
+    Comparisons grid's columns and its selected trial, and the trial summary's
+    fields."""
+    from ..shared.session_keys import (
+        MULTI_N_COLS,
+        MULTI_SHOW_SELECTED,
+        TRIAL_SUMMARY_FIELDS,
+    )
 
     chrome: dict[str, object] = {}
     if match_columns is not None:
@@ -587,6 +638,12 @@ def _view_chrome(
         if match is None:
             raise ValueError("match_columns= lays out a match=: pass match= too.")
         chrome[MULTI_N_COLS] = match_columns
+    if match_selected is not None:
+        if not isinstance(match_selected, bool):
+            raise TypeError("match_selected is True or False.")
+        if match is None:
+            raise ValueError("match_selected= lays out a match=: pass match= too.")
+        chrome[MULTI_SHOW_SELECTED] = match_selected
     if trial_summary_fields is not None:
         if isinstance(trial_summary_fields, str) or not all(
             isinstance(name, str) for name in trial_summary_fields
@@ -596,6 +653,27 @@ def _view_chrome(
     return chrome
 
 
+def _merge_settings(
+    shared: Mapping[str, str] | None, settings: Mapping[str, str]
+) -> dict[str, str]:
+    """Give explicit options precedence over the parameters from Share."""
+    # A fields list has two spellings. An explicit empty list or a name
+    # with a comma uses JSON and must displace the plain spelling too.
+    overridden = {LINK_PARAMS[key] for key in settings if key in LINK_PARAMS}
+    params: dict[str, str] = {
+        key: value
+        for key, value in (shared or {}).items()
+        if LINK_PARAMS.get(key) not in overridden
+    }
+    params.update(settings)
+    # For versioned Share links the app validates each field as it opens
+    # the view. A caption over the limit, for example, earns a warning
+    # without preventing the other settings and readings from opening.
+    if PARAM_LINK_DEFAULTS not in params:
+        _check_link_values(params)
+    return params
+
+
 def link_query(
     view: ViewRequest,
     source: LinkSource,
@@ -603,19 +681,20 @@ def link_query(
     match: str | None = None,
     match_view: str | None = None,
     match_columns: int | None = None,
+    match_selected: bool | None = None,
     trial_summary_fields: Sequence[str] | None = None,
+    shared: Mapping[str, str] | None = None,
     aliases: Mapping[str, str] | None = None,
 ) -> str:
     """The query string of a link to ``dataset``'s reading, URL-encoded, no ``?``.
 
-    The params are the ones 🔗 Share → Link writes for the same view, but only
-    for the settings given (Share also names the version of the defaults behind
-    the rest, `link_defaults`): the
+    Start with any additional Share settings from `checked_link_params`.
+    The explicit arguments then set the
     dataset by name (with its share ID and the digest of its tables, when
     given; a dataset the app has itself by its ``?source=``, see
     `builtin_source_params`), the reading, the Comparisons subtab's *Match
-    field* when ``match`` names one (and the grid's ``match_columns``), the
-    trial summary's fields, then the figure settings.
+    field* when ``match`` names one (and the grid's ``match_columns`` and
+    ``match_selected``), the trial summary's fields, then the figure settings.
     """
 
     params = source.params(aliases)
@@ -628,13 +707,17 @@ def link_query(
             raise ValueError("A screen belongs to a trial: pass trial= with screen=.")
         params["screen"] = view.screen
     params.update(_match_params(match, match_view))
-    chrome = _view_chrome(match, match_columns, trial_summary_fields)
+    chrome = _view_chrome(
+        match=match,
+        match_columns=match_columns,
+        match_selected=match_selected,
+        trial_summary_fields=trial_summary_fields,
+    )
     settings = {
         **settings_params(chrome),
         **settings_params(options_state(view.settings)),
     }
-    _check_link_values(settings)
-    params.update(settings)
+    params.update(_merge_settings(shared, settings))
     if view.eye:
         params.update(settings_params({"single_eye": view.eye}))
     if view.mode.animates:
@@ -642,7 +725,7 @@ def link_query(
         # A linked replay draws fixations unless it says not to, as Share
         # writes it (`_build_share_query`).
         if params.get("show_fixations") == "0":
-            params[REPLAY_FIXATIONS_PARAM] = "0"
+            params.setdefault(REPLAY_FIXATIONS_PARAM, "0")
     return encode_link(params)
 
 
@@ -770,6 +853,26 @@ def settings_params(state: Mapping[Any, Any]) -> dict[str, str]:
     return params
 
 
+_FIELD_BY_KEY = {field.state_key: field for field in LINK_FIELDS}
+
+
+def option_params(name: str, value: object) -> dict[str, str]:
+    """The link parameters one editable keyword writes, in current spelling.
+
+    Share → Code checks every keyword separately. Look up its few fields
+    directly instead of sweeping all the settings for every keyword.
+    """
+    state = options_state({name: value})
+    params: dict[str, str] = {}
+    if name == "legend_layout":
+        _legend_query(params, state)
+    for key, setting in state.items():
+        if (field := _FIELD_BY_KEY.get(key)) and (encoded := field.encode(setting)):
+            param, text = encoded
+            params[LINK_ALIASES.get(param, param)] = text
+    return params
+
+
 def corpus_slugs(registry: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
     """Only emit identifiers that uniquely name one corpus."""
     claimed: dict[str, list[Any]] = {}
@@ -814,12 +917,16 @@ def builtin_source_params(
     return None
 
 
-def reading_id(value: object) -> str:
+def reading_id(value: object, *, from_share: bool = False) -> str:
     """An ID as the app spells it (`data.stable_id`): ``101.0`` is ``"101"``."""
     import pandas as pd
 
     from ..dataio.data import stable_id
 
+    # Share already normalized the whole column. "1" and "1.0" in the
+    # same text column may name different readings.
+    if from_share and isinstance(value, str):
+        return value
     return "" if value in (None, "") else str(stable_id(pd.Series([value])).iloc[0])
 
 

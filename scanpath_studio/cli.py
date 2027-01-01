@@ -43,6 +43,7 @@ from .dataio import column_names as _cn
 from .dataio.corpora import CORPORA
 from .dataio.corpus_spec import NamedReadings, PublicCorpus
 from .dataio.data_fields import column_fields
+from .dataio.experimental_setup import Provenance
 from .dataio.multipart import DatasetCanvas
 from .dataio.selection import read_names
 from .figures.code_snippet import (
@@ -53,13 +54,19 @@ from .figures.code_snippet import (
     field_flag,
     option_flags,
     source_canvas,
+    source_screen_provenance,
 )
 from .figures.compared_readings import (
     ComparedReading,
     ReadingFiles,
     parse_compare_value,
 )
-from .figures.export_formats import FORMAT_FIELDS, TABLE_FIELDS, TABLE_FORMATS
+from .figures.export_formats import (
+    FORMAT_FIELDS,
+    TABLE_FIELDS,
+    TABLE_FORMATS,
+    VIDEO_SCALE_BOUNDS,
+)
 from .figures.figure_defaults import expand_palette, figure_options, resolve_palette
 from .figures.figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figures.figure_fields import (
@@ -1488,6 +1495,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
     _add_field_flags(
         viz, "saccade_color", "saccade_style", "saccade_width", "saccade_arrow_size"
     )
+    _add_field_flag(viz, "saccade_arrow_position")
     _add_field_flag(viz, "saccade_color_mode")
     viz.add_argument(
         "--saccade-color-by-type",
@@ -2011,7 +2019,7 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         type=_field_type("playback_speed"),
         default=1.0,
         metavar="X",
-        help="Animation speed multiplier for --animate (default: 1.0 = real time).",
+        help="The replay's speed multiplier (default: 1.0 = real time).",
     )
     _add_switch(
         viz, "autoplay", "Start the replay when its HTML file opens.", default=True
@@ -2029,6 +2037,9 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "gaze_spotlight",
+        "spotlight_size",
+        "spotlight_shade",
         "estimate_onsets",
         "fixation_gap_ms",
         "anim_grid_step_ms",
@@ -3093,7 +3104,7 @@ def _compare_animation_frames(
     args: argparse.Namespace,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    canvas: tuple[Any, ...] | None,
+    setup: SetupSnapshot | None,
 ) -> dict[str, Any]:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
@@ -3121,7 +3132,7 @@ def _compare_animation_frames(
     if cross_dataset:
         frames.update(
             dataset_b=args.compare_dataset_name,
-            setup=_compare_setup_snapshot(canvas),
+            setup=setup,
             setup_b=_compare_setup_snapshot(
                 _parse_canvas(args.compare_canvas, "--compare-canvas")
             ),
@@ -3185,18 +3196,20 @@ def _ab_screen_hint(args: argparse.Namespace, canvas: tuple[Any, ...] | None) ->
     return ""
 
 
-def _compare_setup_snapshot(canvas: tuple[Any, ...] | None) -> SetupSnapshot | None:
-    """A `SetupSnapshot` for a canvas the caller stated, or ``None`` if silent.
+def _compare_setup_snapshot(
+    canvas: tuple[Any, ...] | None, provenance: Provenance = Provenance.MEASURED
+) -> SetupSnapshot | None:
+    """The caller's stated screen or a corpus default with its provenance.
 
     ``None`` lets `api.compare_scanpaths` and `api.animate_scanpath` infer the
-    screen from the data, which is the right default — inventing a canvas here
-    would be a claim the caller never made. A stated canvas is a known screen:
-    ``MEASURED``.
+    screen from the data when neither states it.
     """
     from .dataio.experimental_setup import SetupSnapshot
 
-    return (
-        None if isinstance(canvas, DatasetCanvas) else SetupSnapshot.from_canvas(canvas)
+    if canvas is None or isinstance(canvas, DatasetCanvas):
+        return None
+    return SetupSnapshot(
+        canvas_width=canvas[0], canvas_height=canvas[1], screen_provenance=provenance
     )
 
 
@@ -3529,6 +3542,7 @@ def _print_reproduction_code(
     overrides: dict[str, Any],
     *,
     canvas: tuple[Any, ...] | None,
+    screen_provenance: Provenance,
     participant: str,
     trial: str,
     raw_gaze: bool = False,
@@ -3545,6 +3559,8 @@ def _print_reproduction_code(
 
     settings = _snippet_settings(args, mode, overrides, raw_gaze=raw_gaze)
     compare = _snippet_comparison(args, raw_gaze=raw_gaze) if mode.compares else None
+    if compare:
+        compare = replace(compare, primary_screen_provenance=screen_provenance)
     state = cs.ViewRequest(
         mode=mode,
         settings=settings,
@@ -4190,12 +4206,13 @@ def _named_readings(args: argparse.Namespace) -> NamedReadings:
 
 def _render_corpus(args: argparse.Namespace, *, corpus: PublicCorpus) -> _RenderTables:
     options = _corpus_flags(args, corpus)
+    if corpus.downloads(options):
+        options["download"] = True
     narrowed = corpus.narrow(_named_readings(args)) if corpus.narrow else {}
     try:
         data = corpus.load(
             getattr(args, corpus.key),
             **{**narrowed, **options},
-            download=corpus.downloads(options),
             names="canonical",
         )
     except (ValueError, FileNotFoundError, OSError) as exc:
@@ -4290,7 +4307,7 @@ _RENDER_SOURCES = (
 
 
 def _load_render_tables(
-    args: argparse.Namespace,
+    run: _RenderRun,
     word_schema: dict[str, Any] | None,
     fixation_schema: dict[str, Any] | None,
 ) -> _RenderTables:
@@ -4305,9 +4322,10 @@ def _load_render_tables(
     message, never a traceback.
     """
     for flag, load in _RENDER_SOURCES:
-        if getattr(args, flag):
-            return load(args)
-    return _render_own_tables(args, word_schema, fixation_schema)
+        if getattr(run.args, flag):
+            run.screen_provenance = source_screen_provenance(flag, run.canvas)
+            return load(run.args)
+    return _render_own_tables(run.args, word_schema, fixation_schema)
 
 
 @dataclass(kw_only=True)
@@ -4330,6 +4348,7 @@ class _RenderRun:
     #: The screen the figure is drawn on: ``--canvas``, else the source's, else
     #: the saved view's.
     canvas: tuple[Any, ...] | None = None
+    screen_provenance: Provenance = Provenance.MEASURED
     words: pd.DataFrame = field(default_factory=pd.DataFrame)
     fixations: pd.DataFrame = field(default_factory=pd.DataFrame)
     raw_gaze: pd.DataFrame | None = None
@@ -4359,6 +4378,7 @@ def render(argv: list[str]) -> None:
             run.mode,
             overrides,
             canvas=run.canvas,
+            screen_provenance=run.screen_provenance,
             participant=run.participant,
             trial=run.trial,
             raw_gaze=run.raw_gaze is not None,
@@ -4670,6 +4690,7 @@ def _check_render_drawing(
         mode.animates
         and args.show_fixations is False
         and args.show_saccades is False
+        and not (args.gaze_spotlight or args.highlight_current_word)
         and not (
             args.show_raw_gaze is not False
             and (_any_raw_gaze(args) or args.compare_raw_gaze)
@@ -4704,7 +4725,7 @@ def _load_render_input(
 
     args = run.args
     words, fixations, column_names, source_screen = _load_render_tables(
-        args, word_schema, fixation_schema
+        run, word_schema, fixation_schema
     )
     run.canvas = run.canvas or source_screen
 
@@ -4851,6 +4872,7 @@ def _apply_saved_view(run: _RenderRun) -> None:
             saved_view = saved_view.resolve(run.words, run.fixations, run.raw_gaze)
             if args.canvas is None and saved_view.canvas:
                 run.canvas = saved_view.canvas
+                run.screen_provenance = Provenance.MEASURED
     except (ValueError, TypeError, KeyError) as exc:
         run.parser.error(f"--settings: {exc}")
     run.saved_view = saved_view
@@ -5240,11 +5262,15 @@ def _add_co_replay_kwargs(
     from . import api
 
     args = run.args
+    setup = _compare_setup_snapshot(run.canvas, run.screen_provenance)
     anim_kwargs.update(
-        _compare_animation_frames(api, args, run.words, run.fixations, run.canvas)
+        _compare_animation_frames(api, args, run.words, run.fixations, setup)
     )
-    if isinstance(common["canvas_size"], DatasetCanvas):
-        anim_kwargs.setdefault("setup", _compare_setup_snapshot(run.canvas))
+    if (
+        isinstance(common["canvas_size"], DatasetCanvas)
+        or run.screen_provenance is Provenance.ASSUMED
+    ):
+        anim_kwargs.setdefault("setup", setup)
     anim_kwargs["compare_stimulus"] = args.compare_stimulus
     if args.compare_extras:
         anim_kwargs["extra_scanpaths"] = _extra_scanpaths(args)
@@ -5286,7 +5312,7 @@ def _render_comparison(
             illustration_label=args.illustration_label,
             compare_stimulus=args.compare_stimulus,
             labels=_compare_labels(args),
-            setup=_compare_setup_snapshot(run.canvas),
+            setup=_compare_setup_snapshot(run.canvas, run.screen_provenance),
             setup_b=_compare_setup_snapshot(
                 _parse_canvas(args.compare_canvas, "--compare-canvas")
             ),
@@ -5725,7 +5751,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
             help=f"The {grain} metadata table used by the recipe's filters.",
         )
     parser.add_argument(
-        "--annotations", help="Annotations JSON used for favorites or tag filters."
+        "--annotations", help="Annotations JSON used for star or tag filters."
     )
     parser.add_argument(
         "-o", "--output", required=True, help="Where to write the reproduced CSV."
@@ -6001,7 +6027,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--overview-spread",
         choices=["range", "sd", "none"],
         help="Draw the observed range (lo and hi), mean ± one standard deviation "
-        "(sd), or the values alone (none), such as each text's number of words.",
+        "(sd), or the values alone (none), such as means without their spread or "
+        "each text's number of words.",
     )
     parser.add_argument(
         "-o",
@@ -6742,6 +6769,14 @@ _OPEN_SKIPPED_FLAGS = frozenset(
 )
 
 
+def _link_param(value: str) -> tuple[str, str]:
+    """One Share parameter, with any further equals signs in its value."""
+    name, sep, text = value.partition("=")
+    if not sep or not name:
+        raise argparse.ArgumentTypeError("expected NAME=VALUE")
+    return name, text
+
+
 def _open_parser() -> argparse.ArgumentParser:
     """The `open` parser: the reading, and `render`'s figure flags as they are.
 
@@ -6771,6 +6806,15 @@ def _open_parser() -> argparse.ArgumentParser:
         "--animate", action="store_true", help="Open the replay of the reading."
     )
     parser.add_argument(
+        "--link-param",
+        metavar="NAME=VALUE",
+        type=_link_param,
+        action="append",
+        help="An additional Share link parameter, e.g. --link-param compare=p08:t12 "
+        "for a second scanpath. Repeat for other parameters. Use plain text "
+        "without URL encoding.",
+    )
+    parser.add_argument(
         "--match",
         metavar="FIELD",
         help="Open the Comparisons subtab with this Match field: a column as the "
@@ -6788,6 +6832,13 @@ def _open_parser() -> argparse.ArgumentParser:
         type=int,
         metavar="N",
         help="Panels per row in the Comparisons grid for --match, 1 to 4.",
+    )
+    parser.add_argument(
+        "--match-selected",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Draw the selected trial as the first panel of the Comparisons grid "
+        "for --match, before the trials that match it (off by default).",
     )
     summary = parser.add_mutually_exclusive_group()
     summary.add_argument(
@@ -6899,7 +6950,9 @@ def open_link(argv: list[str]) -> None:
             match=args.match,
             match_view=args.match_view,
             match_columns=args.match_columns,
+            match_selected=args.match_selected,
             trial_summary_fields=args.trial_summary_fields,
+            link_params=dict(args.link_param) if args.link_param else None,
             eye=args.eye,
             **options,
         )
@@ -6929,11 +6982,12 @@ def open_link(argv: list[str]) -> None:
 def _refuse_open_flags(parser: argparse.ArgumentParser, argv: list[str]) -> None:
     """Refuse the flags a link has no use for: the removed ``--compare-with``
     and `render`'s own."""
-    given = [word.split("=")[0] for word in argv if word.startswith("-")]
+    options = argv[: argv.index("--")] if "--" in argv else argv
+    given = [word.split("=")[0] for word in options if word.startswith("-")]
     if "--compare-with" in given:
         parser.error(
-            "--compare-with is gone, and a link has no scanpath B; render names "
-            "B with --compare-participant ID --compare-trial ID."
+            "--compare-with is gone. Use --link-param compare=PARTICIPANT:TRIAL "
+            "for scanpath B."
         )
     render_only = parser.get_default("_render_only")
     refused = [flag for flag in given if flag in render_only]
@@ -7005,36 +7059,21 @@ _EXPORT_INPUT_FLAGS = (
     "font_size",
     "font_family",
 )
-#: render's figure flags `export` has no use for: a replay's, one file's size
-#: and text (a bundle has its own), the stimulus image given as a file, and
-#: the experimental drift correction, which the bundle takes from the app's
-#: panel alone.
+#: render's figure flags `export` has no use for: an HTML replay's autoplay, one
+#: file's size and text (a bundle has its own), the stimulus image given as a
+#: file, and the experimental drift correction, which the bundle takes from the
+#: app's panel alone.
 _EXPORT_SKIPPED_FLAGS = frozenset(
     {
-        "anim_grid_step_ms",
-        "anim_max_frames",
         "autoplay",
         "caption",
         "compact_png",
         "dpi",
         "drift_connectors",
         "drift_correction",
-        "fade_fixations",
-        "fade_opacity",
         "fixation_index_range",
-        "estimate_onsets",
-        "fixation_gap_ms",
-        "gaze_history",
-        "gaze_trail_ms",
         *SELECTION_STATE_KEYS,
-        "gaze_hold",
-        "gaze_fade",
-        "frame_cap",
-        "grow_fixations",
-        "grow_start",
         "height",
-        "highlight_current_word",
-        "playback_speed",
         "print_code",
         "print_code_explicit",
         "proof_width_mm",
@@ -7044,8 +7083,6 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "stimulus_image_origin",
         "stimulus_image_size",
         "title",
-        "trail_fixations",
-        "trail_length",
         "width",
         "width_in",
         "width_mm",
@@ -7077,10 +7114,11 @@ def _export_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio export",
         allow_abbrev=False,
-        description="Write many trials' figures and tables into one ZIP, the "
-        "bundle the app's Export → Export bundle builds. Same as "
-        "api.export_bundle. HTML figures need nothing else; PNG, SVG, PDF and "
-        "TIFF need Chrome, Chromium or Edge, or run `plotly_get_chrome -y` once.",
+        description="Write many trials' figures, replay videos and tables into "
+        "one ZIP, the bundle the app's Export → Export bundle builds. Same as "
+        "api.export_bundle. HTML figures need nothing else; PNG, SVG, PDF, TIFF, "
+        "MP4 and GIF need Chrome, Chromium or Edge, or run `plotly_get_chrome -y` "
+        "once.",
     )
     _export_bundle_flags(parser)
     src = parser.add_argument_group(
@@ -7154,8 +7192,10 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         "--formats",
         default="png,svg",
         metavar="LIST",
-        help="The figure formats, comma-separated: png, tiff, svg, pdf, html, or "
-        "none (default: png,svg).",
+        help="The file formats of each trial's figure (png, tiff, svg, pdf, html) "
+        "and of a video of its replay (mp4, gif), comma-separated, or none "
+        "(default: png,svg). The replay takes render's --animate flags, such as "
+        "--playback-speed and --trail-fixations.",
     )
     parser.add_argument(
         "--tables",
@@ -7269,6 +7309,15 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Embed the plotting library in each HTML figure, so it opens "
         "offline (about 4.8 MB more each).",
+    )
+    size.add_argument(
+        "--video-scale",
+        type=_bounded(float, *VIDEO_SCALE_BOUNDS),
+        default=defaults.video_scale,
+        metavar="X",
+        help="The MP4 and GIF size against the replay's size on screen, "
+        f"{VIDEO_SCALE_BOUNDS[0]:g} to {VIDEO_SCALE_BOUNDS[1]:g} "
+        f"(default: {defaults.video_scale:g}).",
     )
     code = parser.add_argument_group("code")
     code.add_argument(
@@ -7392,6 +7441,8 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         compact_png=args.compact_png,
         width_mm=args.width_mm,
         dpi=args.dpi,
+        video_scale=args.video_scale,
+        video_frame_cap=args.frame_cap,
     )
 
 
@@ -7583,8 +7634,8 @@ def export(argv: list[str]) -> None:
             if flag in _EXPORT_RENAMED_FLAGS
         ]
         parser.error(
-            f"{', '.join(refused)}: render's, not export's. A bundle holds still "
-            "figures and names its own files, titles and sizes"
+            f"{', '.join(refused)}: render's, not export's. A bundle draws one "
+            "trial at a time and names its own files, titles and sizes"
             + (f"; use {', '.join(hints)}." if hints else ".")
         )
     args = parser.parse_args(argv)
@@ -7632,7 +7683,9 @@ def export(argv: list[str]) -> None:
                 annotations=args.annotations,
                 illustration=args.illustration,
                 illustration_label=str(args.illustration_label or "auto").lower(),
+                playback_speed=args.playback_speed,
                 **_figure_overrides(args),
+                **_animation_only(args),
             )
         except (TypeError, ValueError, OSError, api._BundleFailureWarning) as exc:
             raise SystemExit(str(exc)) from exc
@@ -7659,9 +7712,11 @@ def _print_bundle_code(
         **figure_options("static"),
         "show_raw_gaze": shows_samples,
         **expand_palette(_figure_overrides(args)),
+        **_animation_only(args),
     }
     state = cs.ViewRequest(
         settings=settings,
+        playback_speed=args.playback_speed,
         canvas=_parse_canvas(args.canvas) or _setup_canvas(args),
         base_font_size=args.font_size or 16,
         font_family=args.font_family or "",
@@ -7698,7 +7753,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
-        description="Read or write the favorites, tags, notes and flagged "
+        description="Read or write the stars, tags, notes and flagged "
         "fixations and words saved on a "
         "dataset, one you added or a built-in or public one such as 'Sample "
         "data', without opening the app. Same as "
@@ -7738,10 +7793,10 @@ def _annotations_parser() -> argparse.ArgumentParser:
         help="save annotations from a file on a dataset",
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
-        "screen_id, and any of favorite, tags (separated by ';') and note. A "
+        "screen_id, and any of star, tags (separated by ';') and note. A "
         ".csv with a fixation_id column (and optional eye), or else a word_id "
         "one, annotates those fixations or words, with flagged and tags. Tags are "
-        "added to the ones already there, and a favorite, note or flag given "
+        "added to the ones already there, and a star, note or flag given "
         "replaces its own. What the dataset does not have is listed and "
         "left out. An app already open shows them once its tab is reloaded.",
     )
@@ -7902,7 +7957,7 @@ def _count(n: int, noun: str) -> str:
 def cache(argv: list[str]) -> None:
     """Inspect or clear the on-device recovery cache.
 
-    The terminal counterpart of the app's 🗂️ Data Management → *Saved work*
+    The terminal counterpart of the app's 🗂️ Data Management → *Dataset library*
     section, so the storage a local run creates can be found, measured and deleted without
     launching the app (or after closing it).
     """
@@ -8493,7 +8548,7 @@ _COMMANDS: tuple[_Command, ...] = (
         run=lambda argv: annotations(argv),
         usage="""\
   scanpath-studio annotations export|import NAME …
-                                   read or write a dataset's favorites, tags
+                                   read or write a dataset's stars, tags
                                    and notes""",
     ),
     _Command(

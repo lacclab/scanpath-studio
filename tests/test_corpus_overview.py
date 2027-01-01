@@ -134,6 +134,10 @@ def test_unmapped_trial_numbers_and_nullable_empty_readings():
     at.selectbox(key=editor_key(at, "corpus_inspect_participant")).select("b").run()
     assert not at.exception
     assert any("no recorded values for this measure" in c.value for c in at.caption)
+    at.session_state["words"] = words.iloc[1:]
+    at.run()
+    assert not at.exception
+    assert any("change the trial filters" in note.value for note in at.info)
     # A mapped Text ID can legitimately equal a trial ID. Only that reader
     # belongs to text 1, even though the generated ID has the same spelling.
     mixed = words.assign(**{data.TEXT_ID_MAPPED: [True, False]})
@@ -281,6 +285,9 @@ def _assert_overview_recipe_replays(captured, tmp_path, group, spread):
     if spread == "SD":
         np.testing.assert_allclose(fig.data[0].error_x.array, summary["sd"])
         np.testing.assert_allclose(fig.data[0].error_x.arrayminus, summary["sd"])
+    elif spread == "None":
+        assert fig.data[0].error_x.array is None
+        assert not {"lo", "hi", "sd"} & set(summary)
     else:
         assert {"lo", "hi"} <= set(summary)
     recipe["analysis"]["aggregation"] = "median"
@@ -289,7 +296,7 @@ def _assert_overview_recipe_replays(captured, tmp_path, group, spread):
 
 
 @pytest.mark.parametrize("group", ["Text", "Participant"])
-@pytest.mark.parametrize("spread", ["Range", "SD"])
+@pytest.mark.parametrize("spread", ["Range", "SD", "None"])
 def test_filtered_overview_replays_and_opens_selected_profile(
     group, spread, tmp_path, monkeypatch
 ):

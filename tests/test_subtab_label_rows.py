@@ -95,19 +95,44 @@ class TestConvertedFields:
         assert note.proto.label_visibility.value == COLLAPSED
 
         add_tag = at.text_input(key="annotrial_newtag_" + _SLUG)
-        assert add_tag.placeholder == "Add a new tag"
+        assert add_tag.placeholder == "Type a tag and press Enter"
+        assert "Review" in tags.options
+        add_tag.set_value("Check timing").run()
+        tags = at.multiselect(key="annotrial_tags_" + _SLUG)
+        assert not tags.disabled
+        assert tags.value == ["Check timing"]
+        assert at.text_input(key="annotrial_newtag_" + _SLUG).value == ""
         assert add_tag.proto.label_visibility.value == COLLAPSED
 
         rendered = _labels(at)
         assert any(">Tags</span>" in label for label in rendered)
         assert any(">Notes</span>" in label for label in rendered)
 
+    def test_annotation_scope_identifies_the_target_before_editing(self):
+        def app():
+            from scanpath_studio.ui.annotations_ui import render_trial_annotations
+
+            render_trial_annotations("p1", "t1", screen_id="Title", bare=True)
+
+        at = AppTest.from_function(app).run()
+        assert not at.exception
+        assert any(
+            "Participant **p1** · Trial **t1**" in c.value and "whole trial" in c.value
+            for c in at.caption
+        )
+        at.radio[0].set_value("This screen").run()
+        assert not at.exception
+        assert any("Screen **Title** only" in c.value for c in at.caption)
+        assert any(
+            "Trial filters ignore screen annotations" in c.value for c in at.caption
+        )
+
     def test_a_shortened_title_keeps_the_full_label_and_says_so_on_hover(self):
         """`display` shortens what is *drawn*, never the accessible name.
 
-        The favorite checkbox's label is a sentence, and the title column is one
-        ellipsized line — so the column carries "⭐ Favorite" and the widget
-        keeps "⭐ Favorite (star this trial)" for the store, for AppTest and for
+        The star checkbox's label is a sentence, and the title column is one
+        ellipsized line — so the column carries "⭐ Star" and the widget
+        keeps "⭐ Star this trial" for the store, for AppTest and for
         a screen reader.
         """
 
@@ -118,14 +143,14 @@ class TestConvertedFields:
 
         at = AppTest.from_function(app).run(timeout=30)
         star = at.checkbox(key="annotrial_star_" + _SLUG)
-        assert star.label == "Favorite (star this trial)"
+        assert star.label == "Star this trial"
         assert star.proto.label_visibility.value == COLLAPSED
 
-        (drawn,) = [label for label in _labels(at) if "Favorite" in label]
-        assert f">{ICONS['favorite']} Favorite</span>" in drawn
+        (drawn,) = [label for label in _labels(at) if "Star" in label]
+        assert f">{ICONS['favorite']} Star</span>" in drawn
         assert "data-tip" in drawn, "the shortened title must carry its help"
 
-    def test_favorite_marker_updates_in_the_same_rerun(self):
+    def test_star_marker_updates_in_the_same_rerun(self):
         """The picker is built before the annotation panel in the real app."""
 
         def app():
@@ -179,7 +204,11 @@ class TestConvertedFields:
             "the section heading is the only visible scope label"
         )
         headings = " ".join(m.value for m in at.markdown)
-        assert "### Trials to include" in headings
+        scope_heading = next(
+            m for m in at.markdown if m.value == "### Trials to include"
+        )
+        assert "Trial filters apply" in scope_heading.proto.help
+        assert "screen selection" not in scope_heading.proto.help
         assert "### Figures" in headings
         assert "### File naming" in headings
         assert [p for p in at.get("popover") if p.proto.popover.label == "Placeholders"]

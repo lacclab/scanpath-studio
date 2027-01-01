@@ -67,6 +67,11 @@ class TestPatternValidation:
         assert "{nope}" in error
         assert "{trial_id}" in error
 
+    def test_large_field_list_points_to_the_bundle_menu(self):
+        fields = {f"word_{n}": n for n in range(26)}
+        error = pattern_error("{unknown}", fields, field_menu="Placeholders")
+        assert "{unknown}" in error and "Open Placeholders" in error
+
     def test_every_unknown_field_is_reported_not_just_the_first(self, fields):
         error = pattern_error("{a}{b}", fields)
         assert "{a}" in error and "{b}" in error
@@ -484,6 +489,24 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
     assert_example("aggregate/all_fixations.csv")
 
 
+def test_bundle_scope_and_build_blocker_follow_the_choices():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_real_bundle_panel).run()
+    assert any("**2 trials**" in c.value for c in at.caption)
+    at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial").run()
+    assert any("Participant p2 · Trial t2" in c.value for c in at.caption)
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value([])
+    at.toggle(key=editor_key(at, "bulk_export_cfg")).set_value(False).run()
+    assert not at.exception
+    build = next(btn for btn in at.button if btn.label == "Build export")
+    assert build.disabled
+    assert any(
+        c.value == build.help == "Choose at least one file to include."
+        for c in at.caption
+    )
+
+
 def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
@@ -620,7 +643,7 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     next(b for b in at.button if b.label == "Build export").click().run()
     assert not at.status and not at.progress
     assert sum(note.value.startswith("Partly built ·") for note in at.warning) == 1
-    retry = next(b for b in at.button if b.label == "Retry failed figure files")
+    retry = next(b for b in at.button if b.label == "Retry failed files")
     assert (
         len(calls) == 2
         and at.session_state["_bulk_export_cache"]["progress"].retryable_figures == 1
@@ -632,4 +655,4 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     assert sum(note.value.startswith("Ready ·") for note in at.success) == 1
     assert len(calls) == 3
     assert at.session_state["_bulk_export_cache"]["progress"].retryable_figures == 0
-    assert all(b.label != "Retry failed figure files" for b in at.button)
+    assert all(b.label != "Retry failed files" for b in at.button)

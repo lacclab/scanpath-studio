@@ -19,7 +19,7 @@ print(gallery_figure("scanpath"))
 === "In the app"
 
     1. Open your data in the :material/route: **Scanpath View** and pick a trial in **Select trial**.
-    2. Under **View**, click :material/timeline: **Scanpath**. It turns on **Fixations**, **Saccades** and **Stimulus**.
+    2. Under **Presets**, choose :material/timeline: **Scanpath**. This shows **Fixations**, **Saccades** and **Stimulus** together.
     3. Save the figure from :material/file_export: **Export** → **Current figure**.
 
     [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)

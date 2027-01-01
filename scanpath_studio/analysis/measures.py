@@ -527,8 +527,8 @@ def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     return out.sort_index()
 
 
-def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
-    """Add saccade_amplitude, progression, and is_regression to fixations."""
+def with_saccade_geometry(fixations: pd.DataFrame) -> pd.DataFrame:
+    """Distances and angles within screens, independent of word assignments."""
     if fixations.empty:
         return fixations
     out = fixations.copy()
@@ -537,11 +537,16 @@ def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
 
     from ..dataio.data import recorded_fixations
 
-    g = recorded_fixations(out).groupby(keys, sort=False)
+    # Subtract in floating point. Unsigned screen coordinates can move left
+    # or up, and a squared pixel distance can overflow a short integer.
+    recorded = recorded_fixations(out).astype({"x": "float64", "y": "float64"})
+    g = recorded.groupby(keys, sort=False)
     dx = g["x"].diff()
     dy = g["y"].diff()
     distances = cast("pd.Series", np.sqrt(dx * dx + dy * dy))
-    amplitude = out.get("saccade_amplitude", pd.Series(np.nan, index=out.index))
+    amplitude = out.get("saccade_amplitude", pd.Series(np.nan, index=out.index)).astype(
+        "float64"
+    )
     out["saccade_amplitude"] = amplitude.where(amplitude.notna(), distances)
     if "saccade_amplitude_source" not in out:
         provenance = np.where(amplitude.notna(), "reported", "endpoints")
@@ -551,7 +556,15 @@ def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
     out["angle_incoming"] = incoming
     g = out.groupby(keys, sort=False)
     out["angle_outgoing"] = g["angle_incoming"].shift(-1)
+    return out
 
+
+def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
+    """Add saccade_amplitude, progression, and is_regression to fixations."""
+    if fixations.empty:
+        return fixations
+    out = with_saccade_geometry(fixations)
+    g = out.groupby(grouping_columns(out), sort=False)
     next_word = g["word_id"].shift(-1)
     # np.sign of a Series is a Series (a ufunc keeps the index).
     out["progression"] = (

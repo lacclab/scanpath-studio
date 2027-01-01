@@ -66,6 +66,8 @@ from .figure_style import (
     DEFAULT_SACCADE_ARROW_SIZE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_SPOTLIGHT_SHADE,
+    DEFAULT_SPOTLIGHT_SIZE,
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
@@ -167,6 +169,7 @@ VIZ_FIELDS = (
     "saccade_color",
     "saccade_width",
     "saccade_opacity",
+    "saccade_arrow_position",
     "saccade_color_mode",
     "saccade_type_colors",
     "show_saccade_type_legend",
@@ -226,6 +229,33 @@ def build_figure_settings(
             for key in DESIGN_CHOICE_FIELDS
             if key in viz_settings
         },
+    }
+
+
+def replay_settings(viz_settings: Mapping[str, Any]) -> dict[str, Any]:
+    """The rail's *Playback settings* as `FigureSettings` names them: what one
+    reading's replay takes beside the figure's own options
+    (`figure_defaults.REPLAY_ONLY_PARAMS`)."""
+    read = viz_settings.get
+    return {
+        "gaze_history": read("gaze_history", "current"),
+        "gaze_trail_ms": read("gaze_trail_ms", 250),
+        "gaze_hold": read("gaze_hold", False),
+        "gaze_fade": read("gaze_fade", False),
+        "highlight_current_word": bool(read("highlight_current_word")),
+        "grow_fixations": bool(read("anim_grow_fixations")),
+        "fade_fixations": bool(read("anim_fade_fixations")),
+        "grow_start": float(read("anim_grow_start", DEFAULT_GROW_START)),
+        "fade_opacity": float(read("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
+        "trail_fixations": bool(read("trail_fixations")),
+        "trail_length": int(read("trail_length", DEFAULT_TRAIL_LENGTH)),
+        "gaze_spotlight": bool(read("gaze_spotlight")),
+        "spotlight_size": float(read("spotlight_size", DEFAULT_SPOTLIGHT_SIZE)),
+        "spotlight_shade": float(read("spotlight_shade", DEFAULT_SPOTLIGHT_SHADE)),
+        "estimate_onsets": bool(read("estimate_onsets")),
+        "fixation_gap_ms": int(read("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)),
+        "anim_grid_step_ms": read("anim_grid_step_ms"),
+        "anim_max_frames": read("anim_max_frames"),
     }
 
 
@@ -584,6 +614,7 @@ def resolve_settings(
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
         saccade_source=ss.get("global_saccade_source") or "Derived",
+        saccade_arrow_position=ss.get("global_saccade_arrow_position") or "Middle",
         fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
         fixation_snap_position=float(
             ss.get("global_fixation_snap_position", DEFAULT_SNAP_POSITION)
@@ -603,6 +634,11 @@ def resolve_settings(
         anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
         trail_fixations=bool(ss.get("global_trail_fixations")),
         trail_length=int(ss.get("global_trail_length", DEFAULT_TRAIL_LENGTH)),
+        gaze_spotlight=bool(ss.get("global_gaze_spotlight")),
+        spotlight_size=float(ss.get("global_spotlight_size", DEFAULT_SPOTLIGHT_SIZE)),
+        spotlight_shade=float(
+            ss.get("global_spotlight_shade", DEFAULT_SPOTLIGHT_SHADE)
+        ),
         estimate_onsets=bool(ss.get("global_estimate_onsets")),
         fixation_gap_ms=int(ss.get("global_fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)),
         # The animation frame grid (smoothness vs. frame count).

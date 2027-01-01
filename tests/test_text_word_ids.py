@@ -97,6 +97,11 @@ def _quiet_load(*args, **kwargs):
     """`_load`, failing on any warning: a clean text-id pair has none."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # Between pandas and its Excel reader: the app can't pass the option, and
+        # Python hides the warning from users.
+        warnings.filterwarnings(
+            "ignore", "The default load_merged_cells", DeprecationWarning
+        )
         return _load(*args, **kwargs)
 
 
@@ -422,7 +427,7 @@ class TestConsumersLineUp:
         head = plots._fixation_hover_head(
             fixations, ["order_in_trial", "word_id"], words
         )
-        assert head.iloc[1] == "Fixation 2 · on “w3” (w3)"
+        assert head.iloc[1] == "Fixation 2 · assigned to “w3” (w3)"
 
     def test_redacted_text_takes_the_text_ids_with_it(self, pair):
         """`Hello_3` spells its word, so a figure that masks the words does

@@ -4,23 +4,28 @@ description: "Command-line reference for scanpath-studio: launch the app, or ren
 
 # CLI reference
 
-`scanpath-studio` launches the app. Use these commands to create figures
-and manage saved work without opening the app:
+Run `scanpath-studio` in a terminal to launch the app. To try a command
+without opening the app, run
+`scanpath-studio render --sample --screen Paragraph -o reading.html`.
+This downloads **Sample data** on first use (about 13 MB). Open
+`reading.html` in your browser.
 
 | Command | What it does |
 | --- | --- |
 | [`scanpath-studio`](#launch-the-app), `run` | Launch the app |
 | [`render`](#render) | Write one trial's scanpath, heatmap or replay to a file |
-| [`export`](#export) | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
+| [`export`](#export) | Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle |
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
-| [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
-| [`recipe`](#recipe) | Recreate a Corpus Analysis table and its chart from its saved recipe |
+| [`corpus`](#corpus) | Draw a chart from a CSV or Parquet table, optionally using a saved recipe |
+| [`recipe`](#recipe) | Recalculate a Corpus Analysis table from the source data and a saved recipe, optionally drawing the chart |
+| [`draft`](#draft) | Save a reading from Sample data as an editable drawing |
+| [`texts`](#texts) | Write a CSV summary with one row per text |
 | [`add`](#add) | Add your tables to the app's dataset list |
 | [`remove`](#remove) | Remove a dataset you added from that list |
 | [`annotations`](#annotations) | Read or write a dataset's annotations on trials, fixations and words |
-| [`open`](#open) | Open the app on a dataset you added, at a reading and figure |
+| [`open`](#open) | Open a reading in the local app or print its link |
 | [`cache`](#cache) | Show or clear the recovery cache |
-| [`version`](#version) | Show the build, and whether a newer release is out |
+| [`version`](#version) | Show the installed build. Add `--check` to look for updates. |
 | [`cite`](#cite) | Print how to cite Scanpath Studio |
 
 Each command takes `--help`, and `scanpath-studio --version` prints the version.
@@ -68,12 +73,16 @@ them back on with `SCANPATH_LOCAL_FS=1`
 
 ## render
 
-`render` writes one trial to a file without opening the app. The file extension
-sets the format: `.html` opens as an interactive figure in your browser, while `.png`,
-`.svg` and `.pdf` need Chrome, Chromium or Edge (or run `plotly_get_chrome -y`
-once; see the [FAQ](faq.md#export-fails)). The figure is the app's Scanpath
-design unless a flag changes it, and every [figure option](api.md#figure-options)
-has a flag.
+Use `render` to save a figure without starting the app. Run it with
+`--list-trials` to find participant and trial IDs, or `--list-screens`
+to find screens within a trial. If you omit both IDs, the command selects
+the first available reading.
+
+The output extension sets the format. Choose `.html` for an interactive
+figure. Static `.png`, `.svg`, `.pdf` and `.tiff` files need Chrome, Chromium
+or Edge. To install Chrome, run `plotly_get_chrome -y` once
+(see the [FAQ](faq.md#export-fails)). The default design is **Scanpath**.
+Use [figure flags](api.md#figure-options) to change it.
 
 Figure flags use the Python option name with hyphens. For example, `show_text=False` is `--no-show-text`. Both switch positions can override a saved setting. Existing commands using spellings such as `--no-text` and `--word-boxes` still work.
 
@@ -109,12 +118,14 @@ scanpath-studio render --authoring readings.json -p P02 -t authored-2 -o second.
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \
   --onestop-regime ordinary --onestop-part Paragraph --list-trials
+scanpath-studio render --meco ./meco --meco-release l2_wave2 --list-trials
 
 ```
 
 The Python API loads the same datasets with
-[`load_potec`][scanpath_studio.dataio.potec.load_potec] and
-[`load_onestop`][scanpath_studio.dataio.onestop.load_onestop].
+[`load_potec`][scanpath_studio.dataio.potec.load_potec],
+[`load_onestop`][scanpath_studio.dataio.onestop.load_onestop] and
+[`load_meco`][scanpath_studio.dataio.meco.load_meco].
 
 ### Common tasks
 
@@ -123,7 +134,7 @@ The Python API loads the same datasets with
 | add a layer | `--word-boxes`, `--fixation-index`, `--heatmap` |
 | hide a layer | `--no-text`, `--no-fixations`, `--no-saccades` |
 | animate | `--animate`, optionally `--playback-speed X`; `-o` a `.html`, `.gif` or `.mp4`. The replay uses every styling flag it can draw and names the rest in a warning |
-| set the screen size | `--canvas WIDTHxHEIGHT`, which also scales gaze positions recorded as fractions of the screen (Gazepoint's `FPOGX`, Pupil Labs' normalized positions); `--screen-size WIDTHxHEIGHT` scales them on `analyze`, `export`, `check` and `recipe` too (default 2560x1440, and the load says it assumed it). `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
+| set the screen size | Use `--canvas WIDTHxHEIGHT` in `render` to set the figure size in pixels. It also scales fractional positions such as Gazepoint’s `FPOGX` or Pupil Labs’ normalized coordinates. Use `--screen-size WIDTHxHEIGHT` for that conversion in `render`, `export` or `recipe`. Without a resolution, the conversion assumes 2560 × 1440 px. Use `--crop-to-data` for a tighter frame and `--crop-margin PX` to set the margin (default 5% of the data extent, at least 20 px). |
 | read IDs from the file names | `--derive '(?P<participant>[^_]+)_fixations'` (a regex whose named groups become columns), `--derive-split _`, or a JSON rule; see [IDs in the file names](guides/loading-data/index.md#ids-in-file-names) |
 | load tables as a saved import did | `--setup-file setup.json`, a file saved with the import screen's **Download setup file**: its mapping, column derivation, extra fields, character-box merge and screen. Its font and colors are not applied: give `--font-family`, `--text-color` and `--background-color` |
 | merge character boxes into word boxes | `--merge-character-boxes`, for a `--words` table of one box per character |
@@ -239,10 +250,11 @@ The `--animate` replay draws one set of word boxes and ignores the per-reading `
 
 #### What a comparison can't combine
 
-- A comparison cannot be combined with `--all-screens` or `--screens`: it is
-  one figure of two trials, each drawn from one screen. B's
-  `--compare-screen` is looked up in B's trial, so it can be a later screen,
-  or a screen of the second dataset.
+- A comparison uses one screen per reading. Choose A’s screen with
+  `--screen` and B’s with `--compare-screen`. Use `--compare-extra-screen`
+  for C and repeat it for D. Each ID belongs to its own trial, so the
+  readings can use different screens or datasets. Use `--all-screens`
+  or `--screens` only for a single reading.
 - **An overlay of two datasets needs matching canvases.** On two different
   canvases, `--compare-layout overlay` exits with an error, and so does
   `--animate`, which replays both scanpaths in one coordinate space. Use
@@ -297,14 +309,16 @@ scanpath-studio render --raw-gaze gaze_samples.csv -t t3 -o samples.png
 
 ### Multipart trials and many trials
 
-`render` writes one trial per run. For many figures, use [`export`](#export),
-which writes the app's :material/file_export: **Export** → **Export bundle**.
+Use `render` to save the screens of one trial. To save several trials in
+a ZIP, use [`export`](#export), the equivalent of :material/file_export:
+**Export → Export bundle**.
 
-A multipart trial is the exception. `--all-screens` writes one
-`__screen-001-<id>` file per screen of the selected trial, and
-`--screens Title,Paragraph` writes only the screens named, each still numbered
-by its place in the trial. When your tables have no screen column,
-`--trial-screens-manifest manifest.json` assigns source rows to screens.
+For a trial with several screens, use `--list-screens` to see their IDs.
+Choose one with `--screen` or save a separate file for each with
+`--all-screens`. The suffix `__screen-001-<id>` gives the screen’s position
+and ID. `--screens Title,Paragraph` saves just those screens with their
+original numbers. If the tables have no screen column, use
+`--trial-screens-manifest manifest.json` to assign rows to screens.
 
 ```bash
 scanpath-studio render --words ia.csv --fixations fix.csv --list-screens
@@ -358,7 +372,7 @@ print(cli_reference("render", heading="###"))
 
 ## export
 
-`export` writes many trials' figures and tables into one ZIP: the bundle the
+`export` writes many trials' figures, replay videos and tables into one ZIP: the bundle the
 app's :material/file_export: **Export** → **Export bundle** builds from the same
 choices, with an `index.csv` of every file, a `README.md` and the citation. In
 Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
@@ -371,15 +385,22 @@ scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --heatmap
 scanpath-studio export --sample -o two.zip --formats html \
   --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
+scanpath-studio export --sample -o videos.zip --formats mp4 \
+  -p l7_183 --screens Paragraph --playback-speed 2 --frame-cap 250
 ```
 
-Every trial goes in unless `-p` (one participant's trials), `-p` with `-t`
-(one trial), `--text` (one text's readings) or `--trials` (the ones you list,
-as `PARTICIPANT:TRIAL`) narrows it. The figures take the
-figure flags [`render`](#render-flags) takes, spelled the same. HTML figures
-need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
-figure that fails is listed in `index.csv`, the rest of the bundle is written,
-and the command exits with an error that names it.
+By default, `export` includes every trial. Use `-p` for one participant,
+`-p` and `-t` for one reading, or `--text` for one text. For a custom set,
+list `PARTICIPANT:TRIAL` pairs after `--trials`.
+
+Use the same [figure flags as `render`](#render-flags). Add `mp4` or `gif`
+to `--formats` for replay videos and use the playback flags from
+`render --animate`. HTML figures need no extra software. PNG, SVG, PDF,
+TIFF and videos require Chrome, Chromium or Edge.
+
+If a file fails, the command still writes the successful files to the ZIP
+and exits with an error naming the failure. Check `index.csv` in the ZIP
+for any missing figures or videos.
 
 In the app, **Code for this bundle** in the Export bundle panel shows the
 `export` command for the figure and the choices on screen. `--print-code python`
@@ -403,7 +424,8 @@ scanpath-studio corpus --input profile.csv --kind profile --output profile.svg
 ```
 
 For a per-trial trend, use `--kind trend` with `trial_index` and `value`
-columns. The optional `sem` column supplies the shaded band. For a group
+columns. The optional `sem` column supplies the shaded band, as `lo` and `hi` do
+for a profile. Without them, the chart has no band. For a group
 trend with individual lines, leave `participant_id` blank on the summary
 rows and fill it on each participant's rows.
 
@@ -427,9 +449,9 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
 The default range uses the `lo` and `hi` columns. For an overview exported
 with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the
 mean ± one sample standard deviation from the `sd` column. A blank SD leaves
-the mean visible without an error bar. For a table with one value per group,
-such as the word counts `texts` writes, `--overview-spread none` draws the dots
-alone and needs neither:
+the mean visible without an error bar. For an overview exported with **Spread**
+set to **None**, or a table with one value per group, such as the word counts
+`texts` writes, `--overview-spread none` draws the dots alone and needs neither:
 
 ```bash
 scanpath-studio texts --sample -o texts.csv
@@ -453,10 +475,11 @@ A `--kind feature` chart draws a straight trend line. `--feature-line mean` draw
 the mean of the words along the feature instead, and `--feature-jitter` spreads
 the dots of a whole-number feature sideways.
 
-The chart layout flags set what Corpus Analysis's **Chart layout** does: size,
-fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the
-command redraws the figure a recipe was saved beside from its CSV, and any
-flag given changes that figure.
+To redraw a saved chart, pass the CSV with `--input` and its JSON recipe
+with `--recipe`. Layout flags override the saved size, fonts, titles, ticks,
+axis ranges, legend or dot sizes. In the example below, `--chart-title ''`
+removes the title and `--y-axis-title-position above` moves the axis title
+above the plot.
 
 ```bash
 scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json \
@@ -485,11 +508,11 @@ scanpath-studio recipe difference.recipe.json --words words.csv --fixations fixa
   --compare-sample -o difference.csv
 ```
 
-A **Groups** table that compared two datasets also needs the other dataset:
-its files with `--compare-words` and `--compare-fixations`, or
-`--compare-sample` for the sample data. The command reads it with the column
-mapping its recipe records. It takes one other dataset; a recipe that stacked several replays in Python with
-`run_analysis_recipe(compared_datasets=…)`.
+If **Groups** compared two datasets, also supply the second dataset’s
+files with `--compare-words` and `--compare-fixations`, or use
+`--compare-sample` for Sample data. The recipe supplies the column
+mapping. The CLI accepts one additional dataset. For more, use
+`run_analysis_recipe(compared_datasets=…)` in Python.
 
 ```python exec="true"
 from docs_support import cli_reference
@@ -535,23 +558,26 @@ print(cli_reference("texts"))
 
 ## add
 
-`add` adds your tables to the app's dataset list, as **Add dataset** does,
-without opening the app. Run `scanpath-studio` afterwards and the app opens on
-the new dataset. If the app is already open, reload its browser tab right away:
-changes you make in it before the reload are not saved. It works for an app on
-your own computer, not a hosted one.
+Use `add` to save tables for the app on your computer. This command
+works only with a local installation. The next time you start
+`scanpath-studio`, it opens the new dataset. If the app is already
+running, reload the tab before making further edits. Changes made in
+that tab between the command and the reload won’t be saved.
 
 ```bash
 scanpath-studio add "Pilot 3" --words ia.csv --fixations fixations.csv --canvas 1920x1080
-scanpath-studio add "Pilot 3" --fixations fixations_v2.csv --replace
+scanpath-studio add "Pilot 3" --words ia.csv --fixations fixations_v2.csv --replace
 ```
 
-A name that is already saved is an error unless you pass `--replace`, which
-swaps the dataset's tables and keeps its annotations, metadata tables, share
-links, description and recording setup (unless you give a new description or
-`--canvas` or a `--setup-file` that states a screen). Without either, the app
-uses a screen the data records, or estimates one from the extent of the data. In Python, use
-[`add_dataset`][scanpath_studio.api.add_dataset].
+Adding a dataset under an existing name fails unless you pass `--replace`.
+This replaces the full set of tables, so include any unchanged tables you
+still need, such as `ia.csv` above. The dataset keeps its annotations,
+metadata tables, share links, description and recording setup unless you
+supply a new description or screen.
+
+For a new dataset, set the screen with `--canvas` or a `--setup-file` that
+records it. Otherwise the app uses the recorded resolution or estimates
+it from the data. In Python, use [`add_dataset`][scanpath_studio.api.add_dataset].
 
 Like **Add dataset**, `add` saves a compressed copy of your files with the
 dataset, so **Edit dataset** can read them again under another mapping. The
@@ -567,11 +593,11 @@ print(cli_reference("add"))
 
 ## remove
 
-`remove` takes a dataset you added, in the app or with `add`, off the app's
-dataset list. Its annotations, metadata tables and description go with it, as
-its **Remove** on the **:material/database: Data Management** page does. Built-in
-and public datasets can't be removed. If the app last had it open, it next
-opens on its default dataset.
+Use `remove` for a dataset you added in the app or with `add`. This also
+deletes its saved annotations, metadata tables and description. Export
+any annotations you need first. Built-in and public datasets cannot be
+removed this way. If you remove the active dataset, the app uses its
+default selection the next time it opens.
 
 ```bash
 scanpath-studio remove "Pilot 3"
@@ -589,7 +615,7 @@ print(cli_reference("remove"))
 ## open
 
 `open` opens the app on a dataset you added, or one the app has itself (the
-sample data, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at a reading, with the figure set
 by the same flags [`render`](#render-flags) takes. If the app is running on this
 computer, the link opens in your browser. Otherwise `open` starts the app and
 opens the link once it is up. `--print` prints the link instead.
@@ -599,20 +625,37 @@ scanpath-studio open "Pilot 3" -p p07 -t t12
 scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --print
 ```
 
-:material/share: **Share** → **Code** → **Open it in the app** writes this command
-for the view on screen, and names anything it leaves out. The link is the one
-**Share** → **Link** writes for the same reading and figure settings.
-Settings it leaves out keep the values the app has. It names the dataset, so a
-dataset you added opens only where it was added. A link carries no file: `render`'s
-input, output and `--stimulus-image` flags are refused, and
-`--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the
-**Comparisons** tab on that match field, in Full: a column as the dataset names
-it, or `same_text` / `same_participant` (offered when the dataset maps a Text
-ID); `--match-view overlay` opens it
-with every match on one figure, and `--match-columns 3` lays the grid out three
-panels to a row. `--trial-summary-fields participant_id,@fixation_count` picks the
-trial summary's fields, in order (`--trial-summary-fields-json '[]'` hides it).
-In Python, use
+:material/share: **Share** → **Code** → **Open it in the app** writes a command
+that opens the same view as **Share** → **Link**. It uses `--link-param` for
+settings such as a second reading or a title pattern. Repeat the flag for
+each setting, using plain text without URL encoding.
+
+```bash
+scanpath-studio open "Pilot 3" -p p07 -t t12 --link-param compare=p08:t12 --link-param layout=Overlay
+```
+
+Commands from **Share → Code** include the link’s version of the default
+settings. If you write a command without that version, unspecified
+settings keep their current values in the app.
+
+A link contains no files. An imported dataset must already be in the
+app’s list. On another computer, [import the same tables](faq.md#can-someone-else-open-my-share-link)
+first. `open` rejects `render` file inputs, output paths and
+`--stimulus-image`. Use `--show-stimulus-image` to display the dataset’s
+own images.
+
+Use `--match FIELD` to open **Comparisons** in Full mode. Supply a column
+name from the dataset. With a participant column and a mapped Text ID,
+you can also use `same_text` or `same_participant`.
+
+In the grid, `--match-columns 3` shows three panels per row and
+`--match-selected` puts the selected trial first. Use `--match-view overlay`
+to draw the selected trial and the compatible matches on the current page
+together.
+
+Set the trial summary fields in order with
+`--trial-summary-fields participant_id,@fixation_count` or hide them with
+`--trial-summary-fields-json '[]'`. In Python, use
 [`app_link`][scanpath_studio.api.app_link].
 
 ```python exec="true"
@@ -623,32 +666,40 @@ print(cli_reference("open"))
 
 ## annotations
 
-`annotations` reads and writes a dataset's annotations: favorites, tags and
-notes on its trials, and flags and tags on its fixations and words. The dataset
-is one you added, or a built-in or public one such as `"Sample data"`.
+Use `annotations` with an imported, built-in or public dataset such as
+`"Sample data"`. Trials can have stars, tags and notes. Fixations and words
+can have flags and tags.
 
-`export` writes the same `annotations.json` as **Data Management → Annotations →
-Export**, or a CSV table with one row per annotated trial. With
-`--table fixations` or `--table words`, the CSV has one row per annotated
-fixation or word instead: its IDs, `flagged`, `tags`, and the fixation's
-position, onset, duration and word, or the word's text.
+For a complete copy, use `annotations export` with a `.json` output path.
+This produces the same file as **Data Management → Annotations → Export**.
+A `.csv` output gives one row per annotated trial by default. With
+`--table fixations` or `--table words`, each row identifies one annotated
+fixation or word and includes `flagged` and `tags`. Fixation rows also
+include position, onset, duration and word. Word rows include the text.
 
-`import` reads any of these files. A CSV needs `participant_id` and `trial_id`,
-and takes `screen_id`. To annotate trials, give any of `favorite`, `tags`
-(separated by `;`, so a tag can't contain one in a CSV) and `note`. To annotate
-fixations, add `fixation_id` (and `eye`) with `flagged` or `tags`; to annotate
-words, `word_id` with the same. A row that names no screen or eye is on every
-fixation or word with that ID in the trial.
+`annotations import` reads JSON or CSV. In a CSV, include `participant_id`
+and `trial_id`. Add `screen_id` to specify a screen. Separate tags with
+semicolons and leave semicolons out of individual tags.
 
-Importing adds the tags to the ones already there, and a favorite, note or flag
-in the file replaces the one there; a blank stays as it was. This differs from
-the app's **Import**, which keeps or swaps each annotation whole. `--replace`
-makes the dataset's annotations exactly the file's: all of them for a `.json`,
-those on trials, fixations or words for a CSV. It is refused when nothing in the
-file is in the dataset. Trials, fixations and words the dataset does not have are
-listed and left out; on a public corpus or a hand-drawn sample, which are not
-loaded to check, everything in the file is saved. If the app is open, reload its
-browser tab to see the new ones.
+- For trials, include any of `star`, `tags` and `note`. The importer also
+  accepts `favorite` for `star`.
+- For fixations, add `fixation_id` and optionally `eye`. For words, add
+  `word_id`. In either case, use `flagged` or `tags` to mark the item.
+  If you omit the screen or eye, the annotation applies to every matching
+  item across those screens or eyes in the trial.
+
+By default, the CLI adds tags to existing tags and updates any star, note
+or flag you supply. Blank cells leave saved values unchanged. In the app,
+**Import** lets you keep or replace each complete annotation.
+
+With `--replace`, a JSON file replaces all annotations. A CSV replaces
+only the type it contains (trials, fixations or words). Within that scope,
+annotations missing from the file are deleted.
+
+The command lists and skips unknown trials, fixations and words and
+refuses replacement if nothing matches. For a public corpus or hand-drawn
+sample, it saves every entry without checking the IDs. Reload any open
+app tab to see the changes.
 
 ```bash
 scanpath-studio annotations import "Pilot 3" qc_flags.csv
@@ -697,7 +748,7 @@ from docs_support import cli_reference
 print(cli_reference("cache"))
 ```
 
-Open **:material/database: Data Management → Saved work → Your session** to see the same information. A
+Open **:material/database: Data Management → Dataset library** to see the same information. A
 running app writes a new copy at its next change, so clear the cache with the
 app closed.
 

@@ -271,7 +271,7 @@
         return host.__spsMenu || null;
       } catch (e) { return null; }
     }
-    // The rest the app does: the Animation preset tile's menu item of the
+    // The rest the app does: the Replay preset tile's menu item of the
     // same name, picked through the app's menu (`controls._animation_tile_menu`).
     function animationTile(action) {
       try {
@@ -456,7 +456,7 @@
         if (sampleRuns.length + (events.length ? 1 : 0) > 1) {
           var picker = document.createElement('select');
           picker.setAttribute('aria-label', 'Step by');
-          picker.title = 'Choose what the previous and next buttons step through';
+          picker.title = 'Choose what the arrows step through. Changing this setting pauses the replay.';
           function option(value, text) {
             var o = document.createElement('option'); o.value = value; o.textContent = text; picker.appendChild(o);
           }
@@ -479,7 +479,7 @@
           else { animate(frameAtTime(frameTemplate(), readings, exactTime, 'preview', previewLimit, selectedSample), leap); }
         });
         preview.setAttribute('aria-pressed', 'false');
-        preview.title = 'Draw up to 2,000 evenly spaced visible samples per reading. Files and sample stepping retain the recorded data.';
+        preview.title = 'Show up to 2,000 evenly spaced gaze samples per reading at a time. You can still step through every sample. The preview limit does not apply to exports.';
       }
       var range = document.createElement('input');
       range.type = 'range';
@@ -488,7 +488,7 @@
       range.step = '1';
       range.setAttribute('aria-label', 'Replay time');
       range.setAttribute('aria-keyshortcuts', 'Space');
-      range.title = 'Use the arrow keys to step one frame, Home or End to jump, and Space to play or pause.';
+      range.title = 'Drag to pause and move through the replay. Arrow keys step one frame. Home and End jump to the start and finish. Space plays or pauses.';
       range.style.flex = '1 1 88px';
       range.style.minWidth = '80px';
       range.style.margin = '0 4px';

@@ -11,31 +11,47 @@ from enum import StrEnum
 
 EXPORTER_VERSION = "exp6-v4"
 
+#: What a bundle calls a reading's replay video, in its paths and its inventory.
+REPLAY_ARTIFACT = "replay"
+
 
 @dataclass(frozen=True)
 class FigureArtifact:
-    """A figure or named layer, with its two released bundle spellings.
+    """A figure, one of its named layers or the reading's replay video, with
+    its two released bundle spellings.
 
     A split that fails before it discovers any names is a separate inventory
     record ("layers"), not an output file.
     """
 
     layer: str | None = None
+    replay: bool = False
 
     @classmethod
     def from_inventory(cls, value: str) -> FigureArtifact | None:
         if value == "figure":
             return cls()
+        if value == REPLAY_ARTIFACT:
+            return cls(replay=True)
         kind, _, name = value.partition(":")
         return cls(name) if kind == "layer" and name else None
 
     @property
     def inventory_name(self) -> str:
+        if self.replay:
+            return REPLAY_ARTIFACT
         return "figure" if self.layer is None else f"layer:{self.layer}"
 
     @property
     def path_key(self) -> str:
+        if self.replay:
+            return REPLAY_ARTIFACT
         return "figure" if self.layer is None else f"layers/{self.layer}"
+
+
+class SettingsFailure(ValueError):
+    """A figure or video file the bundle's own settings rule out. A retry keeps
+    those settings, so it would fail the same way and is not offered for it."""
 
 
 class ExportStage(StrEnum):
@@ -50,7 +66,12 @@ class ExportStage(StrEnum):
 
 @dataclass(frozen=True)
 class ExportStatus:
-    """One observable job state; counts appear only when real units exist."""
+    """One observable job state; counts appear only when real units exist.
+
+    ``part`` is how much of the unit after the ``completed`` ones is done, from
+    0 to 1, and ``detail`` says what that is ("video frame 40/250"): a unit that
+    takes minutes moves the bar while it is drawn.
+    """
 
     stage: ExportStage
     message: str
@@ -58,34 +79,41 @@ class ExportStatus:
     total: int | None = None
     elapsed_s: float = 0.0
     error: str | None = None
+    part: float = 0.0
+    detail: str = ""
+
+    @property
+    def done_units(self) -> float | None:
+        """The units finished, with the part of the one under way."""
+        return None if self.completed is None else self.completed + self.part
 
     @property
     def fraction(self) -> float | None:
-        if self.completed is None or self.total is None or self.total <= 0:
+        if self.done_units is None or self.total is None or self.total <= 0:
             return None
-        return min(max(self.completed / self.total, 0.0), 1.0)
+        return min(max(self.done_units / self.total, 0.0), 1.0)
 
     @property
     def rate_per_s(self) -> float | None:
         """Units finished per second so far, or ``None`` before there are any."""
-        if not self.completed or not self.elapsed_s:
+        if not self.done_units or not self.elapsed_s:
             return None
-        return self.completed / self.elapsed_s
+        return self.done_units / self.elapsed_s
 
     @property
     def remaining_s(self) -> float | None:
         """Seconds left at the rate observed so far.
 
-        ``None`` until the first unit finishes: with nothing done there is no
+        ``None`` until there is something done: with nothing done there is no
         rate, and an estimate invented from one would be a guess wearing a
         number. Deliberately the naive rate over the *whole* run rather than a
         recent window — a bulk export's per-trial cost is near-constant, and an
         estimate that lurches with each slow trial reads as broken.
         """
         rate = self.rate_per_s
-        if rate is None or self.total is None or self.completed is None:
+        if rate is None or self.total is None or self.done_units is None:
             return None
-        return max(0.0, (self.total - self.completed) / rate)
+        return max(0.0, (self.total - self.done_units) / rate)
 
 
 StatusCallback = Callable[[ExportStatus], None]
@@ -118,7 +146,10 @@ def progress_caption(status: ExportStatus) -> str:
         return status.message
     # The total counts export units — a multi-screen trial is several.
     parts = [f"{status.completed:,}/{status.total:,} done"]
-    rate = status.rate_per_s
+    if status.detail:
+        parts.append(status.detail)
+    # A rate says little about units that take a minute each.
+    rate = None if status.detail else status.rate_per_s
     if rate is not None:
         parts.append(f"{rate:.3g}/s" if rate < 10 else f"{rate:.0f}/s")
     remaining = status.remaining_s
@@ -142,6 +173,8 @@ def emit_status(
     completed: int | None = None,
     total: int | None = None,
     error: str | None = None,
+    part: float = 0.0,
+    detail: str = "",
 ) -> ExportStatus:
     """Validate and emit one status while remaining cheap when no UI listens."""
     if (completed is None) != (total is None):
@@ -157,6 +190,8 @@ def emit_status(
         total=total,
         elapsed_s=max(0.0, time.perf_counter() - started_at) if started_at else 0.0,
         error=error,
+        part=part,
+        detail=detail,
     )
     if callback is not None:
         callback(status)

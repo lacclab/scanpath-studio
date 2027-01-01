@@ -1,21 +1,32 @@
 """The public corpora the app offers, in the order it lists them.
 
-To add one, write its module (`corpus_spec` says what it holds) and list it in
-`CORPORA`. Everything below is worked out from that list.
+To add one, write its module (`corpus_spec` says what it holds) and list its key
+in `corpus_keys.PUBLIC_CORPUS_KEYS`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from importlib import import_module
 from types import MappingProxyType
 
 from ..shared.citation import CorpusCitation
 from ..shared.constants import FIXED_SOURCE_NAMES
+from .corpus_keys import PUBLIC_CORPUS_KEYS
 from .corpus_spec import PublicCorpus, PublicDataset
-from .onestop import ONESTOP
-from .potec import POTEC
 
-CORPORA: tuple[PublicCorpus, ...] = (POTEC, ONESTOP)
+
+def _definition(key: str) -> PublicCorpus:
+    module = import_module(f".{key}", __package__)
+    corpus = getattr(module, key.upper())
+    if not isinstance(corpus, PublicCorpus) or corpus.key != key:
+        raise ValueError(
+            f"{module.__name__} must define a PublicCorpus with key {key!r}"
+        )
+    return corpus
+
+
+CORPORA = tuple(_definition(key) for key in PUBLIC_CORPUS_KEYS)
 
 _DATASETS: Mapping[str, tuple[PublicCorpus, PublicDataset]] = MappingProxyType(
     {
@@ -55,6 +66,13 @@ def find_dataset(choice: str | None) -> tuple[PublicCorpus, PublicDataset] | Non
 def find_corpus(key: str) -> PublicCorpus | None:
     """The corpus with this ``key``, else ``None``."""
     return next((corpus for corpus in CORPORA if corpus.key == key), None)
+
+
+def __getattr__(name: str) -> PublicCorpus:
+    """Keep direct imports such as ``from .corpora import MECO`` available."""
+    if name.isupper() and (corpus := find_corpus(name.lower())) is not None:
+        return corpus
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _citation_of(

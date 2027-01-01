@@ -86,6 +86,12 @@ class Public:
         corpus, dataset = self.found()
         return corpus.raw_frames(root, dataset)
 
+    def forget_frames(self, root: str) -> None:
+        """A missing report can be replaced at the same path. Both views must
+        read the replacement, even when another view noticed it was gone."""
+        _shared_public_frames.clear(self, root)
+        _shared_comparison_frames.clear(self, root)
+
     def found(self) -> tuple[PublicCorpus, PublicDataset]:
         """The corpus and its dataset the label names."""
         if (found := find_dataset(self.label)) is None:
@@ -364,19 +370,31 @@ def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool
     deleted download or a visit to the Dataset library
     (`forget_public_readiness`).
     """
-    args = (label, Public(label).location(), _short_name(label))
+    from .dataset_registry import local_filesystem_enabled
+
+    short = _short_name(label)
+    args = (label, Public(label).location(), short)
     if refresh:
         _public_ready_cached.clear(*args)
-    return _public_ready_cached(*args)
+    ready, hint = _public_ready_cached(*args)
+    if not ready and not local_filesystem_enabled():
+        return (
+            False,
+            f"{short} isn't available on this server. Open it in the desktop app.",
+        )
+    return ready, hint
 
 
-def forget_public_readiness() -> None:
-    """Check every corpus' files again the next time its readiness is asked.
+def forget_public_readiness(label: str | None = None, root: str = "") -> None:
+    """Recheck one dataset's folder or, without arguments, every corpus.
 
     The answers are process-wide, so this asks again for every session: files
     one session downloaded or deleted are other sessions' files too.
     """
-    _public_ready_cached.clear()
+    if label is None:
+        _public_ready_cached.clear()
+    else:
+        _public_ready_cached.clear(label, root, _short_name(label))
 
 
 def _short_name(label: str) -> str:
@@ -399,7 +417,6 @@ def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
         return False, (
             f"{short} has no data folder yet. Open it as the main dataset once first."
         )
-    hint = f"Open {short} as the main dataset once to download or locate it."
     if (found := find_dataset(label)) is None:
         return False, f"{short} can't be used as a comparison dataset."
     corpus, dataset = found
@@ -410,7 +427,11 @@ def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
         # compare-B enumeration, which runs over *every* registry entry on every
         # rerun Compare is on.
         present = False
-    return (True, "") if present else (False, hint)
+    if present:
+        return True, ""
+    Public(label).forget_frames(root)
+    action = "download or locate" if corpus.downloads(dataset.options) else "locate"
+    return False, f"Open {short} as the main dataset once to {action} it."
 
 
 def secondary_dataset_options(
@@ -561,9 +582,19 @@ def _builtin_comparison_frames(
         return None
     try:
         words, fixations, payloads = _comparison_frames(source, root)
-    except FileNotFoundError as exc:
-        # The tables are read in a cached function, so it raises and this draws.
-        st.error(str(exc))
+    except (OSError, ValueError) as exc:
+        from .dataset_registry import local_filesystem_enabled, public_load_error
+
+        if isinstance(source, Public):
+            st.error(public_load_error(_short_name(source.label), root, exc))
+        elif isinstance(exc, FileNotFoundError):
+            st.error(
+                str(exc)
+                if local_filesystem_enabled()
+                else "The dataset is missing on this server."
+            )
+        else:
+            raise
         return None
     adopt_source(words, fixations)
     return words, fixations, payloads
@@ -644,8 +675,9 @@ def corpus_dataset_frames(
     ``None`` when ``name`` is no dataset this session can read without a
     download: a public corpus or the sample data not on this computer yet,
     or a dataset with no Words table, which has no reading measures to
-    compare. A built-in's tables are read once per location
-    (`frame_cache`), since `_comparison_frames` hands every call new frames.
+    compare. Demo and synthetic tables stay in the session. Public reports
+    can be replaced in place, so ask the shared cache for their current
+    generation. Its shallow copies carry the same fingerprints until a reload.
     """
     source = source_for(name)
     entry: Mapping[str, Any] | None = None
@@ -653,13 +685,15 @@ def corpus_dataset_frames(
         entry = source.load()
         words, fixations = entry.get("words"), entry.get("fixations")
     elif isinstance(source, (Demo, Synthetic, Public)):
-        location = source.location() if isinstance(source, Public) else ""
-        frames = frame_cache(
-            "corpus_compared_source",
-            (name, location),
-            lambda: _builtin_comparison_frames(source),
-            keep=4,
-        )
+        if isinstance(source, Public):
+            frames = _builtin_comparison_frames(source)
+        else:
+            frames = frame_cache(
+                "corpus_compared_source",
+                name,
+                lambda: _builtin_comparison_frames(source),
+                keep=4,
+            )
         if frames is None:
             # Not here yet: ask again on the next run, once it may be.
             forget_frame_cache("corpus_compared_source")

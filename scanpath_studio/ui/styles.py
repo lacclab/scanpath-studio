@@ -636,6 +636,11 @@ def get_app_css() -> str:
     div[data-testid="stPopoverBody"]:has(.st-key-wizard_guide_replay) {
         min-width: 0;
     }
+    /* *Playback settings* puts a box and its amount on one row, so it is wider;
+       a fixed width keeps a long caption from moving its rows sideways. */
+    div[data-testid="stPopoverBody"]:has(.st-key-rail_rows_animation) {
+        width: min(32rem, 90vw);
+    }
     div[data-testid="stPopoverBody"] p { line-height: 1.45; }
 
     /* === Streamlit's spinners ================================================
@@ -1891,6 +1896,13 @@ def get_app_css() -> str:
     /* A rail popover's rows (`rail_form.popover_rows`), a little
        further apart than the app-wide gap:0 (the later rule wins the tie). */
     div[class*="st-key-rail_rows_"] { gap: 0.5rem !important; }
+    /* The title of a group of those rows (`Form.group`), under a line. */
+    div[class*="st-key-rail_group_"] {
+        border-top: 1px solid rgba(128, 128, 128, 0.25);
+        margin-top: 0.25rem;
+        padding-top: 0.6rem;
+    }
+    div[class*="st-key-rail_group_"] .sps-flabel-emph { font-size: 0.92rem; }
     .sps-flabel-help {
         text-decoration: underline dotted;
         text-decoration-color: rgba(128, 128, 128, 0.6);
@@ -3024,7 +3036,8 @@ def get_app_css() -> str:
        and the heading falls back to Streamlit's 36px h2, which the narrow rail
        wraps onto two lines. A heading that carries an icon has to be pinned by
        a key. */
-    .st-key-plot_controls_header h2, #scope, #figures, #also-include {
+    .st-key-plot_controls_header h2, #trials-to-include, #figures, #videos,
+    #also-include, #file-naming {
         font-size: 20px !important; line-height: 24px !important;
         font-weight: 600 !important; padding: 6px 0 16px !important;
         /* In the narrow plot-side rail these can wrap; only ever break at a
@@ -3126,7 +3139,8 @@ def get_app_css() -> str:
         }
         /* The pinned section-header sizes (see the heading-level rules above)
            are what push the narrow rail's headers to two lines first. */
-        .st-key-plot_controls_header h2, #scope, #figures, #also-include {
+        .st-key-plot_controls_header h2, #trials-to-include, #figures, #videos,
+        #also-include, #file-naming {
             font-size: 18px !important; line-height: 22px !important;
         }
     }

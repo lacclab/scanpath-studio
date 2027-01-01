@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -83,6 +85,7 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     assert any("No word has a recorded value" in note.value for note in at.info)
     at.session_state["ptext3_readings"] = True
     at.run()
+    assert "Open" in at.dataframe[0].value
     assert at.dataframe[0].value["source_value"].isna().all()
 
     at.session_state["words"] = words.assign(first_fixation_duration_ms=200.0)
@@ -105,6 +108,28 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     assert at.dataframe[0].value["source_value"].tolist() == [200.0]
     at.number_input(key=editor_key(at, "ptext3_min")).set_value(1).run()
     assert not at.exception and at.get("plotly_chart")
+
+
+def test_word_heatmap_keeps_a_word_skipped_by_every_reader():
+    at = _profile(
+        pd.DataFrame(
+            {
+                "participant_id": ["a", "a", "a"],
+                "trial_id": "one",
+                "text_id": "passage",
+                "word_id": [9, 10, 12],
+                "text": ["between", "the", "lines"],
+                "first_fixation_duration_ms": [166, None, 211],
+            }
+        )
+    )
+    at.selectbox(key=editor_key(at, "ptext_view")).select(
+        "Word × participant heatmap"
+    ).run()
+    assert not at.exception
+    trace = json.loads(at.get("plotly_chart")[0].proto.spec)["data"][0]
+    assert trace["type"] == "heatmap"
+    assert trace["x"] == [9, 10, 12]
 
 
 def _group_word_app():
@@ -210,6 +235,48 @@ def test_missing_demo_measures_can_be_remapped_from_corpus_analysis():
     at.run(timeout=90)
     assert not at.exception
     assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "tfd"
+
+
+def test_meco_participant_charts_follow_the_available_fixations(monkeypatch):
+    from scanpath_studio.dataio import meco
+    from tests.test_meco import _report
+
+    monkeypatch.delenv("SCANPATH_EXPERIMENTAL", raising=False)
+    report = pd.concat([_report("en", "en_1"), _report("en", "en_2").iloc[:1]])
+    words, fixations = meco.normalize_meco(
+        pd.DataFrame(), meco._meco_fixations(report), names="canonical"
+    )
+    # An unrelated source flag says nothing about incoming saccade distances.
+    fixations["is_regression"] = False
+    name = "MECO report"
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["_datasets"] = {
+        name: {"words": words, "fixations": fixations, "raw_gaze": pd.DataFrame()}
+    }
+    at.session_state["data_source_choice"] = name
+    pin_view(at, "Corpus Analysis")
+    at.run()
+
+    def chart():
+        assert not at.exception
+        return json.loads(at.get("plotly_chart")[0].proto.spec)
+
+    assert "en_1" in chart()["layout"]["title"]["text"]
+    assert at.selectbox(key=editor_key(at, "prdr_view")).options == [
+        "Fixation duration over time",
+        "Saccade vs fixation duration",
+    ]
+    at.selectbox(key=editor_key(at, "prdr_view")).select(
+        "Saccade vs fixation duration"
+    ).run()
+    assert chart()["data"][0]["type"] == "histogram2d"
+
+    at.selectbox(key=editor_key(at, "prdr_pid")).select("en_2").run()
+    assert "en_2" in chart()["layout"]["title"]["text"]
+    assert at.selectbox(key=editor_key(at, "prdr_view")).options == [
+        "Fixation duration over time"
+    ]
+    assert at.button(key="corpus_map_measures").label == "Add a Words table"
 
 
 def test_a_fixations_only_upload_can_open_its_words_table_uploader(

@@ -17,7 +17,7 @@ from ..analysis.aggregation import (
     shared_word_values,
     text_screen_options,
 )
-from ..analysis.analysis_recipe import OVERVIEW_SD_VIEW, OVERVIEW_VIEW
+from ..analysis.analysis_recipe import OVERVIEW_VIEWS
 from ..analysis.computations import measure_description
 from ..dataio.column_names import active_all
 from ..dataio.data import frame_fingerprint
@@ -150,6 +150,8 @@ def _selection_details(
                 text += " · SD unavailable with one observation"
             else:
                 text += f" · SD {_format_value(row['sd'], measure)}"
+        elif "lo" not in row:
+            pass  # Spread is None: the mean alone.
         elif row["lo"] < row["hi"]:
             text += f" · {_format_value(row['lo'], measure)} to {_format_value(row['hi'], measure)}"
         elif group_by == "text" and row["n_participants"] == 1:
@@ -477,10 +479,11 @@ def _spread_choice(host: DeltaGenerator | None, contributors: str) -> str:
         (host if host is not None else st).selectbox,
         "Spread",
         key=CORPUS_SPREAD,
-        options=["Range", "SD"],
+        options=list(OVERVIEW_VIEWS),
         width=115,
         help=f"Range shows the lowest and highest means across {contributors}. "
-        "SD shows one sample standard deviation on either side of the mean.",
+        "SD shows one sample standard deviation on either side of the mean. "
+        "None shows the means alone.",
     )
     return cast("str", choice)
 
@@ -488,11 +491,13 @@ def _spread_choice(host: DeltaGenerator | None, contributors: str) -> str:
 def _overview_caption(
     measured: pd.DataFrame, words: pd.DataFrame, contributors: str
 ) -> str:
-    spread = "±1 SD" if "sd" in measured else "the range"
     explanation = (
-        f"Dots show means, with each {contributors.removesuffix('s')} counting "
-        f"equally. Lines show {spread} across {contributors}."
+        f"Dots show means, with each {contributors.removesuffix('s')} counting equally."
     )
+    if "sd" in measured:
+        explanation += f" Lines show ±1 SD across {contributors}."
+    elif "lo" in measured:
+        explanation += f" Lines show the range across {contributors}."
     if "sd" in measured and measured["sd"].isna().any():
         explanation += f" SD requires at least two {contributors}."
     if SCREEN_ID in words:
@@ -562,7 +567,6 @@ def render_corpus_overview(
     contributors = "participants" if by_text else "readings"
     show_choice(layout_host, group_by)
     spread = _spread_choice(layout_host, contributors)
-    show_sd = spread == "SD"
     _overview_heading(plot, measure, group_by, any_shared=any_shared)
     table = _summary(words, words_key, key, group_by, spread)
     if table.empty:
@@ -585,13 +589,19 @@ def render_corpus_overview(
     measured = table.loc[table["value"].notna()]
     figure = None
     if measured.empty:
-        chart.info("This measure has no recorded values in the selected readings.")
+        chart.info(
+            "No values for this measure in the selected readings. Choose another "
+            "measure or change the trial filters."
+        )
     else:
         shown = shown_groups(
             measured, field, selected, group_by=group_by, name="corpus_overview"
         )
         explanation = _overview_caption(measured, words, contributors) + shown.note
-        chart.caption(explanation + f" Select a dot to inspect a {group_by}.")
+        chart.caption(
+            explanation
+            + f" Select a dot or use Find a {group_by} below the chart to see details."
+        )
         layout = chart_layout(
             layout_host,
             key=shown.name,
@@ -625,8 +635,8 @@ def render_corpus_overview(
             as_percent=measure.is_rate,
             **shown.recipe,
         )
-        if show_sd:
-            figure["overview_spread"] = "sd"
+        if spread != "Range":
+            figure["overview_spread"] = spread.lower()
         draw_overview_chart(
             chart,
             fig,
@@ -649,7 +659,7 @@ def render_corpus_overview(
                 name=f"overview_by_{group_by}_{key}.csv",
                 key="dl_corpus_overview",
                 recipe=dict(
-                    view=OVERVIEW_SD_VIEW if show_sd else OVERVIEW_VIEW,
+                    view=OVERVIEW_VIEWS[spread],
                     group_by=group_by,
                     measure=measure,
                     aggregation="mean",

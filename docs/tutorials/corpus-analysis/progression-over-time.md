@@ -18,12 +18,12 @@ Inspect a measure within trials or across a session.
     | Fixation duration within trials, pooled for one participant | **Fixation duration over time** |
     | A group across trials | **Group trend** |
 
-3. Choose a measure, and an **Aggregate** where the view offers one.
-   Across-trial trends order each participant's trials by a `trial_index` or
-   `TRIAL_INDEX` column. Without one, the app orders them by fixation time, or
-   as listed, and this may differ from the order the trials were shown. For
-   the within-trial view, set **X axis** to **Fixation order**, or to
-   **Time (ms)** when the data records fixation onsets.
+3. Choose a measure and, where available, an **Aggregate**. For a trend
+   across trials, check that `trial_index` or `TRIAL_INDEX` records the order
+   each participant saw them. Without it, the app uses fixation times or the
+   order in the table. Check that order against your experiment log before
+   interpreting the trend. For changes within a trial, set **X axis** to
+   **Fixation order** or, if fixation onsets are available, **Time (ms)**.
 4. To redraw the trend in Python or from the command line, open
    [**Code for this chart**](../../guides/corpus-workspace/index.md#redraw-a-chart-in-code)
    and download the ZIP. For a group trend, turn on **Show each participant**

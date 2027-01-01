@@ -86,7 +86,7 @@ def test_assumed_screen_is_allowed_but_cautioned():
         assert "1920×1080" in note
 
     # Grammar differs between one unknown side and two — both are user-facing.
-    assert setups_comparable(assumed, assumed)[1].startswith("Neither dataset")
+    assert setups_comparable(assumed, assumed)[1].startswith("Neither reading")
     assert setups_comparable(measured, assumed)[1].startswith("Scanpath B's dataset")
     assert setups_comparable(assumed, measured)[1].startswith("Scanpath A's dataset")
 

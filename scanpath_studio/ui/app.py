@@ -5223,21 +5223,21 @@ def open_mapping_editor() -> None:
 
 
 def dataset_added_message(
-    name: str, words: pd.DataFrame, fixations: pd.DataFrame
+    name: str,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None = None,
 ) -> str:
-    """The toast ✅ Add dataset ends with: "**Dataset 1** added:
-    24 trials, 2 participants." The counts are left out when there are none
-    (a raw-gaze-only dataset counts its trials elsewhere)."""
-    readers: set[Any] = set()
-    for frame in (words, fixations):
-        if frame is not None and "participant_id" in frame.columns:
-            readers |= set(frame["participant_id"].dropna().astype(str))
-    readers.discard("")  # a stimulus-level word table's placeholder
-    trials = count_trials(words, fixations)
+    """Confirm the import with the dataset table's counts across all recordings."""
+    frames = (words, fixations, raw_gaze)
+    counts = _dataset_counts(*frames, json.dumps(_counts_key(*frames)))
     head = f"**{md_literal(name)}** added"
-    if not trials:
+    if not counts["Trials"]:
         return f"{head}."
-    return f"{head}: {plural(trials, 'trial')}, {plural(len(readers), 'participant')}."
+    trials = plural(counts["Trials"], "trial")
+    if counts["Participants"] is None:
+        return f"{head}. {trials}. Participant count unknown."
+    return f"{head}: {trials}, {plural(counts['Participants'], 'participant')}."
 
 
 def _show_loaded_dialog(
@@ -5245,6 +5245,7 @@ def _show_loaded_dialog(
     warning: str | None,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame,
 ) -> None:
     """What ✅ Add dataset or ✅ Save changes asked to hear once the dataset
     loaded: the Trial ID verdict, when it has something to say, and after an
@@ -5257,7 +5258,7 @@ def _show_loaded_dialog(
                 _trial_identity_alert_dialog("edit", warning)
         case dialogs.DatasetAdded(token=token):
             message = dataset_added_message(
-                dataset_display_name(token), words, fixations
+                dataset_display_name(token), words, fixations, raw_gaze
             )
             if warning:
                 _trial_identity_alert_dialog("add", warning)
@@ -10176,7 +10177,7 @@ class _AppRun:
             words=len(words_df),
             fixations=len(fixations_df),
         )
-        self._check_trial_identity(words_df, loaded_fixations)
+        self._check_trial_identity(words_df, loaded_fixations, loaded_raw_gaze)
         return _Dataset(
             words_all=words_df,
             fixations_all=fixations_df,
@@ -10218,7 +10219,10 @@ class _AppRun:
         return fixations_df
 
     def _check_trial_identity(
-        self, words_all: pd.DataFrame, fixations_all: pd.DataFrame
+        self,
+        words_all: pd.DataFrame,
+        fixations_all: pd.DataFrame,
+        raw_gaze_all: pd.DataFrame,
     ) -> None:
         """Does one `trial_id` actually cover several readings?
 
@@ -10266,7 +10270,9 @@ class _AppRun:
         if isinstance(asked := dialogs.armed(), dialogs.LoadedDialog):
             dialogs.close()
             if asked.token == self.data_choice:
-                _show_loaded_dialog(asked, identity_warning, words_all, fixations_all)
+                _show_loaded_dialog(
+                    asked, identity_warning, words_all, fixations_all, raw_gaze_all
+                )
             # The wizard leaves the page scrolled to wherever its footer was —
             # the bottom of the overview. Bring the list of datasets, the new one
             # now Current in it, back to the top.

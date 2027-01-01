@@ -4616,7 +4616,7 @@ class TestResetSettings:
         # happens on the confirm click, one run later.
         confirm = [b for b in at.button if b.key == "reset_viz_confirm"]
         assert confirm, "Reset confirmation button not rendered"
-        assert confirm[0].label == f"{ICONS['reset']} Reset it"
+        assert confirm[0].label == f"{ICONS['reset']} Reset plot"
         at = confirm[0].click().run(timeout=30)
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"

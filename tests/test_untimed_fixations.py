@@ -65,6 +65,33 @@ def _load():
     return api.load_scanpath_data(WORDS, PREDICTED, names="canonical")
 
 
+def test_add_dataset_accepts_the_untimed_fixations_it_describes():
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.ui import app
+    from tests.conftest import APP_SCRIPT, answer_setup_step, pin_data_view
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+    at.session_state["_show_upload_wizard"] = True
+    at.session_state["setup_complete"] = False
+    pin_data_view(at)
+    answer_setup_step(at)
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Duration is optional" in c.value for c in at.caption)
+    at.file_uploader(key="col_map_fix_upload").upload(
+        "predicted.csv", PREDICTED[["trial_id", "x", "y"]].to_csv(index=False).encode()
+    ).run()
+    at.button(key="wizard_finalize").click().run()
+    assert not at.exception, at.exception
+    added = at.session_state["_datasets"][at.session_state["data_source_choice"]]
+    assert len(added["fixations"]) == len(PREDICTED)
+    assert added["fixations"]["duration_ms"].isna().all()
+    assert any("1 trial. Participant count unknown." in m.value for m in at.markdown)
+    assert any(m.label == "Participants" and m.value == "Unknown" for m in at.metric)
+
+
 def test_a_table_without_durations_loads_with_every_duration_missing():
     _words, fixations = _load()
     assert fixations["duration_ms"].isna().all()

@@ -642,6 +642,13 @@ def time_unit_note(df: pd.DataFrame, column: str, declared: str | None) -> str:
     return f"In {name}, {source}" + (f": {sample}" if sample else "")
 
 
+_TIME_UNIT_HELP = (
+    "Choose the unit used in the file. Auto uses the column header or the "
+    "tracker’s documented unit and otherwise assumes milliseconds. The app "
+    "converts times to milliseconds."
+)
+
+
 def time_unit_picker(
     host: DeltaGenerator,
     *,
@@ -658,11 +665,7 @@ def time_unit_picker(
     state_key = f"{prefix}_{unit_key(field_key)}"
     _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
     detected = _TIME_UNIT_NAMES.get(time_unit_ms(column), "milliseconds")
-    help_text = (
-        f"The unit of {field_label}'s values. By default it comes from the "
-        "header, such as `dur [s]`, or the tracker's documented unit; otherwise "
-        "milliseconds. Change it only when the header does not say."
-    )
+    help_text = _TIME_UNIT_HELP
     field_head(host, state_key, f"{field_label} unit", help_text)
     mapping_editor(prefix).draw(
         host.selectbox,
@@ -1158,8 +1161,9 @@ class _MappingFormRun:
                 expanded=any(self.proposed.get(key) for key in _MEASURE_MAPPING_KEYS),
             )
             self.hosts["measures"].caption(
-                "Reading measures from your interest-area report (FFD, TFD, …). "
-                "Corpus Analysis uses these values; the app does not compute them."
+                "For Corpus Analysis, select the columns in your Words table "
+                "that already contain measures such as first fixation duration "
+                "(FFD) or total fixation duration (TFD)."
             )
         if self.group_advanced and keys & _ADVANCED_MAPPING_KEYS:
             # Open when the dataset actually uses one of them, so a multipart
@@ -1285,14 +1289,10 @@ class _MappingFormRun:
             "Unit",
             options=list(_UNIT_OPTIONS),
             format_func=lambda unit: (
-                f"In {detected} (from the header)"
-                if unit is None
-                else f"In {TIME_UNITS[unit]}"
+                f"Auto: {detected}" if unit is None else f"In {TIME_UNITS[unit]}"
             ),
             key=state_key,
-            help="The unit this column's times are in. They are read in "
-            "milliseconds. By default the unit comes from the header, such as "
-            "`dur [s]`, or the tracker's documented unit; otherwise milliseconds.",
+            help=_TIME_UNIT_HELP,
             label_visibility="collapsed",
         )
 

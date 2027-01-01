@@ -489,6 +489,14 @@ def test_the_wizard_draws_in_every_state(name, monkeypatch, tmp_path):
     write_snapshot(f"wizard_{name}", clean(snapshot(at) + _state(at, clean)))
 
 
+def test_add_warns_when_an_optional_gaze_table_would_be_left_out(monkeypatch, tmp_path):
+    at = _wizard("raw_gaze_ignored", monkeypatch, tmp_path)
+    assert any(
+        "To include raw gaze, fix its column mapping" in w.value for w in at.warning
+    )
+    assert not at.button(key="wizard_finalize").disabled
+
+
 def test_word_order_is_a_choice_in_the_words_row(monkeypatch, tmp_path):
     from tests.conftest import editor_key
 

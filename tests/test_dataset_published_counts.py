@@ -326,6 +326,28 @@ class TestUnnamedParticipantsAreNotCounted:
         counts = _measure(loaded.words, loaded.fixations, key=("no-participants",))
         assert counts["Participants"] is None
         assert counts["Trials"] == 2
+        assert app.dataset_added_message("Study", loaded.words, loaded.fixations) == (
+            "**Study** added. 2 trials. Participant count unknown."
+        )
+
+    def test_explicit_participant_named_like_the_placeholder_counts(self):
+        raw = self.fixations.assign(participant_id="(all)")
+        fixations = normalize(
+            TableKind.FIXATIONS, raw, propose_fixation_schema(raw)
+        ).frame
+        assert app.dataset_added_message("Study", None, fixations) == (
+            "**Study** added: 2 trials, 1 participant."
+        )
+
+    def test_confirmation_includes_readings_only_in_raw_gaze(self):
+        gaze = pd.DataFrame({"participant_id": ["a", "a", "b"], "trial_id": [1, 1, 1]})
+        assert app.dataset_added_message("Gaze", None, None, gaze) == (
+            "**Gaze** added: 2 trials, 2 participants."
+        )
+        fixations = pd.DataFrame({"participant_id": ["a", "c"], "trial_id": [1, 2]})
+        assert app.dataset_added_message("Study", None, fixations, gaze) == (
+            "**Study** added: 3 trials, 3 participants."
+        )
 
     def test_stimulus_words_alone(self):
         words = normalize(

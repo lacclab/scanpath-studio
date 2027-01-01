@@ -2674,10 +2674,8 @@ class TestEditorSetupExport:
         assert not at.exception
         said = " ".join(c.value for c in at.caption)
         assert "Only columns kept during import are available." in said
-        assert (
-            "To use a column that is missing, remove the dataset and add it "
-            "again from its files." in said
-        )
+        assert "as a new dataset under a different name" in said
+        assert "remove the dataset" not in said
 
     def test_the_footer_offers_both_halves_of_the_add_screens_pair(self):
         """The editor's last row is the add screen's pair — ⬇️ Download setup

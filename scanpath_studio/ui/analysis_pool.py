@@ -297,7 +297,8 @@ def render_analysis_pool_bar(
         "Edit filters",
         icon=ICONS["trial_filter"],
         width="content",
-        help="The same trial filters the Scanpath View uses.",
+        help="Choose which trials to include. Changes here also update the trial "
+        "list in the Scanpath View.",
         key=_POOL_POPOVER_KEY,
         on_change="rerun",
     )

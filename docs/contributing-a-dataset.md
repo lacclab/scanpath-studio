@@ -2,15 +2,14 @@
 
 This page explains how to ship a public eye-tracking corpus with Scanpath
 Studio, so that every user finds it in the **Dataset library** and on the
-[Public datasets](guides/loading-data/public-datasets.md) page. It lists what a
+[Public datasets](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/) page. It lists what a
 new corpus needs, then walks through the corpora already there as worked
 examples.
 
-!!! tip "You probably don't need this page"
-    To load a corpus **you already have**, you need no code. See
-    [Data Management](guides/loading-data/index.md). This page is only for making a
-    corpus appear as a built-in dataset for everyone. To ask for one instead,
-    [suggest it](https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md).
+> If you already have the files and want to open them, see
+> [Data Management](https://lacclab.github.io/scanpath-studio/guides/loading-data/).
+> To request a built-in dataset,
+> [suggest it](https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md).
 
 ## Do you need an adapter?
 
@@ -31,7 +30,9 @@ Keep the files outside the package. A corpus can download from its own host
 on first use or read files the user obtained separately. Either way, the user
 chooses a folder and opens the dataset from the Dataset library.
 
-## Two source files { #the-three-files-you-touch }
+<a name="the-three-files-you-touch"></a>
+
+## Two source files
 
 1. In **`scanpath_studio/dataio/<key>.py`**, define the loader
    `load_<key>` and a `PublicCorpus` named after the key in uppercase.
@@ -39,8 +40,8 @@ chooses a folder and opens the dataset from the Dataset library.
 2. In **`scanpath_studio/dataio/corpus_keys.py`**, add the module name
    (for example, `"meco"`) to `PUBLIC_CORPUS_KEYS` in library order.
 
-The same entry supplies the Python export, the [API reference](api.md),
-the [public datasets table](guides/loading-data/public-datasets.md), the
+The same entry supplies the Python export, the [API reference](https://lacclab.github.io/scanpath-studio/api/#load-the-sample-data-and-public-datasets),
+the [public datasets table](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/), the
 Dataset library, Share, `render --<key>`, Compare, annotations and citations.
 Add tests for the loader, review the registry snapshot and write a changelog
 entry. The shared tests already exercise every registered corpus.
@@ -72,7 +73,7 @@ page, so it is the error the user sees.
 **2. A normalized loader**, `load_<corpus>(root, *, download=False,
 names="source", ...)`, which passes your raw frames to
 `normalize_<corpus>(words, fixations, *, names)`. That one calls
-[`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]. Pass explicit
+[`load_scanpath_data`](https://lacclab.github.io/scanpath-studio/api/#scanpath_studio.api.load_scanpath_data). Pass explicit
 schema dicts when the corpus' column names are stable; omit them to let
 auto-detection run.
 

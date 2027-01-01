@@ -79,13 +79,12 @@ copy is saved.
 A local install (`scanpath-studio`) and the desktop app save your work on your
 computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings
-  and, for a dataset that keeps one, a compressed copy of the files it was
-  added from, whole, columns it did not keep included
-  ([which keep one](guides/loading-data/index.md#manage-datasets)); your
-  annotations, your saved designs, attached metadata tables, and your view,
-  trial and plot settings. The sample data and public datasets are not
-  copied, since they reload from their source.
+- **What is saved** includes your datasets, column mappings, metadata tables,
+  annotations, saved designs, and view, trial and plot settings. For
+  [imports that retain source files](guides/loading-data/index.md#manage-datasets),
+  the app also saves a compressed copy of those files, including columns you
+  left out of the mapping. Sample data and public datasets reload from their
+  own files.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder
   (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the
   folder set by `SCANPATH_STUDIO_STATE_DIR`. :material/database: **Data

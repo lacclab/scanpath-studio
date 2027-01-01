@@ -30,7 +30,11 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from ..analysis.measures import assign_fixations_to_words, word_box_rectangles
+from ..analysis.measures import (
+    assign_fixations_to_words,
+    word_box_bounds,
+    word_box_rectangles,
+)
 from ..dataio.annotation_highlights import drawn_parts
 from ..dataio.annotations import (
     Key,
@@ -113,6 +117,7 @@ _DRAWN_ROWS_KEY = "_data_panel_drawn_rows"
 #: One-shot: a click or a selection in the figure picked rows, so the table
 #: scrolls to the row clicked, or to the first one a box or lasso picked.
 _SCROLL_KEY = "_data_panel_scroll"
+_REQUESTED_WORD = "_data_panel_requested_word"
 #: The nonce of the last pick reported from the figure.
 _PICK_NONCE_KEY = "_data_panel_pick_nonce"
 LINK_COMPONENT_KEY = "data_panel_link"
@@ -403,6 +408,48 @@ def _forget_selection(session: MutableMapping[Any, Any]) -> None:
 def _reading(scope: tuple[object, ...]) -> tuple[object, ...]:
     """The reading a scope names, whichever fixation window it is seen in."""
     return scope[:4]
+
+
+def request_word(reading: tuple[object, ...], word_id: object) -> None:
+    """Open AOIs now and resolve the profile's word once the screen is known."""
+    st.session_state[SINGLE_DATA_PANEL] = PANEL_AOIS
+    st.session_state[_REQUESTED_WORD] = (reading, word_id)
+
+
+def _reveal_word(words: pd.DataFrame) -> None:
+    """Return only axes that crop the requested word to the full screen."""
+    from .controls import forget_color_range
+
+    if not {"x", "y", "width", "height"} <= set(words):
+        return
+    x0, y0, x1, y1 = word_box_bounds(words)
+    for key, lower, upper in (("global_x_range", x0, x1), ("global_y_range", y0, y1)):
+        limits = st.session_state.get(key)
+        if limits is not None and (
+            (lower < limits[0]).any() or (upper > limits[1]).any()
+        ):
+            forget_color_range(key)
+
+
+def pick_requested_word(scope: tuple[object, ...], words: pd.DataFrame) -> None:
+    """Resolve a profile's word on this screen before the axis controls draw."""
+    state = st.session_state
+    pending = state.pop(_REQUESTED_WORD, None)
+    if pending is None:
+        return
+    reading, word_id = pending
+    rows = (
+        np.flatnonzero(words["word_id"].eq(word_id).fillna(False)).tolist()
+        if reading == _reading(scope) and "word_id" in words
+        else []
+    )
+    if not rows:
+        st.toast("The requested word is unavailable on this screen.")
+        return
+    _reveal_word(words.iloc[rows])
+    _forget_selection(state)
+    state[SELECTION_READING] = reading
+    select_aois(rows)
 
 
 def bind_selection(

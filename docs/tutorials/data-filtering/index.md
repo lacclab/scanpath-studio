@@ -38,10 +38,14 @@ fixation highlights, and batch export
 
 ## Check and export the selection { #every-task-ends-the-same-way }
 
-1. Check the remaining trial and participant counts and inspect a few trials.
+1. Read **Filtered** under **Select trial** to check how many trials remain.
+   If the list is empty, reopen :material/filter_alt: and remove a restriction
+   or choose **✕ Clear all filters**. Check the participant count in
+   **Data Management → Current dataset → Overview** and inspect a few readings.
 2. Follow [Export every trial](../exporting-figures/export-every-trial.md) and
    choose **All filtered trials**. The bundle's `index.csv` lists its files
    with their participant and trial IDs.
-3. Keep a full decision record with
-   [Data Management → Annotations → Export](../data-collection/check-a-session.md#5-save-the-review).
-   The annotations in a bundle cover only the exported trials.
+3. To save the full review, open
+   [Data Management → Current dataset → Annotations → Export](../data-collection/check-a-session.md#5-save-the-review)
+   and choose **All annotations (JSON)**. This keeps the reasons for excluding
+   trials. An export bundle includes annotations only for the trials it contains.

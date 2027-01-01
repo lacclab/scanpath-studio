@@ -413,6 +413,10 @@ def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
     at.session_state["groups_compare"] = False
     at.run()
     at.radio(key=editor_key(at, "pgrp_mode")).set_value("Independent filter sets").run()
+    assert any(
+        c.value == "A group with no filters includes all selected trials."
+        for c in at.caption
+    )
     at.text_input(key=editor_key(at, "pgrp_set0_label")).set_value(
         "Elementary readings"
     )
@@ -443,7 +447,10 @@ def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
         )
         assert next(m.value for m in at.metric if m.label == label) == f"{mean:.2f} ms"
     assert any("all words with a value" in caption.value for caption in at.caption)
-    assert any("no filters includes all selected trials" in c.value for c in at.caption)
+    assert any(
+        "no filters includes all selected trials. Groups can overlap." in c.value
+        for c in at.caption
+    )
 
 
 def test_pool_without_a_split_field_shows_how_to_continue(experimental_off):

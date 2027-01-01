@@ -104,6 +104,7 @@ from scanpath_studio.analysis.analysis_recipe import (
     result_counts,
 )
 from scanpath_studio.analysis.computations import measure_description, measure_entry
+from scanpath_studio.analysis.measures import with_saccade_geometry
 from scanpath_studio.dataio import metadata as _metadata_mod
 from scanpath_studio.dataio.column_names import (
     ColumnNames,
@@ -126,6 +127,7 @@ from scanpath_studio.dataio.data import (
     frame_fingerprint,
     has_explicit_trial_index,
     hashable_key,
+    recorded_fixations,
     set_digest,
     text_column,
     timestamps_synthesized,
@@ -275,6 +277,8 @@ def _c_per_reader_word(
     where: _TextKey,
     how: _MeasureKey,
     _version: _Readings | None = None,
+    *,
+    keep_missing: bool = False,
 ) -> pd.DataFrame:
     return per_reader_word_measure(
         _words,
@@ -285,6 +289,7 @@ def _c_per_reader_word(
         normalize=how.normalize,
         screen_id=where.screen,
         version=_version,
+        keep_missing=keep_missing,
     )
 
 
@@ -538,10 +543,21 @@ def _c_landing_positions(
 
 @st.cache_data(show_spinner=False, max_entries=32)
 def _c_participant_rows(
-    _frame: pd.DataFrame, fkey: FrameKey, pid: Hashable
+    _frame: pd.DataFrame,
+    fkey: FrameKey,
+    pid: Hashable,
+    *,
+    fixation_charts: bool = False,
 ) -> pd.DataFrame:
     del fkey  # the cache's key for the frame, not read
-    return _frame[_frame["participant_id"].astype(str) == str(pid)]
+    part = _frame[_frame["participant_id"].astype(str) == str(pid)]
+    if not fixation_charts:
+        return part
+    # Geometry uses the measured positions. No word assignments or passes are
+    # needed, even when the source also happens to carry word or regression IDs.
+    if {"x", "y"} <= set(part):
+        part = with_saccade_geometry(part)
+    return recorded_fixations(part)
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -690,7 +706,10 @@ def _measure_picker(
     if offer == "fixation":
         ms = [m for m in ms if m.frame == "fixations"]
     if not ms:
-        host.info("No aggregatable measures found in this dataset.")
+        host.info(
+            "No reading measures for this view. Switch views or check the column "
+            "mapping."
+        )
         return None
     labels = {m.label: m.key for m in ms}
     options = list(labels)
@@ -885,8 +904,8 @@ def _normalize_toggle(
         "Z-score per participant",
         key=key,
         disabled=disabled,
-        help="Each participant's values minus their mean, divided by their "
-        "SD. Compares participants' patterns with their overall level removed.",
+        help="For each participant, subtract their mean from each value and divide "
+        "by their standard deviation.",
     )
     return enabled and not disabled
 
@@ -908,7 +927,7 @@ def _min_readers_input(
             value=default,
             step=1,
             key=key,
-            help="Hide words that fewer participants than this have a value for.",
+            help="Require this many participants with a value for each word.",
         )
     )
 
@@ -1140,9 +1159,9 @@ _OPEN_TRIAL_LABEL = f"{ICONS['open']} Open"
 
 
 def _render_trials_with_open_button(
-    trials: pd.DataFrame, participant: str | None, *, key: str
+    trials: pd.DataFrame, participant: str | None, *, key: str, word_id: object = None
 ) -> None:
-    """A per-trial summary table whose rows open the trial.
+    """A trial summary or source table whose rows open the reading.
 
     Corpus Analysis lists a reader's trials with their numbers; a
     `ButtonColumn` puts the jump to the Scanpath view in the row it belongs to,
@@ -1165,10 +1184,7 @@ def _render_trials_with_open_button(
     click_key = f"{key}_open_trial_click"
     # `click["row"]` is a position in the frame we hand to `st.dataframe`, not in
     # whatever order the user has clicked the table's headers into — the same
-    # source-position semantics as dataframe *selections* (Streamlit's own
-    # ButtonColumn example indexes `df.iloc[click["row"]]`). So a parallel list
-    # built from that frame stays correct under client-side sorting.
-    ids = trials["trial_id"].astype(str).tolist()
+    # source-position semantics as dataframe *selections*.
 
     def _open() -> None:
         # Imported at call time, like the PLOT_CONFIG_SCHEMA read above:
@@ -1177,22 +1193,35 @@ def _render_trials_with_open_button(
 
         click = st.session_state.get(click_key)
         row = click["row"] if click else None
-        if row is not None and 0 <= row < len(ids):
-            request_trial(participant, ids[row])
+        if row is None or not 0 <= row < len(trials):
+            return
+        source = trials.iloc[row]
+        screen = source.get(SCREEN_ID)
+        request_trial(
+            source.get("participant_id", participant),
+            str(source["trial_id"]),
+            screen_id=str(screen) if pd.notna(screen) else None,
+            word_id=word_id,
+        )
 
-    shown = _with_flag_counts(trials, participant)
+    shown = _with_flag_counts(trials, participant) if word_id is None else trials.copy()
     shown.insert(0, "Open", _OPEN_TRIAL_LABEL)
     st.dataframe(
         shown,
         width="stretch",
         hide_index=True,
+        placeholder="" if word_id is not None else None,
         column_config={
             **headers,
             "Open": st.column_config.ButtonColumn(
                 "",
                 type="tertiary",
                 width="small",
-                help="Show this trial's scanpath in the Scanpath View.",
+                help=(
+                    "Open this reading with the selected word highlighted."
+                    if word_id is not None
+                    else "Show this trial's scanpath in the Scanpath View."
+                ),
                 on_click=_open,
                 key=click_key,
             ),
@@ -1674,15 +1703,18 @@ def _render_group_definition(
         options=["Split a field", "Independent filter sets"],
         key=f"{key}_mode",
         horizontal=True,
-        help="Split one categorical column into groups, or build each group from "
-        "a participant, text or condition filter.",
+        help="Split a field by column values, or use Independent filter sets to define "
+        "each group separately.",
     )
     if mode == "Split a field":
         return _render_field_split(
             words, fixations, key=key, two_groups=two_groups, host=host
         )
     # Independent filter sets.
-    host.caption("A group with no filters includes all selected trials.")
+    host.caption(
+        "A group with no filters includes all selected trials."
+        + (" Groups can overlap." if two_groups else "")
+    )
     if two_groups:
         first, second = host.tabs(["Group A", "Group B"])
         sa, la = _render_filter_set(
@@ -1809,8 +1841,8 @@ def _split_group_label(
         label,
         placeholder=automatic,
         key=f"{key}_label",
-        help="The name charts, tables and recipes give this group. Left blank, "
-        "its field and values.",
+        help="Label for charts, tables and recipes. Leave blank to use the field and "
+        "selected values.",
     )
     return str(name).strip() or automatic
 
@@ -1871,19 +1903,14 @@ def _cohort_unavailable(
     return blocked
 
 
-def _corpus_unavailable_notice(
-    *, has_aoi_table: bool, has_raw_gaze: bool, can_remap_builtin: bool
+def _word_measures_notice(
+    *,
+    has_aoi_table: bool,
+    has_raw_gaze: bool,
+    can_remap_builtin: bool,
+    has_fixations: bool,
 ) -> None:
-    """The Corpus Analysis page when the dataset contains no reading measures.
-
-    The page computes no measure of its own, so without an uploaded one there is
-    nothing for any of its sections to show. It says so, points at where the
-    measures are mapped, and draws its sections greyed so what it *would* offer
-    stays visible.
-
-    A dataset with **no Words table at all** — raw gaze only, or fixations
-    only — has nowhere to map a measure, so it is told that instead, and a
-    raw-gaze one is told that the samples carry no measures either."""
+    """Explain how to add word measures, even when fixation charts are available."""
     stored = active_stored_dataset() is not None
     can_map_measures = has_aoi_table and (stored or can_remap_builtin)
     if not has_aoi_table:
@@ -1899,7 +1926,7 @@ def _corpus_unavailable_notice(
         )
         st.info(
             f"{ICONS['info']} **This dataset has no Words table.** "
-            "To compare readings, add a Words table with per-word measures such as "
+            "For word summaries, add a Words table with per-word measures such as "
             f"total fixation duration.{samples} {where}"
         )
     else:
@@ -1907,8 +1934,8 @@ def _corpus_unavailable_notice(
             "Choose **Map reading measures**, then select the column that records "
             "a measure such as first fixation duration in your Words table."
             if can_map_measures
-            else f"This dataset is built in. Choose **{SAMPLE_DATA_NAME}** to try the analysis, "
-            "or use **Add dataset** to import a Words table with per-word measures."
+            else f"This dataset is built in. Try **{SAMPLE_DATA_NAME}** for word summaries "
+            "or use **Add dataset** to import a Words table with measures."
         )
         st.info(f"{ICONS['info']} **No reading measures are mapped.** {where}")
     if can_map_measures or stored:
@@ -1918,6 +1945,8 @@ def _corpus_unavailable_notice(
             key="corpus_map_measures",
             on_click=_open_measure_mapping,
         )
+    if has_fixations:
+        return
     sections = "".join(
         f'<span class="sps-corpus-off-tab">{html.escape(name)}</span>'
         for name in corpus_navigation.destinations()
@@ -2053,21 +2082,9 @@ def render_corpus_analysis_tab(ctx: CorpusContext, page: CorpusPage) -> None:
 def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
     """The body of :func:`render_corpus_analysis_tab`."""
     words = ctx.words
-    dataset_words = words if page.dataset_words is None else page.dataset_words
-    # The page shows the reading measures the dataset *brought* and computes
-    # none. Without one there is nothing to show.
-    if words.empty and available_measures(dataset_words, None, per_word_only=True):
-        st.info(
-            "These trials have no word rows. Open **Edit filters** to include readings with word measures."
-        )
-        return
     measures = available_measures(words, None, per_word_only=True)
-    if not measures:
-        _corpus_unavailable_notice(
-            has_aoi_table=not dataset_words.empty,
-            has_raw_gaze=page.has_raw_gaze,
-            can_remap_builtin=page.can_remap_builtin,
-        )
+    if words.empty or not measures:
+        _without_word_measures(ctx, page)
         return
     has_text = text_column(words) is not None
     navigation = st.container(
@@ -2125,6 +2142,25 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
             )
         )
     corpus_navigation.update_bookmark(has_text=has_text, measures=measures)
+
+
+def _without_word_measures(ctx: CorpusContext, page: CorpusPage) -> None:
+    """Offer the participant charts independently of the word summary route."""
+    dataset_words = ctx.words if page.dataset_words is None else page.dataset_words
+    if not ctx.fixations.empty:
+        with _recipe_section(CorpusSection.PER_PARTICIPANT):
+            _render_fixation_charts(ctx)
+    if ctx.words.empty and available_measures(dataset_words, None, per_word_only=True):
+        st.info(
+            "These trials have no word rows. Open **Edit filters** to include readings with word measures."
+        )
+    else:
+        _word_measures_notice(
+            has_aoi_table=not dataset_words.empty,
+            has_raw_gaze=page.has_raw_gaze,
+            can_remap_builtin=page.can_remap_builtin,
+            has_fixations=not ctx.fixations.empty,
+        )
 
 
 def _render_overview(ctx: CorpusContext) -> None:
@@ -2572,8 +2608,8 @@ def _screen_picker(
         options=options,
         vocabulary=tuple(options),
         key=key,
-        help="This text spans several screens. Word ids restart on each one, so "
-        "these views describe one screen at a time.",
+        help="Choose one screen. The same Word ID can mean different words on different "
+        "screens.",
     )
 
 
@@ -2632,7 +2668,7 @@ def _word_version_picker(
 
 
 def _participant_picker(
-    words: pd.DataFrame,
+    words: pd.DataFrame | None,
     fixations: pd.DataFrame,
     *,
     key: str,
@@ -2761,8 +2797,12 @@ class _TextScope:
             **choices,
         }
 
-    def per_reader_word(self, m: _MeasureChoice) -> pd.DataFrame:
-        return _c_per_reader_word(self.ctx.words, self.where, m.key(), self.version)
+    def per_reader_word(
+        self, m: _MeasureChoice, *, keep_missing: bool = False
+    ) -> pd.DataFrame:
+        return _c_per_reader_word(
+            self.ctx.words, self.where, m.key(), self.version, keep_missing=keep_missing
+        )
 
     def cohort_profile(
         self, m: _MeasureChoice, spread: str, min_readers: int
@@ -2846,8 +2886,8 @@ def _render_text_rates(t: _TextScope) -> None:
             )
     if not flags & set(words.columns):
         st.info(
-            "This dataset maps no skip or regression-in flag, so there is no "
-            "rate to show."
+            "The Words table has no skip or regression-in flag mapped. Map the flag you "
+            "need or switch datasets."
         )
         return
     rates = [
@@ -2922,7 +2962,7 @@ def _render_text_heatmap(t: _TextScope) -> None:
     m = _text_measure(t, per_reader=True)
     if m is None:
         return
-    per = t.per_reader_word(m)
+    per = t.per_reader_word(m, keep_missing=True)
     _draw(
         Chart(
             per,
@@ -3066,7 +3106,8 @@ def _render_profile_readings(
     detail.caption(
         f"Source values use {m.measure.unit or 'the recorded scale'}. Reader values combine repeated readings by {m.agg}."
     )
-    detail.dataframe(rows, hide_index=True)
+    with detail:
+        _render_trials_with_open_button(rows, None, key="ptext3_readings", word_id=word)
 
 
 def _render_profile_revisions(
@@ -3476,10 +3517,13 @@ class _ReaderScope:
     pid: Any
     measure_host: Any
     settings: Any
+    prepared: pd.DataFrame | None = None
 
     @functools.cached_property
     def fixations(self) -> pd.DataFrame:
-        """The pool's fixations with the measures the app derives from them."""
+        """The prepared participant rows, or the pool when comparing readers."""
+        if self.prepared is not None:
+            return self.prepared
         return _enriched_corpus_fixations(self.ctx.fixations, self.ctx.words)
 
     def recipe(self, **choices: object) -> dict[str, Any]:
@@ -3778,6 +3822,46 @@ def _render_reader_trend(r: _ReaderScope) -> None:
     )
 
 
+_DURATION_VIEW = CorpusView("Fixation duration over time", _render_duration_over_time)
+_SACCADE_VIEW = CorpusView("Saccade vs fixation duration", _render_saccade_vs_duration)
+
+
+def _render_fixation_charts(ctx: CorpusContext) -> None:
+    """No summary to navigate from. Start on a reader with recorded fixations."""
+    st.subheader("Participant fixation charts")
+    row = st.container(horizontal=True, vertical_alignment="bottom")
+    pid = _participant_picker(None, ctx.fixations, key="prdr_pid", host=row)
+    if pid is None:
+        st.info("No participants with fixations in these trials.")
+        return
+    # Enrich just this reader, keeping the trial and screen boundaries. An
+    # incoming saccade and its duration must be measured on the same row.
+    fix = _c_participant_rows(
+        ctx.fixations, frame_fingerprint(ctx.fixations), pid, fixation_charts=True
+    )
+    if "duration_ms" not in fix or not np.isfinite(fix["duration_ms"]).any():
+        st.info("This participant has no recorded fixation durations in these trials.")
+        return
+    paired = (
+        "saccade_amplitude" in fix
+        and (
+            np.isfinite(fix["duration_ms"]) & np.isfinite(fix["saccade_amplitude"])
+        ).any()
+    )
+    if not paired:
+        fix = fix.drop(columns="saccade_amplitude", errors="ignore")
+    assign_derived(fix, "participant_fixation_charts", ctx.fixations, (pid, paired))
+    views = (_DURATION_VIEW, _SACCADE_VIEW) if paired else (_DURATION_VIEW,)
+    view = _view_menu(row, views, key="prdr_view")
+    measure_host = row.container()
+    settings = _chart_settings(row) if view is _DURATION_VIEW else None
+    if not paired:
+        st.caption(
+            "The saccade chart needs an incoming saccade and a duration on the same fixation."
+        )
+    view.render(_ReaderScope(ctx, view.name, pid, measure_host, settings, fix))
+
+
 #: Per participant's views, in menu order.
 _READER_VIEWS: tuple[CorpusView[_ReaderScope], ...] = (
     CorpusView(
@@ -3786,8 +3870,8 @@ _READER_VIEWS: tuple[CorpusView[_ReaderScope], ...] = (
         title="Compare with other participants",
     ),
     CorpusView("Reading summary", _render_reading_summary, computed=True),
-    CorpusView("Fixation duration over time", _render_duration_over_time),
-    CorpusView("Saccade vs fixation duration", _render_saccade_vs_duration),
+    _DURATION_VIEW,
+    _SACCADE_VIEW,
     CorpusView("Progressive vs regressive", _render_progression, computed=True),
     CorpusView("Landing-position curve", _render_landing_curve, computed=True),
     CorpusView("Per-trial trend", _render_reader_trend),
@@ -4166,7 +4250,10 @@ def render_per_group_tab(
         f"**{view.name}** · {md_literal(label)} · {_n_readers(n_readers)}, {plural(n_fix, 'fixation')} in scope."
     )
     if (words_g is None or words_g.empty) and (fix_g is None or fix_g.empty):
-        st.info("This group is empty. Widen its definition.")
+        st.info(
+            "No selected trials match. Choose **Edit group** to change the criteria or "
+            "**Edit filters** to include more trials."
+        )
         return
     view.render(
         _GroupScope(
@@ -4357,8 +4444,8 @@ def _note_unread_text(
     ]
     if absent:
         st.info(
-            f"**{' and '.join(absent)}** read none of this text. Pick a text "
-            "both groups read to compare their words."
+            f"No readings of this text in **{' and '.join(absent)}**. "
+            "Choose a text with readings in both groups."
         )
 
 

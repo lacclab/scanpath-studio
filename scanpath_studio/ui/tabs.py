@@ -74,6 +74,7 @@ from scanpath_studio.dataio.data import (
 from scanpath_studio.dataio.dataset_overview import (
     screen_catalog_status,
 )
+from scanpath_studio.dataio.experimental_setup import Provenance
 from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     extract_part,
@@ -1659,7 +1660,7 @@ def _png_scale(figure_width: int) -> float:
     return print_scale(figure_width, size["width"], size["unit"], size["dpi"])
 
 
-def _render_print_size(fig_width: int, fig_height: int) -> None:
+def _render_print_size() -> None:
     """Width (mm or in) + DPI for PNG or TIFF. A blank width writes the figure at
     three times its screen size."""
     ss = st.session_state
@@ -1704,10 +1705,8 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         step=50,
         model_key=EXPORT_FIGURE_DPI,
         disabled=not ss.get(EXPORT_FIGURE_WIDTH),
-        help="Pixels per inch of the print width; written into the image.",
+        help="Set a print width to choose the image resolution in pixels per inch.",
     )
-    scale = _png_scale(fig_width)
-    st.caption(f"{round(fig_width * scale):,} × {round(fig_height * scale):,} px")
 
 
 def _render_save_plot_button(
@@ -1748,16 +1747,20 @@ def _render_save_plot_button(
         default="PNG",
         required=True,
         model_key=f"{key_prefix}_save_format",
-        help="PNG and SVG are saved by your browser from the figure on screen. "
-        "PDF and TIFF use Chrome, Chromium or Edge. HTML is interactive and "
-        "doesn't need Chrome.",
+        help="PNG and TIFF use pixels. SVG and PDF scale smoothly. HTML is interactive. "
+        "PDF and TIFF need Chrome, Chromium or Edge.",
     )
 
     fig_width = int(fig.layout.width or canvas_width)
     fig_height = int(fig.layout.height or canvas_height)
     if fmt in ("PNG", "TIFF"):
-        with st.expander("Print size and resolution"):
-            _render_print_size(fig_width, fig_height)
+        size, dimensions = st.columns([3, 2], vertical_alignment="top")
+        with size.expander("Print size and resolution"):
+            _render_print_size()
+        scale = _png_scale(fig_width)
+        dimensions.caption(
+            f"{fmt} · {round(fig_width * scale):,} × {round(fig_height * scale):,} px"
+        )
     if fmt in _BROWSER_IMAGE_FORMATS:
         _image_download_component()(
             key=f"{key_prefix}_save_image",
@@ -2084,6 +2087,9 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
     )
 
     if fmt == "HTML":
+        st.caption(
+            "HTML keeps the playback controls. Choose GIF or MP4 for a clip to use in slides."
+        )
         _render_html_clip_download(replay, file_stem=file_stem)
         return
 
@@ -5023,6 +5029,11 @@ def _stimulus_fields(
     return spans, qa, span_options, qa_options
 
 
+def _restore_stimulus_fields() -> None:
+    """Let the next run detect both field lists from the current reading."""
+    st.session_state.pop(_STIMULUS_SIG_KEY, None)
+
+
 def _render_stimulus_field_picker(
     host: DeltaGenerator, span_options: list[str], qa_options: list[str]
 ) -> None:
@@ -5041,10 +5052,7 @@ def _render_stimulus_field_picker(
     if not span_options and not qa_options:
         return
     with host.popover(f"{ICONS['settings']} Fields", width="content"):
-        st.caption(
-            "Choose which columns to show in this panel. Columns are selected "
-            "automatically by name; add or remove them here."
-        )
+        st.caption("Choose word highlights and details for this panel only.")
         if span_options:
             labeled(
                 st,
@@ -5068,9 +5076,14 @@ def _render_stimulus_field_picker(
                 key=_STIMULUS_QA_KEY,
                 editor=ModelMenu(),
                 vocabulary=tuple((c, _field_label(c)) for c in qa_options),
-                help="Trial-level context such as a title, instruction, question, "
-                "or answer.",
+                help="Choose fields with one value for the reading, such as a title, question or answer.",
             )
+        st.button(
+            "Restore detected fields",
+            key="restore_stimulus_fields",
+            on_click=_restore_stimulus_fields,
+            help="Replace both selections with the fields detected by name for this reading.",
+        )
 
 
 _ANSWER_YES_COLOR = "#198754"
@@ -5353,8 +5366,8 @@ def _render_paragraph_panel(
             # The stimulus comes from the Words table — a raw-gaze-only or a
             # fixations-only trial has none.
             st.caption(
-                f"{ICONS['info']} No stimulus text for this trial. The text comes "
-                "from the Words table, which has no rows for this trial."
+                f"{ICONS['info']} No stimulus text. Try another trial or check the Words "
+                "table’s text column."
             )
         return
     # The name-hint detection supplies the defaults; the ⚙️ Fields popover
@@ -5368,28 +5381,23 @@ def _render_paragraph_panel(
         st.container() if bare else st.expander("Stimulus & context", expanded=expanded)
     )
     with container:
-        text_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
+        phrase_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
         _render_stimulus_field_picker(picker_col, span_options, qa_options)
-        with text_col:
+        with phrase_col:
             phrase = (
                 render_phrase(trial_words, data_panel.select_aois) if bare else None
             )
-            _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
+        _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
 
-        # Breathing room between the stimulus text and the question block (generic
-        # Q&A fields and/or MultiplEYE's structured comprehension questions).
-        has_comprehension = bool(_first_str(trial_words, "comprehension_questions"))
-        if qa_cols or has_comprehension:
-            st.markdown("<div style='height:1.2rem'></div>", unsafe_allow_html=True)
+        spans = _span_lines(trial_words, trial_fixations, span_cols, span_bg)
+        if spans:
+            st.markdown("#### Highlighted spans")
+            st.markdown(_context_block_html(spans), unsafe_allow_html=True)
 
         # MultiplEYE structured comprehension questions (target + distractors).
         _render_comprehension_questions(trial_words)
-
-        lines = [
-            *_qa_lines(trial_words, qa_cols),
-            *_span_lines(trial_words, trial_fixations, span_cols, span_bg),
-        ]
-        if lines:
+        if lines := _qa_lines(trial_words, qa_cols):
+            st.markdown("#### Context")
             st.markdown(_context_block_html(lines), unsafe_allow_html=True)
 
 
@@ -5972,13 +5980,14 @@ def render_settings_file(
     )
     # The file's boundary, as `_build_studio_config` draws it — the
     # Corpus Analysis tutorial explains the excluded choices at more length.
-    st.caption(
-        "Includes the figure settings, recording setup and trial selection. "
-        "Leaves out trial filters, cohort definitions, annotations, the column "
-        "mapping and the data."
+    save, restore = st.columns(2, gap="medium")
+    save.markdown("**Save this view**")
+    save.caption(
+        "The JSON file includes the figure settings, recording setup and trial selection. "
+        "It leaves out the data, column mapping, annotations, trial filters and cohort definitions."
     )
     contents = json.dumps(plot_config, indent=2)
-    st.download_button(
+    save.download_button(
         "Download settings",
         icon=ICONS["download"],
         data=contents,
@@ -5986,19 +5995,24 @@ def render_settings_file(
         mime="application/json",
         key="plot_config_download",
     )
-    # The file as it would be downloaded, in a box that scrolls so Restore
-    # settings below stays within reach.
-    st.markdown("**Settings preview**")
-    st.code(contents, language="json", height=320)
-    st.file_uploader(
+    save.markdown("**Settings preview**")
+    save.code(contents, language="json", height=240)
+    restore.markdown(
+        "**Restore settings**",
+        help="Settings that do not match the loaded data are skipped and listed here.",
+    )
+    restore.caption(
+        "Open the matching dataset first. Settings apply immediately on upload."
+    )
+    restore.file_uploader(
         "Restore settings",
+        label_visibility="collapsed",
         type=["json"],
         key="plot_config_upload",
-        help="Re-apply a settings file. Settings that do not match the loaded "
-        "data are skipped and listed here.",
         max_upload_size=upload_limit_mb(),
     )
-    render_settings_file_notes()
+    with restore:
+        render_settings_file_notes()
 
 
 def render_settings_file_notes() -> None:
@@ -6050,11 +6064,9 @@ def _compare_setups(
 ) -> tuple[bool, str]:
     """May A and B be drawn in one coordinate space? Plus the reason.
 
-    A *same-dataset* pair is ``(True, "")`` while B's screen (``compare_meta``'s
-    ``"canvas"``, its selected screen's own canvas) matches the one A is drawn
-    on; one dataset can hold screens of different sizes, so two that differ
-    are refused with the same reason as two datasets' would be. Its
-    provenance is one corpus's either way, so there is no caveat to add.
+    Within one dataset, compare the selected screens' own sizes. A public
+    corpus that supplies a common canvas for several lab setups also needs
+    a warning when two readings of that corpus are compared.
 
     For a cross-dataset pair both snapshots go through
     `data_source.snapshot_for`, deliberately: A's live ``global_*`` canvas
@@ -6079,18 +6091,19 @@ def _compare_setups(
         canvas_b = compare_meta.get("canvas")
         canvas_a = (int(canvas_width), int(canvas_height))
         if canvas_b is None or tuple(canvas_b) == canvas_a:
-            return True, ""
+            return _shared_canvas_note(canvas_a, words, fixations)
         return setups_comparable(
             SetupSnapshot(canvas_width=canvas_a[0], canvas_height=canvas_a[1]),
             SetupSnapshot(
                 canvas_width=int(canvas_b[0]), canvas_height=int(canvas_b[1])
             ),
         )
+    side = compare_meta.get("letter", "B")
     setup_b = compare_meta.get("setup")
     if setup_b is None:
         # Why, not what happens next — like `setups_comparable`'s reason.
         return False, (
-            "Scanpath B's dataset doesn't record its screen, so there's no way "
+            f"Scanpath {side}'s dataset doesn't record its screen, so there's no way "
             "to tell whether the two trials share screen coordinates."
         )
     active = str(current_dataset_token() or "")
@@ -6099,7 +6112,24 @@ def _compare_setups(
         canvas_width=int(canvas_width),
         canvas_height=int(canvas_height),
     )
-    return setups_comparable(setup_a, setup_b)
+    return setups_comparable(setup_a, setup_b, side=side)
+
+
+def _shared_canvas_note(
+    canvas: tuple[int, int], words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[bool, str]:
+    """Two readings of one corpus may have been recorded in different labs."""
+    from scanpath_studio.dataio.corpora import find_dataset
+
+    active = current_dataset_token()
+    if active and (found := find_dataset(active)) and found[0].screen_assumed:
+        setup = snapshot_for(active, words, fixations)
+        if setup.screen_provenance is Provenance.ASSUMED:
+            return True, (
+                f"The {canvas[0]}×{canvas[1]} canvas is a default. Check that both "
+                "recordings used the same screen size before comparing positions."
+            )
+    return True, ""
 
 
 # These three live in `readings.py`: the app, `api.compare_scanpaths` and
@@ -9197,6 +9227,8 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
             f"screen. {readings.setup_note} Only scanpath A is replayed.",
             icon=ICONS["warning"],
         )
+    elif readings.comparing and readings.mode is Mode.CO_REPLAY and readings.setup_note:
+        st.warning(readings.setup_note, icon=ICONS["warning"])
     elif readings.comparing and readings.mode is not Mode.CO_REPLAY:
         st.warning(
             "Scanpath B has no fixations or visible timed samples here, so only scanpath A is replayed."
@@ -9393,7 +9425,9 @@ def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
     # A link's `?match=` opens Comparisons until the subtab has read it;
     # Essentials, which has no Comparisons, says where it is instead.
     match_link = st.session_state.get(MATCH_LINK_STATE_KEY)
-    match_waiting = bool(match_link) and not match_link.get("done")
+    match_waiting = (
+        bool(match_link) and match_link.get("open", True) and not match_link.get("done")
+    )
     if match_waiting and not simple:
         st.session_state["single_subtab"] = SUBTAB_COMPARISONS
     link_note = st.container()
@@ -9944,7 +9978,7 @@ def _render_idle_subtabs(host: DeltaGenerator) -> None:
         if not tab.open:
             continue
         if label == SUBTAB_MORE:
-            ui_mode.render_more_list(tab, "subtabs")
+            ui_mode.render_more_list(tab, "subtabs", idle=True)
             continue
         tab.caption(_IDLE_SUBTAB_NOTES[label])
         if label == SUBTAB_EXPORT:
@@ -10174,8 +10208,9 @@ def _compare_setups_all(
             extra_meta, words, fixations, *canvas
         )
         if comparable and not extra_comparable:
-            comparable = False
-            note = f"Scanpath {extra_meta['letter']}: {extra_note}"
+            return False, f"Scanpath {extra_meta['letter']}: {extra_note}"
+        if comparable and extra_note and extra_note not in note:
+            note = f"{note} {extra_note}".strip()
     return comparable, note
 
 
@@ -10445,6 +10480,11 @@ class _SnippetCompareView(NamedTuple):
     data_source: SecondaryDataset | None
 
 
+def _snippet_screen_provenance(setup: SetupSnapshot | None) -> Provenance:
+    """A screen with no recorded or saved setup is estimated from the data."""
+    return setup.screen_provenance if setup else Provenance.ESTIMATED
+
+
 def _snippet_compare_target(
     compare_meta: dict[str, Any],
     extra_metas: list[dict[str, Any]],
@@ -10452,8 +10492,11 @@ def _snippet_compare_target(
     view: _SnippetCompareView,
 ) -> Comparison:
     """B, then C and D, as the reproduction snippet names them."""
+    from scanpath_studio.ui.dataset_setup import active_setup_snapshot
+
     other_dataset = bool(compare_meta.get("dataset"))
     return Comparison(
+        primary_screen_provenance=_snippet_screen_provenance(active_setup_snapshot()),
         b=ComparedReading(
             # The real ids, never the namespaced ones — a snippet names
             # readers the way their own corpus does, as
@@ -10527,6 +10570,7 @@ def _second_dataset_files(
 
     return replace(
         second_dataset_load(compare_meta["dataset"]),
+        screen_provenance=_snippet_screen_provenance(compare_meta.get("setup")),
         raw_gaze=() if not view.raw_gaze_b.empty else None,
         samples_only=bool(
             view.data_source is not None
@@ -10544,6 +10588,7 @@ def _extra_dataset_files(meta: dict[str, Any]) -> ReadingFiles:
     raw_gaze = meta.get("raw_gaze")
     return replace(
         second_dataset_load(meta["dataset"], letter=meta["letter"]),
+        screen_provenance=_snippet_screen_provenance(meta.get("setup")),
         raw_gaze=() if raw_gaze is not None and not raw_gaze.empty else None,
         samples_only=bool(meta.get("samples_only")),
     )
@@ -12246,7 +12291,9 @@ def _draw_view_comparison(
         )
 
 
-def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
+def _panel_scope(
+    ctx: _ViewContext, window: _FixWindow | None = None
+) -> tuple[object, ...]:
     """The reading the data panel's selection belongs to, and its window."""
     selected_participant, selected_trial, _ = ctx.selected
     return (
@@ -12254,7 +12301,7 @@ def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
         selected_participant,
         selected_trial,
         ctx.trial.reading.screen,
-        window.fix_range if window.windowed else None,
+        window.fix_range if window is not None and window.windowed else None,
     )
 
 
@@ -12322,6 +12369,10 @@ def _render_view_subtabs(
         tab_more = by_label.get(SUBTAB_MORE)
     _render_reading_subtabs(ctx, viz_settings, by_label)
 
+    # Keep the shortcut's initial expansion constant while editing the scope.
+    # Changing the default on the next rerun folds the panel in the browser.
+    if simple or not tab_export.open:
+        st.session_state.pop("publication_bundle", None)
     with tab_export:
         # Only the selected tab's body runs (see the st.tabs call).
         # Nothing to render when closed — a hidden panel is not on screen.
@@ -12656,6 +12707,7 @@ def render_single_trial_tab(
         trial,
         _resolve_compare(inputs, selection, selected, trial),
     )
+    data_panel.pick_requested_word(_panel_scope(ctx), reading_a.words)
     rail = _render_view_rail(ctx)
     _render_hidden_settings_note(ctx, rail.viz_settings)
     figure = _plan_figure(ctx, rail)
@@ -13124,7 +13176,12 @@ def _render_screen_sizes_note(
     of two screen sizes in one."""
     settings, setup_note = view.settings, view.setup_note
     canvas_a, canvas_b = resolved.canvas_a, resolved.canvas_b
-    if inp.cross_dataset and (settings.x_field, settings.y_field) == ("x", "y"):
+    if (settings.x_field, settings.y_field) != ("x", "y"):
+        return
+    # A caution can come from C or D even when A and B share a dataset.
+    if view.layout == "overlay" and setup_note:
+        st.warning(setup_note, icon=ICONS["warning"])
+    if inp.cross_dataset:
         # The one thing a cross-dataset figure must never be is silent
         # about its own geometry. Each panel is true-to-scale on its *own*
         # monitor, so a box twice the size of the one beside it may be the same
@@ -13146,8 +13203,6 @@ def _render_screen_sizes_note(
                 f"{canvas_a[0]}×{canvas_a[1]}. Positions are compared in screen "
                 "pixels, without rescaling."
             )
-            if setup_note:
-                st.warning(setup_note, icon=ICONS["warning"])
         elif tuple(canvas_a) != tuple(canvas_b):
             st.caption(
                 "Each panel is drawn at its dataset's screen size: "
@@ -13158,15 +13213,11 @@ def _render_screen_sizes_note(
             )
         else:
             st.caption(
-                f"Comparing {active} and {other}, which share "
-                f"a {canvas_a[0]}×{canvas_a[1]} screen."
+                f"Comparing {active} and {other} on "
+                f"{canvas_a[0]}×{canvas_a[1]} canvases."
                 + (f" {setup_note}" if setup_note else "")
             )
-    elif (
-        (settings.x_field, settings.y_field) == ("x", "y")
-        and canvas_b is not None
-        and canvas_b != canvas_a
-    ):
+    elif canvas_b is not None and canvas_b != canvas_a:
         # One dataset, two screen sizes: each panel is drawn to its own screen,
         # and `setup_note` says why an Overlay could not be drawn.
         st.caption(
@@ -13175,6 +13226,8 @@ def _render_screen_sizes_note(
             "Sizes are not comparable across panels."
             + (f" {setup_note}" if setup_note else "")
         )
+    elif view.layout != "overlay" and setup_note:
+        st.caption(setup_note)
 
 
 def _render_comparison_figure(

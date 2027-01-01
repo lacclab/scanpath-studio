@@ -394,13 +394,37 @@ def test_more_lists_cover_the_spec():
     assert all(line.strip() for items in more.values() for *_, line in items)
 
 
-def test_a_more_row_switches_to_advanced():
+@pytest.mark.parametrize(
+    "index, target",
+    [
+        (0, tabs.SUBTAB_ANNOTATIONS),
+        (1, tabs.SUBTAB_STIMULUS),
+        (2, tabs.SUBTAB_COMPARISONS),
+        (3, tabs.SUBTAB_EXPORT),
+    ],
+)
+def test_a_more_row_opens_its_destination_in_full(index, target):
     at = _boot()
     at.session_state["single_subtab"] = tabs.SUBTAB_MORE
     at.run()
-    at.button(key="more_subtabs_tool_2").click().run()
+    at.button(key=f"more_subtabs_tool_{index}").click().run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
+    assert at.session_state["single_subtab"] == target
+    if target == tabs.SUBTAB_EXPORT:
+        bundle = next(e for e in at.expander if e.label == "Export bundle")
+        assert bundle.proto.expanded and not bundle.proto.id
+
+
+def test_a_shortcut_with_no_dataset_selects_only_the_empty_tab_bar(monkeypatch):
+    monkeypatch.setenv("SCANPATH_OPEN_EMPTY", "1")
+    at = _boot()
+    at.session_state["single_no_dataset_subtab"] = tabs.SUBTAB_MORE
+    at.run()
+    at.button(key="more_subtabs_tool_1").click().run()
+    assert not at.exception
+    assert at.session_state["single_no_dataset_subtab"] == tabs.SUBTAB_STIMULUS
+    assert "single_subtab" not in at.session_state
 
 
 def test_more_button_switches_to_advanced():
@@ -576,7 +600,7 @@ def test_essentials_leaves_a_saved_presets_replay_by_the_animation_tile():
     name = saved.removeprefix("design:")
     assert (
         at.button(key="viz_view_animation").help
-        == f"Return to the still {name} preset."
+        == f"Stop the replay and return to “{name}”."
     )
     at.button(key="viz_view_animation").click().run()
     assert not at.exception
@@ -1392,10 +1416,11 @@ def test_simple_export_points_to_the_bundle_in_advanced():
     assert not at.exception
     assert any(b.key == "export_to_advanced" for b in at.button)
     at.button(key="export_to_advanced").click().run()
+    assert next(e for e in at.expander if e.label == "Export bundle").proto.expanded
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"
     assert at.session_state["_ui_mode_chosen"] is True
-    assert any(e.label == "Export bundle" for e in at.expander)
+    assert at.session_state["single_subtab"] == tabs.SUBTAB_EXPORT
 
 
 def test_advanced_export_has_no_pointer():

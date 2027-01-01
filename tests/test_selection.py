@@ -93,6 +93,39 @@ def test_a_repeated_name_counts_its_occurrences():
     assert selection.names_of_words(words) == ["1", "2", "2:2"]
 
 
+def test_opening_a_word_replaces_old_picks_and_uses_the_screens_ids(state):
+    words, fixations = _tables()
+    words["word_key"] = ["w_9", "w_10", "w_12"]
+    words["word_id"] = [9, 10, 12]
+    _bind()
+    data_panel._select(FIXATIONS, [1])
+    _bind()
+    data_panel.request_word(SCOPE[:4], 10)
+    data_panel.pick_requested_word(SCOPE, words)
+    data_panel.bind_selection(SCOPE, words, fixations)
+    assert _picked(state, "selected_words") == ["w_10"]
+    assert not _picked(state, "selected_fixations")
+    assert _rows(AOIS) == [1]
+    # The next ordinary selection remains the user's own.
+    data_panel._select(AOIS, [2])
+    data_panel.bind_selection(SCOPE, words, fixations)
+    assert _picked(state, "selected_words") == ["w_12"]
+
+
+def test_a_word_request_never_spills_onto_another_screen(state, monkeypatch):
+    notices = []
+    monkeypatch.setattr(data_panel.st, "toast", notices.append)
+    data_panel.request_word((*SCOPE[:3], "question"), 2)
+    data_panel.pick_requested_word(SCOPE, _tables()[0])
+    _bind()
+    assert not _picked(state, "selected_words")
+    assert notices
+    target = (*SCOPE[:3], "question", None)
+    data_panel.pick_requested_word(target, _tables()[0])
+    _bind(target)
+    assert not _picked(state, "selected_words")
+
+
 def test_a_selection_outlives_its_table_being_switched_or_closed(state):
     _bind()
     data_panel._select(FIXATIONS, [1, 3])

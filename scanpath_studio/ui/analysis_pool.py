@@ -207,10 +207,24 @@ def data_scope_text(
     return f"{note} {described}" if described else note
 
 
-def render_data_scope(text: str | None, *, key: str) -> None:
+def render_data_scope(
+    text: str | None, *, key: str, show_filter_reset: bool = True
+) -> None:
     """Draw `data_scope_text` as a caption over the counts it describes."""
     if text:
-        st.container(key=key).caption(f"{ICONS['trial_filter']} {text}")
+        row = st.container(key=key, horizontal=True, vertical_alignment="center")
+        row.caption(f"{ICONS['trial_filter']} {text}", width="content")
+        if not show_filter_reset:
+            # The no-matching-trials notice already offers a reset.
+            return
+        row.button(
+            "Clear Scanpath filters",
+            key=f"{key}_clear",
+            icon=ICONS["reset"],
+            on_click=clear_trial_filters,
+            help="Reset the trial and eye filters across views. Comparison filters stay as they are.",
+            size="small",
+        )
 
 
 @dataclass(frozen=True, eq=False)
@@ -283,7 +297,7 @@ def render_analysis_pool_bar(
         "Edit filters",
         icon=ICONS["trial_filter"],
         width="content",
-        help="The same trial filters the Scanpath View uses.",
+        help="Trial filters also apply to the Scanpath View.",
         key=_POOL_POPOVER_KEY,
         on_change="rerun",
     )

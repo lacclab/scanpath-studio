@@ -18,7 +18,7 @@ print(gallery_figure("saccade-types"))
 
 === "In the app"
 
-    1. Open your data in the :material/route: **Scanpath View** and pick a trial in **Select trial**.
+    1. In the :material/route: **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
     2. In :material/arrow_outward: **Saccades** → **Color**, choose **By type**.
     3. To match this example, open :material/aspect_ratio: **Figure** → **Legends** and untick **Show** for **Saccade types**. This page shows the color key below the figure.
 

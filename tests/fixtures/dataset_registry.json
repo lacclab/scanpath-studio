@@ -110,7 +110,7 @@
      "Words": 6024
     },
     "published_counts_source": "Counted from the files bundled with this release of the package.",
-    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. The QA screen is the question and the answers as one: the question appeared first and the answers joined it. Its fixations and words are also on the Questions and Answers screens, so the counts leave it out. Raw gaze comes from the original recordings for every screen. Gaps mark samples without a recorded position."
+    "reading_note": "Each screen includes the original stimulus image. On the QA screen, the answers appeared after the question. Counts exclude QA because the Questions and Answers screens already include those fixations and words. Raw gaze comes from the original recordings for every screen. Gaps mark missing positions."
    },
    "display_name": "Sample data",
    "picker_name": "Sample data"
@@ -324,12 +324,18 @@
    "download_size": "31.3 MB",
    "downloadable": true,
    "family": "meco",
+   "keep_columns": [
+    "lang",
+    "ia",
+    "assigned_line"
+   ],
    "language": "English (mostly L2)",
    "link": "https://meco-read.com",
    "monitor": [
     1920,
     1080
    ],
+   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 1211338,
     "Participants": 542,
@@ -367,12 +373,18 @@
    "download_size": "36.6 MB",
    "downloadable": true,
    "family": "meco",
+   "keep_columns": [
+    "lang",
+    "ia",
+    "assigned_line"
+   ],
    "language": "English (mostly L2)",
    "link": "https://meco-read.com",
    "monitor": [
     1920,
     1080
    ],
+   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 1415138,
     "Participants": 663,

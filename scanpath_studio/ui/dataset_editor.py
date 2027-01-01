@@ -1444,8 +1444,8 @@ def _render_missing_table_uploads(
         box = host.container(border=True)
         box.markdown(f"**{headline}**")
         box.caption(
-            "This dataset was added without one. Upload the file and map it "
-            f"below. **{ICONS['confirm']} Save changes** adds it to the dataset."
+            f"Upload the file, match its columns and select **{ICONS['confirm']} Save "
+            "changes** to add the table."
         )
         uploads = box.file_uploader(
             prompt,
@@ -2872,14 +2872,13 @@ def _render_pending_change_preview(
         # What the last count made is another mapping's.
         _forget_counts()
         box.button(
-            f"{ICONS['search']} Count trials and check joins",
+            f"{ICONS['search']} Count trials and check ID matches",
             key=f"remap_preview_census_{name}",
             on_click=lambda: st.session_state.__setitem__(
                 _PREVIEW_CENSUS_KEY, signature
             ),
-            help="Count the trials and screens this mapping makes, and check "
-            "that the word boxes and any attached participant or trial table "
-            "still find them. Reads every row.",
+            help="Compare trial and screen totals. Make sure word boxes and "
+            "attached participant or trial tables still match.",
         )
         return
     counted = _preview_census(name, stored, kept, pending, box)
@@ -2898,8 +2897,8 @@ def _render_pending_change_preview(
     )
     if any(r["what"] == "Trials" and int(r["after"]) < int(r["now"]) for r in census):
         box.warning(
-            "This mapping makes fewer trials, so some separate readings would be "
-            "merged into one scanpath.",
+            "Fewer trials after remapping. Check Participant ID and Trial ID to avoid "
+            "combining separate readings.",
             icon=ICONS["warning"],
         )
     from ..dataio.annotations import store_for
@@ -2907,7 +2906,8 @@ def _render_pending_change_preview(
     affected = reading_changes(pairs, store_for(st.session_state, name))
     if not affected.empty:
         box.caption(
-            "Reading IDs after saving this mapping. Existing annotations stay under their original keys."
+            "Check the new IDs. Stars, tags and notes stay with the old IDs and may "
+            "refer to different readings."
         )
         box.dataframe(affected, hide_index=True)
 
@@ -3268,10 +3268,8 @@ def _render_mapping_source_note(name: str, stored: dict[str, Any]) -> None:
             # it, say): said now, before a field draws from a read of them.
             _drop_unreadable_copy(name, stored, None)
         st.caption(
-            "Choose which columns contain the IDs, positions and other values the app"
-            " needs. Every column of the files the dataset was added from is "
-            "available, including those not kept then: the app keeps a copy of "
-            "those files with the dataset, which never leaves the app."
+            "Map IDs, positions and other fields. You can also select columns "
+            "you skipped during import."
             + (
                 " The copy could not be saved, so it lasts until the page is reloaded."
                 if copy_unsaved(kept)
@@ -3290,9 +3288,9 @@ def _render_mapping_source_note(name: str, stored: dict[str, Any]) -> None:
                 icon=ICONS["warning"],
             )
         st.caption(
-            "Choose which columns contain the IDs, positions and other values the app"
-            " needs. Only columns kept during import are available. To use a column "
-            "that is missing, remove the dataset and add it again from its files."
+            "Only columns kept during import are available. For missing columns, import "
+            "the files as a new dataset under a different name. Existing annotations "
+            "stay here."
         )
 
 
@@ -3892,10 +3890,8 @@ def render_dataset_editor_footer(host: DeltaGenerator) -> None:
             mime="application/json",
             key=f"remap_setup_download_{name}",
             width="stretch",
-            help="Save this dataset's column mapping and recording setup to "
-            "reuse on similar data, or to send with the files. Whoever loads "
-            "them can restore it with *Start from → A setup file* instead of "
-            "mapping by hand.",
+            help="Save the mapping and recording setup. To reuse them, choose Start from → A "
+            "setup file and upload the data separately.",
         )
     apply_col.button(
         # The add-dataset screen's ✅ Add dataset, for the screen that
@@ -3906,7 +3902,7 @@ def render_dataset_editor_footer(host: DeltaGenerator) -> None:
         on_click=request_remap_save,
         args=(name,),
         width="stretch",
-        help="Save every change on this screen and reload the dataset with them.",
+        help="Save and reload this dataset. The original files stay unchanged.",
     )
     # What a restore over the original files will not reproduce on its own —
     # said before the file is sent, not discovered by whoever restores it.

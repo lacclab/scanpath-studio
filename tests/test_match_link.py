@@ -172,6 +172,32 @@ def test_a_match_link_opens_comparisons_in_its_overlay_and_share_keeps_it():
     assert parse_qs(query).get(PARAM_MATCH_VIEW) == ["overlay"]
 
 
+def test_an_explicit_shortcut_overrides_the_link_but_keeps_its_match_field():
+    at = _boot("same_participant", ui="essentials")
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_MORE
+    at.run()
+    at.button(key="more_subtabs_tool_3").click().run()
+    assert not at.exception
+    assert at.session_state[SUBTAB_KEY] == tabs.SUBTAB_EXPORT
+    at.run()
+    assert at.session_state[SUBTAB_KEY] == tabs.SUBTAB_EXPORT
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_COMPARISONS
+    at.run()
+    assert not at.exception
+    assert _picker(at).value == "@same_participant"
+
+
+def test_overlay_retains_grid_width_for_the_return_to_grid():
+    at = _boot("same_text", match_view="overlay", match_columns="3")
+    assert at.slider(key=editor_key(at, MULTI_N_COLS)).disabled
+    assert any("Within the trial filters" in c.value for c in at.caption)
+    at.segmented_control(key=editor_key(at, MULTI_VIEW)).set_value("Grid").run()
+    assert not at.exception
+    columns = at.slider(key=editor_key(at, MULTI_N_COLS))
+    assert not columns.disabled
+    assert columns.value == 3
+
+
 def test_the_grid_writes_no_view():
     at = _boot("same_text")
     at.session_state[SUBTAB_KEY] = tabs.SUBTAB_SHARE

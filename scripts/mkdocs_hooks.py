@@ -82,9 +82,12 @@ def on_page_markdown(
     config: MkDocsConfig | None = None,
     **kwargs: object,  # noqa: ARG001 — the event's other keywords, unused here
 ) -> str:
-    """Turn each ``:material/…:`` shortcode outside code into its icon."""
+    """Insert public loaders in the API reference and draw icons outside code."""
+    from docs_support import expand_corpus_loaders
+
     from scanpath_studio.shared.build_info import DEV_APP_URL, STABLE_APP_URL
 
+    markdown = expand_corpus_loaders(markdown)
     if config and config.extra["docs_channel"] == "dev":
         markdown = markdown.replace(f"]({STABLE_APP_URL})", f"]({DEV_APP_URL})")
     out, last = [], 0

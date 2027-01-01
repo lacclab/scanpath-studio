@@ -589,13 +589,19 @@ def render_corpus_overview(
     measured = table.loc[table["value"].notna()]
     figure = None
     if measured.empty:
-        chart.info("This measure has no recorded values in the selected readings.")
+        chart.info(
+            "No values for this measure in the selected readings. Choose another "
+            "measure or change the trial filters."
+        )
     else:
         shown = shown_groups(
             measured, field, selected, group_by=group_by, name="corpus_overview"
         )
         explanation = _overview_caption(measured, words, contributors) + shown.note
-        chart.caption(explanation + f" Select a dot to inspect a {group_by}.")
+        chart.caption(
+            explanation
+            + f" Select a dot or use Find a {group_by} below the chart to see details."
+        )
         layout = chart_layout(
             layout_host,
             key=shown.name,

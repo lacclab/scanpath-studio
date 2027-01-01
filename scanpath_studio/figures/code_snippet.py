@@ -56,6 +56,7 @@ from ..dataio.column_names import COMPUTED_COLUMNS, ROLE_LABELS, encode_field_li
 from ..dataio.corpora import CORPORA, find_corpus
 from ..dataio.corpus_spec import LoaderOption, PublicCorpus
 from ..dataio.data_fields import HEADER_KEY
+from ..dataio.experimental_setup import Provenance
 from ..dataio.item_annotations import ANNOTATED_COLUMNS, TAGS_COLUMN, highlighted_kinds
 from ..dataio.multipart import COMBINED_SCREEN, SCREEN_INDEX
 from ..dataio.selection import write_names
@@ -188,6 +189,13 @@ DEFAULT_OUTPUT = {
     "comparison": "comparison.png",
     "animation": "scanpath.html",
 }
+
+
+def source_screen_provenance(kind: str, canvas: tuple[int, int] | None) -> Provenance:
+    """An explicit size overrides the corpus's default screen."""
+    if canvas is None and (corpus := find_corpus(kind)) and corpus.screen_assumed:
+        return Provenance.ASSUMED
+    return Provenance.MEASURED
 
 
 def source_canvas(kind: str) -> tuple[int, int] | None:
@@ -2312,22 +2320,27 @@ def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
     return lines + _setup_python(reading)
 
 
+def _screen_arguments(
+    canvas: tuple[int, int], provenance: Provenance, indent: str
+) -> list[str]:
+    """The screen snapshot the overlay and co-animation checks read."""
+    return [
+        f"{indent}canvas_width={int(canvas[0])},",
+        f"{indent}canvas_height={int(canvas[1])},",
+        f"{indent}screen_provenance=sps.Provenance.{provenance.name},",
+    ]
+
+
 def _setup_python(reading: ComparedReading) -> list[str]:
     """``setup_b = sps.SetupSnapshot(…)`` (``setup_c`` for C, …) for a reading
     whose screen is stated, else nothing."""
-    lines: list[str] = []
-    if reading.canvas:
-        # `--canvas-b`'s own snapshot (`cli._compare_setup_snapshot`): a
-        # stated screen is a measured one, which is what the overlay gate reads.
-        width, height = (int(v) for v in reading.canvas)
-        lines += [
-            f"setup_{reading.letter.lower()} = sps.SetupSnapshot(",
-            f"    canvas_width={width},",
-            f"    canvas_height={height},",
-            "    screen_provenance=sps.Provenance.MEASURED,",
-            ")",
-        ]
-    return lines
+    if not reading.canvas:
+        return []
+    return [
+        f"setup_{reading.letter.lower()} = sps.SetupSnapshot(",
+        *_screen_arguments(reading.canvas, reading.files.screen_provenance, "    "),
+        ")",
+    ]
 
 
 def _second_dataset_kwargs(reading: ComparedReading) -> list[str]:
@@ -2410,8 +2423,7 @@ def python_snippet(
         call += _python_layout_lines(
             state.compare or Comparison(), named=bool(settings_file or explicit)
         )
-    for name, value in state.call_arguments(explicit=explicit):
-        call.append(f"    {name}={python_literal(value)},")
+    call += _python_named_arguments(state, explicit=explicit)
     call += python_option_lines(source, state, explicit=explicit)
     call.append(")")
     lines += call
@@ -2425,6 +2437,29 @@ def python_snippet(
     if source.note:
         lines = [*comment_lines(source.note), ""] + lines
     return "\n".join(lines)
+
+
+def _python_named_arguments(state: ViewRequest, *, explicit: bool) -> list[str]:
+    """A bare canvas would tell the comparison that A's screen was measured."""
+    compare = state.compare if state.mode.compares else None
+    lines: list[str] = []
+    for name, value in state.call_arguments(explicit=explicit):
+        if (
+            name == "canvas_size"
+            and state.canvas
+            and compare
+            and compare.primary_screen_provenance != Provenance.MEASURED
+        ):
+            lines += [
+                "    setup=sps.SetupSnapshot(",
+                *_screen_arguments(
+                    state.canvas, compare.primary_screen_provenance, "        "
+                ),
+                "    ),",
+            ]
+        else:
+            lines.append(f"    {name}={python_literal(value)},")
+    return lines
 
 
 def _python_loading_lines(
@@ -2840,7 +2875,7 @@ def cli_snippet(
     source = with_kept_columns(source, state)
     argv: list[str] = ["scanpath-studio", "render"]
     argv += _cli_data_args(source, state, source_cli)
-    argv += _cli_reading_args(state, explicit=explicit)
+    argv += _cli_reading_args(source, state, explicit=explicit)
     mode_args, env_prefix = _cli_mode_args(state, explicit=explicit)
     argv += mode_args
     argv += _cli_window_and_gaze_args(source, state)
@@ -2883,7 +2918,9 @@ def _cli_data_args(
     return argv
 
 
-def _cli_reading_args(state: ViewRequest, *, explicit: bool) -> list[str]:
+def _cli_reading_args(
+    source: SnippetSource, state: ViewRequest, *, explicit: bool
+) -> list[str]:
     """The readings, their screens and the figure's frame: canvas, font,
     illustration label, title and caption."""
     argv: list[str] = []
@@ -2901,6 +2938,16 @@ def _cli_reading_args(state: ViewRequest, *, explicit: bool) -> list[str]:
         argv += id_argument("--compare-screen", state.compare.b.screen)
     if state.mode.compares and state.compare is not None:
         argv += _extra_scanpaths_cli(state)
+        # Leave the corpus' own default implicit. Passing it as --canvas
+        # would tell render that the user confirmed the recording screen.
+        if (
+            state.compare.primary_screen_provenance == Provenance.ASSUMED
+            and (corpus := find_corpus(source.kind)) is not None
+            and corpus.screen_assumed
+            and state.canvas == corpus.screen
+            and not source.options.get("settings_file")
+        ):
+            state = replace(state, canvas=None)
     return argv + cli_frame_args(state, explicit=explicit)
 
 
@@ -3241,7 +3288,29 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
     if note := _second_dataset_note(state):
         notes.append(note)
     notes += _extra_dataset_notes(state)
+    if note := _assumed_screen_note(state):
+        notes.append(note)
     return notes
+
+
+def _assumed_screen_note(state: ViewRequest) -> str:
+    """CLI canvas flags carry dimensions only, so flag unconfirmed screens here."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return ""
+    assumed = [
+        reading.letter
+        for reading in _other_datasets(state)
+        if reading.canvas and reading.files.screen_provenance == Provenance.ASSUMED
+    ]
+    if state.canvas and compare.primary_screen_provenance == Provenance.ASSUMED:
+        assumed.insert(0, "A")
+    if not assumed:
+        return ""
+    return (
+        f"The screen size is assumed for {', '.join(assumed)}. The command-line "
+        "canvas flags specify dimensions only. Check the recording screens before comparing positions."
+    )
 
 
 def _second_dataset_note(state: ViewRequest) -> str:

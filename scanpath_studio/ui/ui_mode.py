@@ -12,6 +12,12 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from typing import TYPE_CHECKING, Any, cast
 
+from scanpath_studio.shared.constants import (
+    SUBTAB_ANNOTATIONS,
+    SUBTAB_COMPARISONS,
+    SUBTAB_EXPORT,
+    SUBTAB_STIMULUS,
+)
 from scanpath_studio.shared.icons import ICONS
 from scanpath_studio.shared.session_keys import (
     PARAM_MATCH,
@@ -122,22 +128,22 @@ MORE_IN_ADVANCED: dict[str, tuple[tuple[str, str, str], ...]] = {
         (
             ICONS["annotations"],
             "Annotations",
-            "Mark trials to come back to: a star, tags and notes.",
+            "Star a trial, add tags or write a note.",
         ),
         (
             ICONS["stimulus"],
             "Stimulus & context",
-            "The passage with highlights, and its comprehension questions.",
+            "Read the passage, mark a phrase or inspect question and answer fields.",
         ),
         (
             ICONS["comparisons"],
             "Comparisons",
-            "Every other reading of this text, side by side.",
+            "Find other readings of this text or other texts by this participant.",
         ),
         (
             ICONS["export"],
             "Export bundle",
-            "Figures and tables for all trials at once.",
+            "Download figures and tables for selected trials in a ZIP file.",
         ),
     ),
 }
@@ -403,15 +409,65 @@ def _picker_focus_script(index: int) -> str:
     </script>""".replace("TARGET", json.dumps([target, inside]))
 
 
+def _open_full_subtab(target: str, *, idle: bool = False) -> None:
+    """Open the requested destination on the appropriate Full tab bar."""
+    import streamlit as st
+
+    switch_to_full()
+    if idle:
+        st.session_state["single_no_dataset_subtab"] = target
+        return
+    from .context_menu import open_subtab
+
+    open_subtab(target)
+    if target == SUBTAB_EXPORT:
+        st.session_state["publication_bundle"] = True
+
+
+def _subtab_shortcuts(host: DeltaGenerator, *, idle: bool) -> None:
+    targets = (SUBTAB_ANNOTATIONS, SUBTAB_STIMULUS, SUBTAB_COMPARISONS, SUBTAB_EXPORT)
+    host.caption("Choose a tool to open it in Full mode.")
+    for index, (target, (icon, title, line)) in enumerate(
+        zip(targets, MORE_IN_ADVANCED["subtabs"], strict=True)
+    ):
+        action, description = host.columns([1, 3], vertical_alignment="center")
+        action.button(
+            title,
+            icon=icon,
+            key=f"more_subtabs_tool_{index}",
+            help=f"Switch to Full and open {title}.",
+            width="stretch",
+            on_click=_open_full_subtab,
+            args=(target,),
+            kwargs={"idle": idle},
+        )
+        description.caption(line)
+
+
 def render_more_list(
-    host: DeltaGenerator, area: str, *, multiple_trials: bool = True
+    host: DeltaGenerator, area: str, *, multiple_trials: bool = True, idle: bool = False
 ) -> None:
     """Draw ``area``'s Full-only features as a short menu, then a switch button.
 
-    Each feature is one line a new user can scan: its name, with the longer
-    description on hover. Picking one switches to Full, and a trial-row tool
-    also opens there; the button at the foot switches without opening anything.
+    A trial-row tool or subtab opens in Full. The button at the foot
+    switches without requesting a destination.
     """
+    if area == "subtabs":
+        _subtab_shortcuts(host, idle=idle)
+        # The shared switch's narrow menu styling belongs to its own row.
+        host = host.container()
+    else:
+        _other_shortcuts(host, area, multiple_trials=multiple_trials)
+    host.button(
+        "Switch to Full",
+        key=f"more_to_advanced_{area}",
+        type="primary",
+        width="stretch",
+        on_click=switch_to_full,
+    )
+
+
+def _other_shortcuts(host: DeltaGenerator, area: str, *, multiple_trials: bool) -> None:
     host.caption("Available in Full mode")
     for index, (icon, title, line) in enumerate(MORE_IN_ADVANCED[area]):
         needs_readings = area == "picker" and index in (1, 2) and not multiple_trials
@@ -428,13 +484,6 @@ def render_more_list(
             on_click=_open_full_picker_tool if area == "picker" else switch_to_full,
             args=(index,) if area == "picker" else (),
         )
-    host.button(
-        "Switch to Full",
-        key=f"more_to_advanced_{area}",
-        type="primary",
-        width="stretch",
-        on_click=switch_to_full,
-    )
 
 
 def render_more_popover(
@@ -613,14 +662,12 @@ def render_export_pointer(host: DeltaGenerator | ModuleType) -> None:
         gap="small",
         key="export_advanced_note",
     )
-    row.caption(
-        f"{ICONS['info']} Switch to Full to export figures and tables "
-        "for multiple trials."
-    )
+    row.caption(f"{ICONS['info']} Need tables or figures for several trials?")
     row.button(
-        "Switch to Full",
+        "Open Export bundle in Full",
         key="export_to_advanced",
-        on_click=switch_to_full,
+        on_click=_open_full_subtab,
+        args=(SUBTAB_EXPORT,),
     )
 
 

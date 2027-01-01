@@ -30,13 +30,11 @@ For the corresponding Python keywords and CLI flags, use the
 
 <a class="sps-ctl sps-ctl--menu" data-label="Trial summary menu" href="../../../assets/screenshots/controls/chips.webp" title="Open full size"><img src="../../../assets/screenshots/controls/chips.webp" alt="The trial summary menu, opened from the pencil button" loading="lazy"></a>
 
-The bar above the plot: pick a dataset and a trial, step through the trials,
-and narrow, sort or label the list. The bar's pencil (:material/edit:), at
-its right end, sits above the trial summary table's top-right corner, and the
-data panel's button (:material/left_panel_open:) sits at the figure's top-left
-corner. Essentials
-has all of it except the slider, **⇅**, the filter (:material/filter_alt:) and
-the trial summary table with its pencil, which are in Full.
+Use the bar above the plot to choose a dataset and step through trials.
+Switch to **Full** for the trial slider, **⇅** sorting, :material/filter_alt:
+filters and the trial summary. The pencil :material/edit: at the right end
+of the bar edits the summary. Open the :material/left_panel_open: data panel
+from the top left of the figure.
 
 | Control | What it does |
 | --- | --- |
@@ -44,7 +42,7 @@ the trial summary table with its pencil, which are in Full.
 | :material/add: → :material/draw: **Draw a scanpath** | [Draw a scanpath](../loading-data/index.md#draw-a-scanpath) with or without text. If you closed an unfinished drawing, choose **Resume drawing** here. |
 | :material/add: → :material/draw: **Draw this reading** | With the **Sample data** open: edit a copy of the selected trial's paragraph and its fixations in the drawing editor. Saving creates your own dataset. |
 | :material/draw: **Edit drawing** | Reopen a hand-drawn scanpath. You can also right-click **Select dataset** to open it. |
-| :material/add: → :material/upload: **Import files** | Upload your own Fixations and Words tables as a new dataset. |
+| :material/add: → :material/upload: **Import files** | Start a dataset with a Fixations, Words or Raw gaze table, or a combination of these. |
 | **Select trial** | The trial to show. Click it and type to narrow the list. |
 | Slider | Move through the trials in the list. |
 | **◀ ▶** | The previous or next trial. You can also use ++left++ and ++right++ from the page or plot background. |
@@ -58,7 +56,7 @@ the trial summary table with its pencil, which are in Full.
 | :material/filter_alt: → **With any of these tags** | Keep only trials with any of these tags. |
 | :material/filter_alt: → **Excluding tags** | Hide trials with any of these tags, such as *To exclude*. |
 | :material/filter_alt: → **✕ Clear all filters** | Reset every filter in the panel. |
-| **Filtered:** line under the trial picker | Shown while any filter is on, with a dot on :material/filter_alt:: how many of the dataset's trials the filters keep, which filters they are, and **✕ Clear filters** to reset them all. |
+| **Filtered:** line under the trial picker | Check which filters are active and how many trials remain. In Full, a dot also appears on :material/filter_alt:. Choose **Clear filters** in either mode to restore the full list. |
 | :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. The pencil stays in place while it is hidden. |
 | :material/edit: → field lists | Drag fields between *Shown* and *Available* to choose the trial summary's fields, and drag within *Shown* to reorder them. *Available* holds every field with one value per trial: participant, text and condition columns, the columns of any metadata table you attached, and statistics such as reading time and fixation count. A Share link keeps the *Shown* list by the app's field names (`trial_summary_fields=participant_id,@fixation_count`; `trial_summary_fields_json=[]` for none). |
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
@@ -156,7 +154,7 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | **Grow from size** → its slider | How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: `v=2&grow_start=0.3`; command line: `--grow-start 0.3`; Python: `grow_start=0.3`. |
 | *Earlier fixations* | |
 | **Fade** → **Draw at opacity** | Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: `v=2&fade_fixations=1`; command line: `--fade-fixations`; Python: `fade_fixations=True`. |
-| **Draw at opacity** → its slider | How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: `v=2&fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
+| **Draw at opacity** → its slider | In **Earlier fixations**, tick **Draw at opacity** to fade earlier fixations, their numbers and the saccades. They keep 30% of their opacity by default (`0.3`). Set `0` to hide them or `1` to keep their full opacity. Link: `v=2&fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
 | **Trail** → **Keep only the last** | Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with **Fade**, which then dims the ones kept. Link: `v=2&trail_fixations=1`; command line: `--trail-fixations`; Python: `trail_fixations=True`. |
 | **Keep only the last** → its number | How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: `v=2&trail_length=5`; command line: `--trail-length 5`; Python: `trail_length=5`. |
 | *Raw gaze* | |
@@ -178,10 +176,14 @@ For a trail or full history with more than 2,000 usable samples in one reading, 
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a>
 
-**Compare trials** shows a second scanpath, B, beside or over this one.
-To find everyone who read the same text, open the **Comparisons** tab and match on text.
-Pick B in the [trial control bar](#trial-control-bar), above the plot. Its
-**▾** holds:
+To compare specific readings, turn on **Compare trials** under **Modes**.
+Choose B in the [trial control bar](#trial-control-bar) above the plot.
+Use **Add scanpath C** and then **Add scanpath D** for more readings.
+Open **Compare settings** beside the switch to change the layout and labels.
+
+To find other participants who read this text, open **Comparisons** below
+the plot. Set **Match field** to **Same text — other participants**.
+This option requires a mapped Text ID.
 
 | Control | What it does |
 | --- | --- |
@@ -340,7 +342,7 @@ In the sample data, the clock starts at trial onset and each screen's samples st
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/filters.webp" title="Open full size"><img src="../../../assets/screenshots/controls/filters.webp" alt="The Filters & highlights menu" loading="lazy"></a>
 
 
-An **Active** label appears beside **Filters & highlights** when either reading has a fixation window, highlight or filter in effect. The trial-list filter selects whole readings.
+**Filters & highlights** changes the plot and replay. **Active** means a fixation range, filter or highlight applies to at least one reading. To narrow the list of whole trials, open :material/filter_alt: beside **Select trial**.
 
 | Control | What it does |
 | --- | --- |
@@ -501,13 +503,14 @@ several menus split into a group for each scanpath: **Scanpath A**, **Scanpath B
 
 <a class="sps-ctl sps-ctl--wide" href="../../../assets/screenshots/controls/under-the-plot.webp" title="Open full size"><img src="../../../assets/screenshots/controls/under-the-plot.webp" alt="The tabs under the plot" loading="lazy"></a>
 
-The tabs under the figure. Essentials has **Export**, for the current figure, and
-**Share**; the other tabs and the export bundle are in Full.
+In **Essentials**, use **Export** for the current figure or replay and
+**Share** to reopen or reproduce the view. Switch to **Full** for
+**Annotations**, **Stimulus & context**, **Comparisons** and **Export bundle**.
 
 | Tab | Control | What it does |
 | --- | --- | --- |
 | :material/edit_note: **Annotations** | :material/star: **Star** | Choose **Whole trial** or **This screen**, then star it. The trial filter uses whole-trial stars. **Open** in the dataset’s annotations returns to the exact saved screen. |
-| | **Tags** / **Add a tag** | Tag the trial, with an existing tag or a new one, such as `exclude`. Tags let you filter the trial list later: the :material/filter_alt: in the trial control bar keeps or hides trials by tag. |
+| | **Tags** / **Add a tag** | Select an existing tag or add one, such as `exclude`. On a trial with several screens, choose **Whole trial** if you want to keep or hide the trial by tag using :material/filter_alt:. |
 | | **Notes** | Write a free-text note on the trial. |
 | :material/article: **Stimulus & context** | :material/settings: **Fields** → **Context fields** | Choose the trial context to show, such as the text's title, a question or an answer. |
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
@@ -516,7 +519,7 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table, the selected one marked *(selected)*. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. A Share link copied from Comparisons keeps it (`match_columns=3`). |
 | | **Show selected trial** | Draw the selected trial as the grid's first panel, marked *(selected)* as in the table above it. Off by default. The overlay always draws it. A Share link copied from Comparisons keeps it (`match_selected=1`). |
-| :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the replay as an HTML, GIF or MP4 video. |
+| :material/file_export: **Export** | **Download format** | For a still figure, choose PNG, SVG, PDF, TIFF or interactive HTML. For a replay, choose HTML with playback controls or render a GIF or MP4 clip. |
 | | **Width**, unit, **DPI** | Set the print width (mm or in) and resolution (DPI) for PNG or TIFF. A blank width writes the figure at three times its screen size. |
 | | **Trials to include** | Choose which trials to export in the bundle: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text**, or **All trials, ignoring filters**. |
 | | **Formats** / **Tabular data** / **Table format** | Choose the bundle's figure formats, the data tables to include, and their format (CSV, Parquet or both). |
@@ -527,4 +530,4 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **Build export** | Build the export bundle (a zip) to download. |
 | :material/share: **Share** | **Link** | Copy a link that reopens this trial and its settings. The link names only the settings you changed and the version of the defaults behind the rest, so it opens the same figure after an update changes a default. **Show full link** wraps a long link so you can read all of it. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → :material/edit: **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
 | | **Code** → **Python** / **CLI**, **Show every option** | Get the Python or command-line code that redraws this figure, for scripts and reproduction. |
-| | **Settings file** → **Download settings** / **Restore settings** | Read the current plot settings in **Settings preview**, save them to a file, or load (restore) a saved settings file. |
+| | **Settings file** → **Download settings** / **Restore settings** | Check **Settings preview** and choose **Download settings** to save a copy. To use it again, open the matching dataset and load the file with **Restore settings**. |

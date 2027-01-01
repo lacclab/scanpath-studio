@@ -414,6 +414,21 @@ def _cell(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def expand_corpus_loaders(markdown: str) -> str:
+    """Give mkdocstrings and the API index the same public dataset loaders."""
+    marker = "<!-- public-corpus-loaders -->"
+    if marker not in markdown:
+        return markdown
+
+    from scanpath_studio.dataio.corpus_keys import LOADER_MODULES
+
+    entries = (
+        f"::: scanpath_studio.{module}.{name}"
+        for name, module in LOADER_MODULES.items()
+    )
+    return markdown.replace(marker, "\n\n".join(entries))
+
+
 def api_index(page: str = "api.md") -> str:
     """The Python API page's at-a-glance table: every function it documents,
     under its section, with the first line of its docstring.
@@ -425,7 +440,8 @@ def api_index(page: str = "api.md") -> str:
 
     out = ["| Function | What it does |", "| --- | --- |"]
     section = None
-    for line in (ROOT / "docs" / page).read_text(encoding="utf-8").splitlines():
+    markdown = (ROOT / "docs" / page).read_text(encoding="utf-8")
+    for line in expand_corpus_loaders(markdown).splitlines():
         if line.startswith("## "):
             section = line[3:].strip()
         elif line.startswith("::: "):

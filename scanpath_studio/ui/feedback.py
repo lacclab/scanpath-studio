@@ -59,18 +59,18 @@ def troubleshooting_items() -> list[tuple[str, str]]:
         ),
         (
             "An imported column is mapped to the wrong field.",
-            "Open **Data Management → Current dataset → Edit dataset**. Under "
-            "**Data tables & column mapping**, choose the right column and save your "
-            "changes. If the column was left out during import, add the dataset again "
-            "from the original files and keep that column.",
+            "In **Data Management → Current dataset → Edit dataset → Data tables & "
+            "column mapping**, select the right column and save. Look for columns you "
+            "skipped here too. If the column is missing, reimport the files under a new "
+            "dataset name.",
         ),
         (
             "Corpus Analysis shows no reading measures.",
-            "Check which dataset and trials are selected. Corpus Analysis needs a Words "
-            "table with a per-word measure such as first fixation duration. For an "
-            "imported dataset, open **Data Management → Current dataset → Edit dataset** "
-            "and map that column under **Words → Reading measures**. "
-            f"[Reading measures]({docs}guides/loading-data/#reading-measures)",
+            "Check the dataset and trial filters. For word summaries, map a measure "
+            "such as first fixation duration under **Data Management → Current dataset "
+            "→ Edit dataset → Words → Reading measures**. Fixation charts need only the "
+            "Fixations table. [Reading "
+            f"measures]({docs}guides/loading-data/#reading-measures)",
         ),
         (
             "My coauthor can’t open my shared view.",
@@ -127,19 +127,52 @@ def environment_details() -> str:
 @st.dialog(f"{ICONS['feedback']} Troubleshooting & feedback", width="medium")
 @guarded()
 def feedback_dialog() -> None:
+    # The button is true for one dialog run. Back shows the answers again
+    # without storing a report or reopening it on the next Help visit.
+    if st.session_state.get("help_report_bug"):
+        _bug_report()
+        return
+
+    st.markdown("Choose a problem to see what to try. These answers work offline.")
     for problem, answer in troubleshooting_items():
         with st.expander(problem):
             st.markdown(answer)
 
     st.markdown("**Contact the project on GitHub**")
     with st.container(horizontal=True, gap="small"):
-        st.link_button("Ask a question ↗", CITATION["questions_url"])
-        reporting = st.button("Report a bug", key="help_report_bug")
-        st.link_button("Suggest an improvement ↗", CITATION["ideas_url"])
-    if reporting:
-        st.markdown(
-            "Tell us what you did, what you expected and what happened. "
-            "Copy these details into the GitHub report."
+        st.link_button(
+            "Ask a question ↗",
+            CITATION["questions_url"],
+            help="Browse existing questions or ask one in GitHub Discussions.",
         )
-        st.code(environment_details(), language=None, wrap_lines=True)
-        st.link_button("Open bug report on GitHub ↗", CITATION["bug_report_url"])
+        st.button(
+            "Report a bug",
+            key="help_report_bug",
+            help="Review the details you can include before opening GitHub.",
+        )
+        st.link_button(
+            "Suggest an improvement ↗",
+            CITATION["ideas_url"],
+            help="Start a discussion in the Ideas section on GitHub.",
+        )
+
+
+def _bug_report() -> None:
+    st.markdown("**Prepare a bug report**")
+    st.markdown(
+        "Describe the steps, expected result and actual result. Copy the details "
+        "below into **Background** on GitHub."
+    )
+    st.code(environment_details(), language=None, wrap_lines=True)
+    st.caption(
+        "GitHub issues are public. Leave out participant IDs and private data. "
+        "Nothing is sent automatically."
+    )
+    with st.container(horizontal=True):
+        st.link_button(
+            "Open bug report on GitHub ↗",
+            CITATION["bug_report_url"],
+            type="primary",
+            help="Open the issue template in a new tab. Paste the details there.",
+        )
+        st.button("Back to answers", key="help_back_to_answers")

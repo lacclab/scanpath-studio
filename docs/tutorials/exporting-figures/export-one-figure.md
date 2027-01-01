@@ -13,14 +13,16 @@ and **My presets**, switch to **Full** at the top of the
 
 ## 1. Choose the view { #1-choose-the-view }
 
-Pick a trial in the :material/route: **Scanpath View**. Choose a **Presets** tile, or set the layers in Full. Turn on
-:material/compare: **Compare** if the figure needs two readings.
-Check that text and markers are readable and nothing is clipped.
+Pick a trial in the :material/route: **Scanpath View**. Under **Presets**,
+choose **Scanpath** or **Heatmap**. In Full, adjust **Layers** or turn on
+:material/compare: **Compare trials** under **Modes**. Check that the text
+and markers are readable and nothing is clipped.
 
 ## 2. Set the format and size
 
-Open the :material/file_export: **Export** tab and find **Current figure**.
-Choose the **Download format**:
+Open :material/file_export: **Export → Current figure**. If **Download format**
+lists only HTML, GIF and MP4, choose a still preset or turn off **Playback**
+in Full. Then choose the format for your figure.
 
 | Output | Format |
 | --- | --- |

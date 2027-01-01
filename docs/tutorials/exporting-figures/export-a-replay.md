@@ -15,8 +15,10 @@ Before you start, switch to **Full** at the top of the :material/route:
    want to show.
 3. Open the :material/file_export: **Export** tab. Under **Current figure**, set
    **Download format** to **GIF**, **MP4** or **HTML**.
-4. Download the replay. GIF and MP4 play at the selected speed. HTML keeps the
-   interactive playback controls.
+4. For GIF or MP4, choose **Render GIF** or **Render MP4**, wait for the
+   ready message, then download the clip. It plays at the selected speed.
+   For interactive controls, choose **HTML** and click **⬇ Download HTML**.
+   Tick **Self-contained HTML** before downloading if you’ll be offline.
 
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../../assets/workflows/replay-export_poster.webp" data-autoplay

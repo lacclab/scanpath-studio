@@ -671,7 +671,9 @@ def empty_corpus_folders(monkeypatch, tmp_path) -> None:
     from scanpath_studio.ui import dataset_registry
 
     monkeypatch.setattr(
-        dataset_registry, "download_target", lambda folder: str(tmp_path / folder)
+        dataset_registry,
+        "_corpus_default_dir",
+        lambda corpus, dataset: str(tmp_path / corpus.key),
     )
 
 

@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ..dataio.experimental_setup import Provenance
 from .figure_fields import fixation_window
 from .figure_style import COMPARE_SIDE_LETTERS, MAX_COMPARE_SCANPATHS
 
@@ -145,6 +146,9 @@ class ReadingFiles:
     samples_only: bool = False
     #: The screen its positions were scaled to, when they are fractions of it.
     screen_size: tuple[int, int] | None = None
+    #: How the app knows the screen size, for Share's code only. A canvas
+    #: stated by a script or command is measured unless told otherwise.
+    screen_provenance: Provenance = Provenance.MEASURED
 
 
 @dataclass(frozen=True)

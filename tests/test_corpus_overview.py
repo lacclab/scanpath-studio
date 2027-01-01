@@ -134,6 +134,10 @@ def test_unmapped_trial_numbers_and_nullable_empty_readings():
     at.selectbox(key=editor_key(at, "corpus_inspect_participant")).select("b").run()
     assert not at.exception
     assert any("no recorded values for this measure" in c.value for c in at.caption)
+    at.session_state["words"] = words.iloc[1:]
+    at.run()
+    assert not at.exception
+    assert any("change the trial filters" in note.value for note in at.info)
     # A mapped Text ID can legitimately equal a trial ID. Only that reader
     # belongs to text 1, even though the generated ID has the same spelling.
     mixed = words.assign(**{data.TEXT_ID_MAPPED: [True, False]})

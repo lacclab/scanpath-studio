@@ -1595,9 +1595,8 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
     with shell.expander(label, expanded=bool(st.session_state.get(_DESIGN_EDIT_KEY))):
         if not saved:
             st.caption(
-                "No saved presets yet. Set up the figure, then "
-                f"click {ICONS['save']} to save them here. You can then apply them "
-                "to any trial in one click."
+                f"Click {ICONS['save']} to save the plot settings. Choose a preset to reuse "
+                "them on another trial."
             )
         for name in saved:
             # One bordered container per design, so a design reads as one object
@@ -1612,7 +1611,8 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
                 key=f"design_apply_{name}",
                 type="primary" if active == name else "tertiary",
                 width="stretch",
-                help=f"Apply “{name}”. Right-click, or ⋯, for more.",
+                help=f"Apply “{name}”. Right-click or open ⋯ to update, rename or "
+                "delete it.",
                 on_click=_apply_view_preset,
                 args=(name,),
             )
@@ -1623,7 +1623,7 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
         icon=ICONS["save"],
         wrap=True,
         key="design_save",
-        help="Save the plot settings on screen now as a named preset.",
+        help="Save these plot settings to use on other trials.",
         on_click=_ask_save_design,
     )
     match dialogs.armed():
@@ -1752,8 +1752,8 @@ def _design_save_dialog() -> None:
                 key=_DESIGN_REPLACE_TARGET_KEY,
             )
             st.warning(
-                "The chosen preset is **overwritten** with the settings on "
-                "screen. Its old settings can't be recovered.",
+                "Saving will replace this preset with the current plot "
+                "settings. You can’t undo this change.",
                 icon=ICONS["warning"],
             )
         else:
@@ -2459,9 +2459,9 @@ def _draw_view_grid(
         key="viz_view_animation",
         type="primary" if replay_on else "secondary",
         width="stretch",
-        help=f"Return to the still {saved} preset."
+        help=f"Stop the replay and return to “{saved}”."
         if replay_on and saved
-        else "Replay the reading fixation by fixation.",
+        else "Replay the trial to see how gaze changes over time.",
         on_click=_choose_animation,
         args=(design,),
     )
@@ -3670,13 +3670,12 @@ def _colorscale_picker(
 #: The help on the duration-scale rows — shared with nothing else, but long
 #: enough that the row code reads better without it inline.
 _SCALE_HELP = (
-    "How duration sets marker size. √, linear and log use the duration bounds "
-    "below, so equal durations get equal sizes in every figure. Relative scales "
-    "each figure from its shortest to its longest fixation."
+    "Square root, Linear and Logarithmic use the limits below. Relative uses "
+    "this figure’s shortest and longest fixations, so sizes can vary across figures."
 )
 _DURATION_BOUNDS_HELP = (
-    "The durations (ms) that get the smallest and the largest marker. Unused on "
-    "the relative scale."
+    "Durations outside these limits use the smallest or largest marker. "
+    "Relative ignores the limits."
 )
 
 
@@ -5261,7 +5260,12 @@ def _hover_fields_picker(
         format_func=labels.__getitem__,
         vocabulary=tuple(labels.items()),
         disabled=disabled,
-        help=f"Choose the fields to show when someone points to a {label}. They appear in the order you select them.",
+        help=(
+            "If selected, fixation number, duration and word come first. "
+            "Other tooltip fields follow your chosen order."
+            if label == "fixation"
+            else "Choose word tooltip fields in display order."
+        ),
     )
 
 
@@ -5388,20 +5392,22 @@ def corpus_style_controls(
             options=options,
             key="global_palette",
             on_change=_on_palette_change,
-            help="Same palette as the Scanpath View; designs and Share links keep it.",
+            help="This palette also applies to Scanpath View. Presets and Share links save "
+            "it.",
         )
         columns = st.columns(2)
         edit_model(
             columns[0].color_picker,
             "Primary series",
             key="global_fixation_color",
-            help="First group or profile; also the Scanpath fixation color.",
+            help="The first group or profile shares its color with fixations in Scanpath "
+            "View.",
         )
         edit_model(
             columns[1].color_picker,
             "Secondary series",
             key="global_saccade_color",
-            help="Second group; also the Scanpath saccade color.",
+            help="The second group shares its color with saccades in Scanpath View.",
         )
         edit_model(
             st.selectbox,
@@ -5607,12 +5613,13 @@ def _reset_viz_confirmation_dialog() -> None:
     ``on_click`` on the *un-confirmed* button next door).
     """
     st.caption(
-        "Reset every plot setting, Filters & highlights included. Annotations, trial "
-        "filters, data and the selected trial are kept."
+        "Reset all plot settings, including Filters & highlights? You’ll keep "
+        "your selected trial, trial filters, data, annotations and saved "
+        "presets."
     )
     yes, no = st.columns(2)
     if yes.button(
-        f"{ICONS['reset']} Reset it",
+        f"{ICONS['reset']} Reset plot",
         key="reset_viz_confirm",
         type="primary",
         width="stretch",
@@ -5794,8 +5801,7 @@ def render_viz_reset(host: DeltaGenerator) -> None:
     row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",
-        help="Reset every plot setting, Filters & highlights included. Annotations, "
-        "trial filters, data and the selected trial are kept.",
+        help="Restore the default plot settings. You’ll be asked to confirm first.",
         on_click=dialogs.arm,
         args=(dialogs.ResetPlot(),),
     )
@@ -5919,7 +5925,8 @@ def _draw_hover_popover(
                 )
                 if selected:
                     st.caption(
-                        "Saved HTML includes these text fields. Remove a selection above to omit it."
+                        "These tooltips can reveal masked text in saved HTML. Deselect the fields "
+                        "above to hide it."
                     )
                     st.text(", ".join(selected))
 
@@ -6180,7 +6187,9 @@ def _draw_labels_popover(
 
 _SCREEN_HELP = "Choose screen X and Y to draw this layer."
 _RAW_AXIS_HELP = "Choose two axes available in the raw samples to show raw gaze."
-_REPLAY_LAYER_HELP = "Keep one replay layer on. Turn another on first."
+_REPLAY_LAYER_HELP = (
+    "Turn on another layer before hiding this one so the replay stays visible."
+)
 #: `_mode_gate`'s arguments for a setting only the static figure honours, and
 #: for one Compare does not.
 _STATIC_ONLY_GATE: dict[str, bool] = dict(in_animation=False, in_compare=False)
@@ -6557,7 +6566,10 @@ def _draw_filter_menu(
     filter_status = filter_row.empty()
     if facts.no_fixations_note:
         filter_grp.caption(facts.no_fixations_note)
-    filter_grp.caption("Choose which fixations and saccades appear in this figure.")
+    filter_grp.caption(
+        "Filter or highlight fixations and saccades here. The trial list stays the "
+        "same."
+    )
     if (facts.mode.compares or facts.compare_meta is not None) and slots is not None:
         # Keep the window available when it excludes all of B's fixations.
         # C and D get a tab each while Compare has a row for them.
@@ -6934,7 +6946,10 @@ def _draw_fixation_color_range_rows(
         values = facts.trial_fixations[picks.color_by]
         finite = values[np.isfinite(values)]
         if finite.empty:
-            st.caption("No finite values for the fixation color range.")
+            st.caption(
+                "This reading has no usable values for the color range. Choose "
+                "another field or One color."
+            )
         else:
             cmin, cmax = float(finite.min()), float(finite.max())
             explicit = rail_settings.explicit_pair(
@@ -8058,7 +8073,7 @@ def _draw_heatmap_range_rows(
         and not facts.trial_fixations.empty
     ):
         st.caption(
-            "No positive finite dwell times are available for the heatmap range."
+            "The heatmap needs a positive dwell time. Check the fixation durations."
         )
 
 

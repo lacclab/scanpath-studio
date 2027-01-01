@@ -791,30 +791,42 @@ def per_reader_word_measure(
     normalize: bool = False,
     screen_id: object = None,
     version: object = None,
+    keep_missing: bool = False,
 ) -> pd.DataFrame:
     """Tidy ``[participant_id, word_id, value, word_text]`` for one text.
 
     One row per (reader, word). ``agg`` collapses any repeated readings; values
     are optionally z-scored within reader first. ``screen_id`` picks the
     screen on a multipart text and ``version`` the word version — see
-    :func:`_text_subset` for why there is no "all screens".
+    :func:`_text_subset` for why there is no "all screens". For a heatmap,
+    keep missing cells so even a word skipped by everyone has a column.
     """
     sub = _text_subset(words, text_col, text_id, screen_id, version)
-    return _reader_word_aggregate(sub, measure, agg, normalize=normalize)
+    return _reader_word_aggregate(
+        sub, measure, agg, normalize=normalize, keep_missing=keep_missing
+    )
 
 
 def _reader_word_aggregate(
-    sub: pd.DataFrame, measure: Measure, agg: str, *, normalize: bool = False
+    sub: pd.DataFrame,
+    measure: Measure,
+    agg: str,
+    *,
+    normalize: bool = False,
+    keep_missing: bool = False,
 ) -> pd.DataFrame:
-    df = _word_observations(sub, measure, normalize=normalize).dropna(subset=["value"])
+    df = _word_observations(sub, measure, normalize=normalize)
+    if not keep_missing:
+        df = df.dropna(subset=["value"])
     if df.empty:
         return pd.DataFrame(columns=["participant_id", "word_id", "value", "word_text"])
-    keys = ["participant_id", "word_id"]
-    agg_map = {"value": agg}
+    grouped = df.groupby(["participant_id", "word_id"])
+    values = grouped["value"]
+    # An all-missing sum is unknown. A recorded zero still contributes.
+    out = (values.sum(min_count=1) if agg == "sum" else values.agg(agg)).to_frame()
     if "word_text" in df.columns:
-        agg_map["word_text"] = "first"
-    out = df.groupby(keys, as_index=False).agg(agg_map)
-    return out.sort_values(["participant_id", "word_id"]).reset_index(drop=True)
+        out["word_text"] = grouped["word_text"].first()
+    return out.reset_index()
 
 
 MIN_SPREAD_READERS = 2
@@ -2003,10 +2015,8 @@ def saccade_vs_duration(
         fx = fx[fx["participant_id"].astype(str) == str(participant_id)]
     out = pd.DataFrame(
         {
-            "duration_ms": pd.to_numeric(fx["duration_ms"], errors="coerce"),
-            "saccade_amplitude": pd.to_numeric(
-                fx["saccade_amplitude"], errors="coerce"
-            ),
+            "duration_ms": _finite_observations(fx, "duration_ms"),
+            "saccade_amplitude": _finite_observations(fx, "saccade_amplitude"),
         }
     ).dropna()
     return out.reset_index(drop=True)
@@ -2736,9 +2746,7 @@ def two_group_word_profiles(
             version=version,
         )
         if not prof.empty:
-            frames.append(
-                prof.loc[prof["enough"], ["word_id", "value"]].assign(group=label)
-            )
+            frames.append(prof[["word_id", "value"]].assign(group=label))
     if not frames:
         return pd.DataFrame(columns=["group", "word_id", "value"])
     return pd.concat(frames, ignore_index=True)[["group", "word_id", "value"]]

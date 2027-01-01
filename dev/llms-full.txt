@@ -424,14 +424,16 @@ For [GIF/MP4 export from Python](https://lacclab.github.io/scanpath-studio/dev/g
 
 # Export every trial
 
-Build a ZIP of static figures and data tables for a set of trials.
+Build a ZIP of figures, replay videos and data tables for a set of trials.
 
 Before you start, switch to **Full** at the top of the **Scanpath View** ([Essentials and Full](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#essentials-and-full)).
 
-1. [Set the figure's design](https://lacclab.github.io/scanpath-studio/dev/tutorials/exporting-figures/export-one-figure/#1-choose-the-view) once. Each exported trial uses that design, without a replay or a comparison partner.
+1. [Set the figure's design](https://lacclab.github.io/scanpath-studio/dev/tutorials/exporting-figures/export-one-figure/#1-choose-the-view) once. Each exported trial uses that design, without a comparison partner.
 1. Open the **Export** tab. Under **Export bundle** → **Trials to include**, choose **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**.
-1. Under **Figures**, choose the formats and, under **Also include**, the tables and their **Table format**. Check the **File path pattern**. To edit individual layers later, turn on **Layers as separate files**.
+1. Under **Figures**, choose the formats. For a video of each trial's replay, choose **MP4** or **GIF** under **Videos**. Under **Also include**, choose the tables and their **Table format**. Check the **File path pattern**. To edit individual layers later, turn on **Layers as separate files**.
 1. Click **Build export**, download the bundle, and inspect one exported figure.
+
+The videos play with the **Playback settings** in **Plot controls**, such as the speed. Videos take much longer than figures, so the panel estimates the time before you start. [Videos of many trials](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#videos-of-many-trials) has the details.
 
 For PNGs, turn on **Smaller PNG files** to reduce file size at the same resolution. This adds encoding time. Images over 16.8 megapixels use the standard encoding to limit memory use. Outside the app, `scanpath-studio render --compact-png` and `save_figure(..., compact_png=True)` do the same for one figure and its layers. **PNG scale** controls resolution separately. A scale of 1 writes one pixel per figure pixel, and the default scale of 2 doubles both dimensions.
 
@@ -633,15 +635,15 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 
 ## In the app
 
-| Goal                                  | Where                                                     |
-| ------------------------------------- | --------------------------------------------------------- |
-| Save the figure or replay on screen   | **Export** → **Current figure**                           |
-| Prepare a figure for a paper or slide | **Export** → **Prepare figure for export**                |
-| Reopen a figure you saved             | **Export** → **Saved figures**                            |
-| Export many trials and their tables   | **Export** → **Export bundle**                            |
-| Get the code that exports many trials | **Export** → **Export bundle** → **Code for this bundle** |
-| Share a view or copy its code         | **Share** → **Link** or **Code**                          |
-| Reuse the figure settings             | **My presets**, or **Share** → **Settings file**          |
+| Goal                                                  | Where                                                     |
+| ----------------------------------------------------- | --------------------------------------------------------- |
+| Save the figure or replay on screen                   | **Export** → **Current figure**                           |
+| Prepare a figure for a paper or slide                 | **Export** → **Prepare figure for export**                |
+| Reopen a figure you saved                             | **Export** → **Saved figures**                            |
+| Export many trials' figures, replay videos and tables | **Export** → **Export bundle**                            |
+| Get the code that exports many trials                 | **Export** → **Export bundle** → **Code for this bundle** |
+| Share a view or copy its code                         | **Share** → **Link** or **Code**                          |
+| Reuse the figure settings                             | **My presets**, or **Share** → **Settings file**          |
 
 To export multiple trials, switch to Full and open **Export bundle**. Essentials offers **Current figure** for the figure or replay on screen.
 
@@ -699,9 +701,21 @@ In the app, **Export bundle** → **Trials to include** picks the trials: **This
 
 When you export all screens, rows with no Screen ID are included once in the trial’s tables. Selecting specific screens includes only rows assigned to those screens. A screen with raw gaze alone has its own sample table.
 
-If a figure fails, the download includes the files that succeeded. With the same data and settings still open, choose **Retry failed figure files**. The app retries each missing format or layer and keeps the successful files. If it could not split a figure into layers, it tries that step again. Check `index.csv` for any files that still failed. Stopping a retry leaves the previous download available.
+If a figure or video fails, the download includes the files that succeeded. With the same data and settings still open, choose **Retry failed files**. The app retries each missing format or layer and keeps the successful files. If it could not split a figure into layers, it tries that step again. Check `index.csv` for any files that still failed. Stopping a retry leaves the previous download available.
 
 CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the working directory to the extracted bundle and run `source("read_csv.R")` with the jsonlite package installed. The example preserves reader IDs such as `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
+
+### Videos of many trials
+
+Under **Export bundle** → **Videos**, choose **MP4**, **GIF** or both to add a video of each trial's replay, `replay.mp4` or `replay.gif`, beside its figures. A trial with several screens gets one video per screen; use **Screens** to export only some of them. To export videos alone, clear the formats under **Figures**.
+
+The videos play with the **Playback settings** in **Plot controls**: the speed, the trail, the spotlight and the frame timing. Turn on **Playback** to change them. **Resolution** and **Frame cap** work as they do for [one replay](#replays-as-gif-or-mp4). Creating videos requires Chrome, Chromium or Edge.
+
+Each frame is drawn separately, so videos take much longer than figures. The panel estimates the time before you start and counts frames while it works. For a quicker export, choose fewer trials or a coarser **Smoothness**. On a server that other people can reach, such as the web application, the videos of one export can take at most about 15 minutes by that estimate.
+
+A trial that can't be replayed has no video, and `index.csv` gives the reason. A trial without recorded start times is replayed at estimated ones only if you chose **Replay with estimated times** for the replay on screen; `index.csv` then says so.
+
+From Python, set `include_mp4` or `include_gif` in `ExportOptions` and pass the playback options to `export_bundle`. From the CLI, add `mp4` or `gif` to `export --formats`. Both draw every frame unless you set `video_frame_cap` or `--frame-cap`.
 
 ### Code for a bundle
 
@@ -1778,6 +1792,7 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 |                        | **Width**, unit, **DPI**                                         | Set the print width (mm or in) and resolution (DPI) for PNG or TIFF. A blank width writes the figure at three times its screen size.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 |                        | **Trials to include**                                            | Choose which trials to export in the bundle: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text**, or **All trials, ignoring filters**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 |                        | **Formats** / **Tabular data** / **Table format**                | Choose the bundle's figure formats, the data tables to include, and their format (CSV, Parquet or both).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                        | **Replay videos**, **Resolution**, **Frame cap**                 | Add a video of each trial's replay to the bundle, as MP4, GIF or both, and set its size and the most frames each video draws. The videos follow [Playback settings](#animate-play-the-reading-as-a-video).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 |                        | **Layers as separate files**                                     | Export each visual layer (fixations, saccades, word boxes…) as a separate file, to stack in a vector editor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 |                        | **Annotations (JSON)** / **Settings file (JSON)**                | **Settings file**: beside each trial's figure, a `plot_config.json` recording how it was drawn (layers, colors, sizes, screen, title and caption), so the figures are documented. **Annotations**: one `annotations.json` with the annotations on the exported trials, fixations and words, which **Data Management** → **Current dataset → Annotations** can import again.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 |                        | **File path pattern**                                            | Set the file names inside the export bundle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1955,8 +1970,8 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | save_publication                                                                           | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4.                                                                                                                                                                                                                                                       |
 | save_panel_proof                                                                           | Save a split comparison as an SVG with its manuscript width in millimetres.                                                                                                                                                                                                                                                                 |
 | save_figure_layers                                                                         | Save a scanpath figure as one file per layer, for editing.                                                                                                                                                                                                                                                                                  |
-| export_bundle                                                                              | Write many trials' figures and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                                             |
-| bundle_code                                                                                | Write the API or CLI code that exports many trials' figures.                                                                                                                                                                                                                                                                                |
+| export_bundle                                                                              | Write many trials' figures, replay videos and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                              |
+| bundle_code                                                                                | Write the API or CLI code that exports many trials' figures and videos.                                                                                                                                                                                                                                                                     |
 | ExportOptions                                                                              | What an export bundle holds: the choices of the app's **Export bundle**.                                                                                                                                                                                                                                                                    |
 | AllTrials                                                                                  | Every trial the bundle is given.                                                                                                                                                                                                                                                                                                            |
 | OneTrial                                                                                   | One participant's reading of one trial.                                                                                                                                                                                                                                                                                                     |
@@ -3819,7 +3834,7 @@ Returns:
 
 ### Export bundles
 
-`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
+`export_bundle` writes many trials' figures, replay videos and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
 
 ```
 words, fixations = sps.load_sample_data()
@@ -3834,6 +3849,25 @@ sps.export_bundle(
         scope=sps.OneParticipant("l7_183"),
         dataset_name="Sample data",
     ),
+)
+```
+
+For a video of each trial's replay, set `include_mp4` or `include_gif`. The playback options of animate_scanpath, such as `playback_speed` and `trail_fixations`, then apply to the videos:
+
+```
+sps.export_bundle(
+    words,
+    fixations,
+    "videos.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_svg=False,
+        include_mp4=True,
+        video_frame_cap=250,
+        scope=sps.OneParticipant("l7_183"),
+        screens=("Paragraph",),
+    ),
+    playback_speed=2,
 )
 ```
 
@@ -3889,13 +3923,14 @@ export_bundle(
     column_names=None,
     illustration=False,
     illustration_label="auto",
+    playback_speed=1.0,
     **figure_overrides,
 )
 ```
 
-Write many trials' figures and tables into one ZIP, as the app's Export bundle.
+Write many trials' figures, replay videos and tables into one ZIP, as the app's Export bundle.
 
-The bundle is the one the app's :material/file_export: **Export** → **Export bundle** builds from the same data and choices: a figure per trial (and per screen of a multipart trial) in each chosen format, the chosen tables, each figure's settings file, `index.csv` listing every file, `README.md`, `CITATION.bib` and, for CSV tables, `columns.json` and `read_csv.R`. A figure that fails to render is listed in `index.csv` and the rest of the bundle is still written.
+The bundle is the one the app's :material/file_export: **Export** → **Export bundle** builds from the same data and choices: a figure per trial (and per screen of a multipart trial) in each chosen format, a video of each trial's replay as MP4 or GIF when asked, the chosen tables, each figure's settings file, `index.csv` listing every file, `README.md`, `CITATION.bib` and, for CSV tables, `columns.json` and `read_csv.R`. A figure or video that fails is listed in `index.csv` and the rest of the bundle is still written.
 
 Parameters:
 
@@ -3912,7 +3947,8 @@ Parameters:
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
 - **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design, as in plot_scanpath.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto", "show" or "hide", as in plot_scanpath.
-- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, as plot_scanpath takes it, for every figure in the bundle, except connector_y and show_connectors, which describe one reading's fixations.
+- **`playback_speed`** (`float`, default: `1.0` ) – The videos' speed, as in animate_scanpath: 2 plays each trial twice as fast as it was read.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, as plot_scanpath takes it, for every figure in the bundle, except connector_y and show_connectors, which describe one reading's fixations. With options.include_mp4 or include_gif, also the options of animate_scanpath that change one scanpath's replay, such as trail_fixations. estimate_onsets=True makes videos of trials whose fixations have no recorded start times, and index.csv notes each of them.
 
 Returns:
 
@@ -3925,7 +3961,7 @@ Raises:
 
 Warns:
 
-- `UserWarning` – Some files failed to render. index.csv in the bundle lists them with the reason; PNG, SVG and PDF figures need Chrome, Chromium or Edge (see the export FAQ).
+- `UserWarning` – Some files failed to render. index.csv in the bundle lists them with the reason; videos and PNG, SVG and PDF figures need Chrome, Chromium or Edge (see the export FAQ).
 
 Examples:
 
@@ -3962,6 +3998,7 @@ bundle_code(
     annotations=None,
     illustration=False,
     illustration_label="auto",
+    playback_speed=1.0,
     flavor="python",
     explicit=False,
     output="scanpath_export.zip",
@@ -3969,7 +4006,7 @@ bundle_code(
 )
 ```
 
-Write the API or CLI code that exports many trials' figures.
+Write the API or CLI code that exports many trials' figures and videos.
 
 The headless form of **Code for this bundle** in the app's :material/file_export: **Export** → **Export bundle**, and figure_code for more than one figure. It returns the code of an export_bundle call, or of the `scanpath-studio export` command, with the choices that differ from the defaults.
 
@@ -3985,6 +4022,7 @@ Parameters:
 - **`annotations`** (`str | Path | None`, default: `None` ) – The annotations file, as export_bundle takes it.
 - **`illustration`** (`bool`, default: `False` ) – As export_bundle takes it.
 - **`illustration_label`** (`str`, default: `'auto'` ) – As export_bundle takes it.
+- **`playback_speed`** (`float`, default: `1.0` ) – As export_bundle takes it.
 - **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
 - **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
 - **`output`** (`str`, default: `'scanpath_export.zip'` ) – The ZIP the code writes.
@@ -4042,6 +4080,10 @@ ExportOptions(
     width_mm=None,
     dpi=DEFAULT_PRINT_DPI,
     include_tiff=False,
+    include_mp4=False,
+    include_gif=False,
+    video_scale=1.0,
+    video_frame_cap=None,
 )
 ```
 
@@ -4054,7 +4096,7 @@ Attributes:
 - **`include_png`** (`bool`) – A PNG of each figure.
 - **`include_svg`** (`bool`) – An SVG of each figure.
 - **`include_pdf`** (`bool`) – A PDF of each figure.
-- **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge.
+- **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF, TIFF and the videos need Chrome, Chromium or Edge.
 - **`include_plot_config`** (`bool`) – Each figure's settings file, plot_config.json, which reopens the figure in the app.
 - **`include_annotations`** (`bool`) – The exported trials' annotations, and those on their fixations and words, as one annotations.json, the file 🗂️ Data → Annotations imports. The fixations and word tables then say what is annotated on each row (annotation_flagged, annotation_tags). Off by default, since notes can be personal.
 - **`include_fixations`** (`bool`) – Each trial's fixations table.
@@ -4079,6 +4121,10 @@ Attributes:
 - **`width_mm`** (`float | None`) – Size each PNG, TIFF, SVG and PDF figure to this print width in mm. None keeps each figure's own size.
 - **`dpi`** (`int`) – The PNG and TIFF resolution at width_mm.
 - **`include_tiff`** (`bool`) – A TIFF of each figure.
+- **`include_mp4`** (`bool`) – An MP4 video of each trial's replay, replay.mp4, as animate_scanpath builds it. A trial with nothing to replay is listed in index.csv with the reason.
+- **`include_gif`** (`bool`) – The same as an animated GIF.
+- **`video_scale`** (`float`) – The videos' size against their size on screen, 0.5 to 2.
+- **`video_frame_cap`** (`int | None`) – The most frames drawn for each video, for a faster build. A video lasts as long either way. None for every frame.
 
 ### AllTrials
 
@@ -4617,21 +4663,21 @@ Raises:
 
 `scanpath-studio` launches the app. Use these commands to create figures and manage saved work without opening the app:
 
-| Command                                     | What it does                                                                 |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                               |
-| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                      |
-| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
-| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                 |
-| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                      |
-| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe         |
-| [`add`](#add)                               | Add your tables to the app's dataset list                                    |
-| [`remove`](#remove)                         | Remove a dataset you added from that list                                    |
-| [`annotations`](#annotations)               | Read or write a dataset's annotations on trials, fixations and words         |
-| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                 |
-| [`cache`](#cache)                           | Show or clear the recovery cache                                             |
-| [`version`](#version)                       | Show the build, and whether a newer release is out                           |
-| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                            |
+| Command                                     | What it does                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                                              |
+| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                                     |
+| [`export`](#export)                         | Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle |
+| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                                |
+| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                                     |
+| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe                        |
+| [`add`](#add)                               | Add your tables to the app's dataset list                                                   |
+| [`remove`](#remove)                         | Remove a dataset you added from that list                                                   |
+| [`annotations`](#annotations)               | Read or write a dataset's annotations on trials, fixations and words                        |
+| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                                |
+| [`cache`](#cache)                           | Show or clear the recovery cache                                                            |
+| [`version`](#version)                       | Show the build, and whether a newer release is out                                          |
+| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                                           |
 
 Each command takes `--help`, and `scanpath-studio --version` prints the version. If you mistype a command, the CLI suggests the closest match.
 
@@ -5162,7 +5208,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 | Option                                                   | Value                     | Default | Description                                                                                                                                                                                          |
 | -------------------------------------------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--playback-speed`                                       | `X`                       | `1.0`   | Replay speed multiplier for `--animate` (default: 1.0 = real time).                                                                                                                                  |
+| `--playback-speed`                                       | `X`                       | `1.0`   | The replay's speed multiplier (default: 1.0 = real time).                                                                                                                                            |
 | `--autoplay` `--no-autoplay`                             | switch                    | —       | Start the replay when its HTML file opens.                                                                                                                                                           |
 | `--gaze-history`                                         | `current`, `trail`, `all` | —       | Raw gaze during replay: current point, timed trail, or all samples so far.                                                                                                                           |
 | `--gaze-trail-ms`                                        | `MS`                      | —       | Length of the raw gaze trail in milliseconds of recording time.                                                                                                                                      |
@@ -5264,7 +5310,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 ## export
 
-`export` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds from the same choices, with an `index.csv` of every file, a `README.md` and the citation. In Python, use export_bundle.
+`export` writes many trials' figures, replay videos and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds from the same choices, with an `index.csv` of every file, a `README.md` and the citation. In Python, use export_bundle.
 
 ```
 scanpath-studio export --sample -o bundle.zip --formats html \
@@ -5274,9 +5320,11 @@ scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --heatmap
 scanpath-studio export --sample -o two.zip --formats html \
   --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
+scanpath-studio export --sample -o videos.zip --formats mp4 \
+  -p l7_183 --screens Paragraph --playback-speed 2 --frame-cap 250
 ```
 
-Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial), `--text` (one text's readings) or `--trials` (the ones you list, as `PARTICIPANT:TRIAL`) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial), `--text` (one text's readings) or `--trials` (the ones you list, as `PARTICIPANT:TRIAL`) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. With `mp4` or `gif` in `--formats`, each trial's replay is written as a video, and the flags of an `--animate` replay apply to it. HTML figures need nothing else; PNG, SVG, PDF, TIFF and videos need Chrome, Chromium or Edge. A file that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
 
 In the app, **Code for this bundle** in the Export bundle panel shows the `export` command for the figure and the choices on screen. `--print-code python` (or `cli` / `both`) prints the equivalent code for the command you ran, and `--print-code-explicit` spells out every option in it.
 
@@ -5285,7 +5333,7 @@ In the app, **Code for this bundle** in the Export bundle panel shows the `expor
 | Option               | Value                    | Default   | Description                                                                                                                                                                                                                                                                          |
 | -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                                                                                                                                                                                                   |
-| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                                                                                                                                                                                          |
+| `--formats`          | `LIST`                   | `png,svg` | The file formats of each trial's figure (png, tiff, svg, pdf, html) and of a video of its replay (mp4, gif), comma-separated, or none (default: png,svg). The replay takes render's `--animate` flags, such as `--playback-speed` and `--trail-fixations`.                           |
 | `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                                                                                                                                                                                                     |
 | `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                                                                                                                                                                                              |
 | `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                                                                                                                                                                                            |
@@ -5321,6 +5369,7 @@ In the app, **Code for this bundle** in the Export bundle panel shows the `expor
 | `--dpi`                 | `N`                | `300`   | The PNG and TIFF resolution at `--width-mm` (default: 300).                                   |
 | `--compact-png`         | switch             | —       | Compress PNG files losslessly: smaller files, a slower build.                                 |
 | `--html-self-contained` | switch             | —       | Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each). |
+| `--video-scale`         | `X`                | `1.0`   | The MP4 and GIF size against the replay's size on screen, 0.5 to 2 (default: 1).              |
 
 **Code**
 
@@ -6492,6 +6541,7 @@ Developed with AI assistance. Cross-check results before publishing.
 
 - MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts (`load_meco`, `render --meco` with `--meco-release`, `cite --corpus meco` or `meco_l2_wave2`).
 - Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick **Show selected trial**, or use `match_selected=1` in a link, `scanpath-studio open --match-selected` or `app_link(match_selected=True)`.
+- Export many trials' replays as videos: under Export bundle, choose MP4 or GIF for a video of each trial in the ZIP, made with your Playback settings. Also `ExportOptions(include_mp4=True)` and `scanpath-studio export --formats mp4`.
 
 ### Fixed
 

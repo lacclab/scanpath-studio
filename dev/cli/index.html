@@ -3542,7 +3542,7 @@ and manage saved work without opening the app:</p>
 </tr>
 <tr>
 <td><a href="#export"><code>export</code></a></td>
-<td>Write many trials' figures and tables to one ZIP, as the app's Export bundle</td>
+<td>Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle</td>
 </tr>
 <tr>
 <td><a href="#publication"><code>publication</code></a></td>
@@ -5497,7 +5497,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--playback-speed</code></td>
 <td><code>X</code></td>
 <td><code>1.0</code></td>
-<td>Replay speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
+<td>The replay's speed multiplier (default: 1.0 = real time).</td>
 </tr>
 <tr>
 <td><code>--autoplay</code><br><code>--no-autoplay</code></td>
@@ -6062,7 +6062,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </div>
 </p>
 <h2 id="export">export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
-<p><code>export</code> writes many trials' figures and tables into one ZIP: the bundle the
+<p><code>export</code> writes many trials' figures, replay videos and tables into one ZIP: the bundle the
 app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> builds from the same
 choices, with an <code>index.csv</code> of every file, a <code>README.md</code> and the citation. In
 Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="../api/#scanpath_studio.api.export_bundle"><code>export_bundle</code></a>.</p>
@@ -6073,13 +6073,17 @@ Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;do
 <a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>--heatmap
 <a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>two.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">  </span>--trials<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>l37_273:l37_273_2_2_2_Adv
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>videos.zip<span class="w"> </span>--formats<span class="w"> </span>mp4<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span>-p<span class="w"> </span>l7_183<span class="w"> </span>--screens<span class="w"> </span>Paragraph<span class="w"> </span>--playback-speed<span class="w"> </span><span class="m">2</span><span class="w"> </span>--frame-cap<span class="w"> </span><span class="m">250</span>
 </code></pre></div>
 <p>Every trial goes in unless <code>-p</code> (one participant's trials), <code>-p</code> with <code>-t</code>
 (one trial), <code>--text</code> (one text's readings) or <code>--trials</code> (the ones you list,
 as <code>PARTICIPANT:TRIAL</code>) narrows it. The figures take the
-figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. HTML figures
-need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
-figure that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
+figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. With <code>mp4</code> or <code>gif</code>
+in <code>--formats</code>, each trial's replay is written as a video, and the flags of an
+<code>--animate</code> replay apply to it. HTML figures
+need nothing else; PNG, SVG, PDF, TIFF and videos need Chrome, Chromium or Edge. A
+file that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
 and the command exits with an error that names it.</p>
 <p>In the app, <strong>Code for this bundle</strong> in the Export bundle panel shows the
 <code>export</code> command for the figure and the choices on screen. <code>--print-code python</code>
@@ -6107,7 +6111,7 @@ and the command exits with an error that names it.</p>
 <td><code>--formats</code></td>
 <td><code>LIST</code></td>
 <td><code>png,svg</code></td>
-<td>The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).</td>
+<td>The file formats of each trial's figure (png, tiff, svg, pdf, html) and of a video of its replay (mp4, gif), comma-separated, or none (default: png,svg). The replay takes render's <code>--animate</code> flags, such as <code>--playback-speed</code> and <code>--trail-fixations</code>.</td>
 </tr>
 <tr>
 <td><code>--tables</code></td>
@@ -6273,6 +6277,12 @@ and the command exits with an error that names it.</p>
 <td>switch</td>
 <td>—</td>
 <td>Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each).</td>
+</tr>
+<tr>
+<td><code>--video-scale</code></td>
+<td><code>X</code></td>
+<td><code>1.0</code></td>
+<td>The MP4 and GIF size against the replay's size on screen, 0.5 to 2 (default: 1).</td>
 </tr>
 </tbody>
 </table>

@@ -2,21 +2,21 @@
 
 `scanpath-studio` launches the app. Use these commands to create figures and manage saved work without opening the app:
 
-| Command                                     | What it does                                                                 |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                               |
-| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                      |
-| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
-| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                 |
-| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                      |
-| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe         |
-| [`add`](#add)                               | Add your tables to the app's dataset list                                    |
-| [`remove`](#remove)                         | Remove a dataset you added from that list                                    |
-| [`annotations`](#annotations)               | Read or write a dataset's annotations on trials, fixations and words         |
-| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                 |
-| [`cache`](#cache)                           | Show or clear the recovery cache                                             |
-| [`version`](#version)                       | Show the build, and whether a newer release is out                           |
-| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                            |
+| Command                                     | What it does                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                                              |
+| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                                     |
+| [`export`](#export)                         | Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle |
+| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                                |
+| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                                     |
+| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe                        |
+| [`add`](#add)                               | Add your tables to the app's dataset list                                                   |
+| [`remove`](#remove)                         | Remove a dataset you added from that list                                                   |
+| [`annotations`](#annotations)               | Read or write a dataset's annotations on trials, fixations and words                        |
+| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                                |
+| [`cache`](#cache)                           | Show or clear the recovery cache                                                            |
+| [`version`](#version)                       | Show the build, and whether a newer release is out                                          |
+| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                                           |
 
 Each command takes `--help`, and `scanpath-studio --version` prints the version. If you mistype a command, the CLI suggests the closest match.
 
@@ -547,7 +547,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 | Option                                                   | Value                     | Default | Description                                                                                                                                                                                          |
 | -------------------------------------------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--playback-speed`                                       | `X`                       | `1.0`   | Replay speed multiplier for `--animate` (default: 1.0 = real time).                                                                                                                                  |
+| `--playback-speed`                                       | `X`                       | `1.0`   | The replay's speed multiplier (default: 1.0 = real time).                                                                                                                                            |
 | `--autoplay` `--no-autoplay`                             | switch                    | —       | Start the replay when its HTML file opens.                                                                                                                                                           |
 | `--gaze-history`                                         | `current`, `trail`, `all` | —       | Raw gaze during replay: current point, timed trail, or all samples so far.                                                                                                                           |
 | `--gaze-trail-ms`                                        | `MS`                      | —       | Length of the raw gaze trail in milliseconds of recording time.                                                                                                                                      |
@@ -649,7 +649,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 ## export
 
-`export` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds from the same choices, with an `index.csv` of every file, a `README.md` and the citation. In Python, use export_bundle.
+`export` writes many trials' figures, replay videos and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds from the same choices, with an `index.csv` of every file, a `README.md` and the citation. In Python, use export_bundle.
 
 ```
 scanpath-studio export --sample -o bundle.zip --formats html \
@@ -659,9 +659,11 @@ scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --heatmap
 scanpath-studio export --sample -o two.zip --formats html \
   --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
+scanpath-studio export --sample -o videos.zip --formats mp4 \
+  -p l7_183 --screens Paragraph --playback-speed 2 --frame-cap 250
 ```
 
-Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial), `--text` (one text's readings) or `--trials` (the ones you list, as `PARTICIPANT:TRIAL`) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial), `--text` (one text's readings) or `--trials` (the ones you list, as `PARTICIPANT:TRIAL`) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. With `mp4` or `gif` in `--formats`, each trial's replay is written as a video, and the flags of an `--animate` replay apply to it. HTML figures need nothing else; PNG, SVG, PDF, TIFF and videos need Chrome, Chromium or Edge. A file that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
 
 In the app, **Code for this bundle** in the Export bundle panel shows the `export` command for the figure and the choices on screen. `--print-code python` (or `cli` / `both`) prints the equivalent code for the command you ran, and `--print-code-explicit` spells out every option in it.
 
@@ -670,7 +672,7 @@ In the app, **Code for this bundle** in the Export bundle panel shows the `expor
 | Option               | Value                    | Default   | Description                                                                                                                                                                                                                                                                          |
 | -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                                                                                                                                                                                                   |
-| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                                                                                                                                                                                          |
+| `--formats`          | `LIST`                   | `png,svg` | The file formats of each trial's figure (png, tiff, svg, pdf, html) and of a video of its replay (mp4, gif), comma-separated, or none (default: png,svg). The replay takes render's `--animate` flags, such as `--playback-speed` and `--trail-fixations`.                           |
 | `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                                                                                                                                                                                                     |
 | `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                                                                                                                                                                                              |
 | `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                                                                                                                                                                                            |
@@ -706,6 +708,7 @@ In the app, **Code for this bundle** in the Export bundle panel shows the `expor
 | `--dpi`                 | `N`                | `300`   | The PNG and TIFF resolution at `--width-mm` (default: 300).                                   |
 | `--compact-png`         | switch             | —       | Compress PNG files losslessly: smaller files, a slower build.                                 |
 | `--html-self-contained` | switch             | —       | Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each). |
+| `--video-scale`         | `X`                | `1.0`   | The MP4 and GIF size against the replay's size on screen, 0.5 to 2 (default: 1).              |
 
 **Code**
 

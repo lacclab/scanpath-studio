@@ -7,7 +7,7 @@ Before you start, switch to **Full** at the top of the **Scanpath View** ([Essen
 1. Pick a trial in the **Scanpath View** and choose **Replay**.
 1. In **Playback settings**, set the **Speed**. Turn on the layers you want to show.
 1. Open the **Export** tab. Under **Current figure**, set **Download format** to **GIF**, **MP4** or **HTML**.
-1. Download the replay. GIF and MP4 play at the selected speed. HTML keeps the interactive playback controls.
+1. For GIF or MP4, choose **Render GIF** or **Render MP4**, wait for the ready message, then download the clip. It plays at the selected speed. For interactive controls, choose **HTML** and click **⬇ Download HTML**. Tick **Self-contained HTML** before downloading if you’ll be offline.
 
 \[!\[
 

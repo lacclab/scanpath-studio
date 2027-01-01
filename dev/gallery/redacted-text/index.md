@@ -1,9 +1,9 @@
 # Redacted text
 
-Show where the text was without showing what it said. Each word is drawn as a rounded block over its letters. Words are also hidden in tooltips.
+Redaction replaces each word with a rounded block and hides the stimulus words in tooltips. Other tooltip fields can still contain text.
 
-1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
-1. In **Stimulus** ▾ → **Text**, tick **Redact**. The blocks take the text color.
+1. In the **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
+1. Open **Stimulus → Text** and tick **Redact**. The blocks use the text color. Turn off **Stimulus image** if it shows the passage. Before sharing HTML, check **Figure → Hover fields** for other columns that reveal words.
 
 [Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 

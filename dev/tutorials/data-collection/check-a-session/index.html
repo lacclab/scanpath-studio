@@ -2666,12 +2666,15 @@
 select a loaded dataset. Check that its <strong>Recording setup</strong> matches the screen
 used in the experiment.</p>
 <h2 id="2-inspect-a-trial">2. Inspect a trial<a class="headerlink" href="#2-inspect-a-trial" title="Permanent link">&para;</a></h2>
-<p>In the <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Scanpath View</strong>, pick a trial in <strong>Select trial</strong>.
-Turn on <span class="sps-icon" data-icon="crop_square" aria-hidden="true"></span> <strong>Word boxes</strong> and check:</p>
+<p>In the <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Scanpath View</strong>, choose a reading in <strong>Select trial</strong>.
+For a trial with several screens, choose the passage in <strong>Screen</strong>. Select
+<strong>Scanpath</strong> under <strong>Presets</strong> to see all fixations at once. In <strong>Layers</strong>,
+turn on <span class="sps-icon" data-icon="crop_square" aria-hidden="true"></span> <strong>Word boxes</strong>.</p>
 <ul>
-<li>whether the boxes match the stimulus image, if you have one;</li>
-<li>where the fixations sit relative to the words;</li>
-<li>unexpected gaps, shifts or off-screen positions.</li>
+<li>Compare the word boxes with the stimulus image, if available.</li>
+<li>Check where the fixations fall relative to the words.</li>
+<li>Look for gaps, shifts or off-screen positions. If you have gaze samples,
+  turn on <strong>Raw gaze</strong> to compare the samples with the fixation markers.</li>
 </ul>
 <p>For a consistent offset, check <a href="../../../faq/#the-fixations-dont-line-up-with-the-text">coordinate units and screen setup</a>.</p>
 <h2 id="3-replay-the-recording">3. Replay the recording<a class="headerlink" href="#3-replay-the-recording" title="Permanent link">&para;</a></h2>
@@ -2687,18 +2690,22 @@ unusual scanpath does not tell you its cause.</p>
 </video>
 
 <h2 id="4-record-the-review">4. Record the review<a class="headerlink" href="#4-record-the-review" title="Permanent link">&para;</a></h2>
-<p>In <span class="sps-icon" data-icon="edit_note" aria-hidden="true"></span> <strong>Annotations</strong>, tag the trial <code>review</code> and write what
-you observed in <strong>Notes</strong>. Use ◀ ▶ beside <strong>Select trial</strong> to move through the
-session.</p>
+<p>In <span class="sps-icon" data-icon="edit_note" aria-hidden="true"></span> <strong>Annotations</strong>, choose <strong>Whole trial</strong> if the trial
+has several screens. Add the tag <code>review</code> and describe the observation in
+<strong>Notes</strong>. Choose <strong>This screen</strong> for a separate screen-specific note.
+Use ◀ ▶ beside <strong>Select trial</strong> to move to the next reading.</p>
 <h2 id="5-save-the-review">5. Save the review<a class="headerlink" href="#5-save-the-review" title="Permanent link">&para;</a></h2>
 <p>Export stars, tags and notes from <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong>
 → <strong>Current dataset → Annotations → Export</strong>. The file includes participant and trial IDs.
 <strong>Open</strong> on an annotation row returns to that trial.</p>
-<p>To reconcile a second reviewer's notes, choose <strong>Import</strong>. The preview counts
-new, identical and differing entries. <strong>Open disputed reading</strong> displays both
-entries beside the scanpath for that reading. You can download the differences
-for discussion. <strong>Apply import</strong> adds new entries and keeps the current version
-of a differing note unless you select the replacement option.</p>
+<p>Choose <strong>Import</strong> to compare a second reviewer’s file with your annotations.
+The preview counts new, identical and differing entries. Use <strong>Open disputed
+reading</strong> to inspect both entries alongside the scanpath, or <strong>Download
+disagreements</strong> to discuss them later.</p>
+<p><strong>Apply import</strong> adds new entries and keeps yours where the two differ.
+Choose <strong>Replace differing annotations with the file's entries</strong> only if you
+want to replace each entire disputed entry. <strong>Cancel import</strong> leaves your
+annotations unchanged.</p>
 <p>For exclusion decisions, follow <a href="../../data-filtering/exclude-unsuitable-trials/">Exclude unsuitable trials</a>.</p>
 
 

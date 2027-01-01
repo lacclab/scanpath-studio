@@ -4686,17 +4686,26 @@
 
 
 <h1 id="python-api">Python API<a class="headerlink" href="#python-api" title="Permanent link">&para;</a></h1>
-<p>The public API follows one pipeline:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>load data → list trials → plot → save
+<p>This example lists the first few readings in <strong>Sample data</strong> and saves
+one paragraph as an interactive HTML figure. The sample contains 36 trials
+from four readers in OneStop Eye Movements. An installed copy downloads
+the data on first use (about 13 MB).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">)</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">participant</span><span class="o">=</span><span class="s2">"l7_183"</span><span class="p">,</span> <span class="n">trial</span><span class="o">=</span><span class="s2">"l7_183_2_1_1_Ele"</span><span class="p">,</span> <span class="n">screen</span><span class="o">=</span><span class="s2">"Paragraph"</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_figure</span><span class="p">(</span><span class="n">fig</span><span class="p">,</span> <span class="s2">"scanpath.html"</span><span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_scanpath_data</span><span class="p">(</span><span class="s2">"ia.csv"</span><span class="p">,</span> <span class="s2">"fixations.csv"</span><span class="p">)</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">participant</span><span class="o">=</span><span class="s2">"p1"</span><span class="p">,</span> <span class="n">trial</span><span class="o">=</span><span class="s2">"t3"</span><span class="p">)</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_figure</span><span class="p">(</span><span class="n">fig</span><span class="p">,</span> <span class="s2">"scanpath.html"</span><span class="p">)</span>
-</code></pre></div>
-<p>Every function on this page is importable from <code>scanpath_studio</code>. The figure
-builders also take the <a href="#figure-options">figure options</a> as keywords.</p>
+<p>Open <code>scanpath.html</code> in your browser. To use your own recordings, replace
+<code>sps.load_sample_data()</code> with <code>sps.load_scanpath_data("ia.csv", "fixations.csv")</code>
+and choose IDs from <code>sps.list_trials(words, fixations)</code>. For a trial with
+several screens, use <code>sps.list_screens(words, fixations)</code> to find the screen
+ID. Omit <code>screen</code> for a single-screen trial.</p>
+<p>Import the functions on this page from <code>scanpath_studio</code>. Pass
+<a href="#figure-options">figure options</a> as keywords to the scanpath builders.</p>
 <h2 id="at-a-glance">At a glance<a class="headerlink" href="#at-a-glance" title="Permanent link">&para;</a></h2>
 <div class="sps-reference-table sps-api-index">
 <table>
@@ -5027,12 +5036,13 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </table>
 </div>
 <h2 id="column-names">Column names<a class="headerlink" href="#column-names" title="Permanent link">&para;</a></h2>
-<p>The API preserves the column names from your files. For example, the bundled
-demo's Words table uses <code>IA_ID</code> for word IDs and <code>IA_DWELL_TIME</code> for total
-fixation duration. Use those names when selecting columns in functions and
-figure options. Columns created by Scanpath Studio use its internal names.</p>
-<p>Pass <code>names="canonical"</code> to <code>load_scanpath_data</code> to use the same internal names
-across datasets. The example below shows the names returned for the sample data:</p>
+<p>By default, the API keeps your original column names. For example, the
+sample data uses <code>IA_ID</code> for word IDs and <code>IA_DWELL_TIME</code> for total fixation
+duration. Use the names in the returned tables when you select columns or
+set figure options. Columns the app creates use its standard names.</p>
+<p>For consistent names across studies, pass <code>names="canonical"</code> to
+<code>load_scanpath_data</code>. The example below uses the default names from the
+sample files so you can see the EyeLink columns.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
@@ -9945,9 +9955,10 @@ columns.</p>
 default and matching CLI <code>render</code> flag, under the section names of the app's
 <span class="sps-icon" data-icon="tune" aria-hidden="true"></span> <strong>Plot controls</strong>. If an option applies to fewer than four views,
 its row names them, and the first table gathers those options by view.
-<strong>Single plot</strong> and <strong>Single replay</strong> show one scanpath.
-<strong>Compare</strong> shows two scanpaths together or in separate panels, and
-<strong>Compare + Replay</strong> replays two scanpaths.</p>
+<strong>Single plot</strong> and <strong>Single replay</strong> show one reading. <strong>Compare</strong> displays
+readings together or in separate panels. <strong>Compare + Replay</strong> replays them
+together. Both comparison modes accept up to four readings. Use
+<code>extra_scanpaths</code> to add C and D.</p>
 <p>For options with a fixed set of values, case, spaces, <code>-</code> and <code>_</code> are ignored;
 other values raise a <code>ValueError</code>. A <code>--no-…</code> flag turns off an option that is
 on by default.</p>
@@ -11114,10 +11125,11 @@ subset), or <code>"comparison"</code> for
 </div>
 </p>
 <h2 id="reproduce-a-figure-in-code">Reproduce a figure in code<a class="headerlink" href="#reproduce-a-figure-in-code" title="Permanent link">&para;</a></h2>
-<p>The app's <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> tab → <strong>Code</strong> shows the Python or CLI
-code that rebuilds the figure on screen. Paste it into a notebook or a terminal
-to get the same figure. <code>figure_code</code> writes the same code without the app, and
-<code>render --print-code</code> prints it for a <code>render</code> command you already have.
+<p>Open <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share → Code → Recreate the figure</strong> for the
+Python or CLI code that draws the current figure. For imported datasets,
+replace the placeholder paths with your own before running the code.
+Outside the app, use <code>figure_code</code> in Python or add <code>--print-code python</code>
+to a <code>render</code> command to see its Python equivalent.
 <strong>Open it in the app</strong>, on the same tab, shows the
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="#scanpath_studio.api.app_link"><code>app_link</code></a> call for the same view as <strong>Share</strong> →
 <strong>Link</strong>. The call keeps the reading and figure options editable. Its
@@ -11810,13 +11822,13 @@ app's Export → Current figure <em>Frame cap</em> does; the clip lasts as long.
     </div>
 
 </div><h3 id="publication-figures">Publication figures<a class="headerlink" href="#publication-figures" title="Permanent link">&para;</a></h3>
-<p>Pass the Plotly figure you want to prepare. A <code>.json</code> file reopens in the app and an <code>.html</code> file opens an offline editor. Other supported extensions render the artwork.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">recipe</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">publication_figure</span><span class="p">(</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">scanpath</span><span class="p">,</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">name</span><span class="o">=</span><span class="s2">"Figure 2"</span><span class="p">,</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="p">)</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_publication</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="s2">"figure-2.json"</span><span class="p">)</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_publication</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="s2">"figure-2.svg"</span><span class="p">)</span>
+<p>Use <code>fig</code> from the first example or another Plotly figure. Save the
+editable figure as <code>.json</code> to reopen it in the app or as <code>.html</code> for an
+offline editor. Other supported extensions render the artwork. The SVG
+export below requires Chrome, Chromium or Edge.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">recipe</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">publication_figure</span><span class="p">(</span><span class="n">fig</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Figure 2"</span><span class="p">)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_publication</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="s2">"figure-2.json"</span><span class="p">)</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_publication</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="s2">"figure-2.svg"</span><span class="p">)</span>
 </code></pre></div>
 
 
@@ -12039,43 +12051,45 @@ and the best to edit.</p>
     </div>
 
 </div><h3 id="export-bundles">Export bundles<a class="headerlink" href="#export-bundles" title="Permanent link">&para;</a></h3>
-<p><code>export_bundle</code> writes many trials' figures, replay videos and tables into one ZIP: the
-bundle the app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> builds.
-An <code>ExportOptions</code> holds the panel's choices, and its <code>scope</code> the trials, as
-<code>AllTrials</code>, <code>OneTrial</code>, <code>SomeTrials</code>, <code>OneParticipant</code> or <code>OneText</code>. Its <code>dataset_name</code>,
-spelled as the app's dataset list spells a public corpus, puts that corpus'
-citation in the bundle's <code>README.md</code> and <code>CITATION.bib</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">sps</span><span class="o">.</span><span class="n">export_bundle</span><span class="p">(</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">words</span><span class="p">,</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">fixations</span><span class="p">,</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="s2">"bundle.zip"</span><span class="p">,</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">options</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">ExportOptions</span><span class="p">(</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>        <span class="n">include_png</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="n">include_html</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="n">include_fixations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Sample data"</span><span class="p">,</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="p">),</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">)</span>
+<p>Use <code>export_bundle</code> to save figures, replay videos and tables in one ZIP,
+as in <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export → Export bundle</strong>. In <code>ExportOptions</code>,
+choose the files and set <code>scope</code> to <code>AllTrials</code>, <code>OneTrial</code>, <code>OneParticipant</code>
+or <code>OneText</code>. To list specific participant and trial ID pairs, use <code>SomeTrials</code>.</p>
+<p>The example exports HTML figures and fixation tables for one participant.
+For a public corpus, set <code>dataset_name</code> to its name in the app so the bundle
+includes the corpus citation in <code>README.md</code> and <code>CITATION.bib</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">sps</span><span class="o">.</span><span class="n">export_bundle</span><span class="p">(</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">words</span><span class="p">,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">fixations</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="s2">"bundle.zip"</span><span class="p">,</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">options</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">ExportOptions</span><span class="p">(</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>        <span class="n">include_png</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">include_svg</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>        <span class="n">include_html</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>        <span class="n">include_fixations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Sample data"</span><span class="p">,</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="p">),</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="p">)</span>
 </code></pre></div>
 <p>For a video of each trial's replay, set <code>include_mp4</code> or <code>include_gif</code>. The playback
 options of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;animate_scanpath&lt;/span&gt;" href="#scanpath_studio.api.animate_scanpath"><code>animate_scanpath</code></a>, such as
 <code>playback_speed</code> and <code>trail_fixations</code>, then apply to the videos:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">export_bundle</span><span class="p">(</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">words</span><span class="p">,</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">fixations</span><span class="p">,</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="s2">"videos.zip"</span><span class="p">,</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">options</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">ExportOptions</span><span class="p">(</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>        <span class="n">include_png</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>        <span class="n">include_svg</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="n">include_mp4</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>        <span class="n">video_frame_cap</span><span class="o">=</span><span class="mi">250</span><span class="p">,</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>        <span class="n">screens</span><span class="o">=</span><span class="p">(</span><span class="s2">"Paragraph"</span><span class="p">,),</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>    <span class="p">),</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">export_bundle</span><span class="p">(</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="n">words</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">fixations</span><span class="p">,</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="s2">"videos.zip"</span><span class="p">,</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">options</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">ExportOptions</span><span class="p">(</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>        <span class="n">include_png</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>        <span class="n">include_svg</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="n">include_mp4</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="n">video_frame_cap</span><span class="o">=</span><span class="mi">250</span><span class="p">,</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">screens</span><span class="o">=</span><span class="p">(</span><span class="s2">"Paragraph"</span><span class="p">,),</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="p">),</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="n">playback_speed</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="p">)</span>
 </code></pre></div>
 <p>The app writes this code for you: set the figure and the bundle there, then copy
 <strong>Code for this bundle</strong> from the Export bundle panel. <code>bundle_code</code> writes the
@@ -13436,20 +13450,19 @@ else its <code>text_id</code>.</p>
     </div>
 
 </div><h2 id="recovery-cache">Recovery cache<a class="headerlink" href="#recovery-cache" title="Permanent link">&para;</a></h2>
-<p>A local app keeps the datasets you add, so they are there the next time it
-starts. <code>add_dataset</code> adds one from a script: prepare the tables in Python, add
-them, then run <code>scanpath-studio</code> and the app opens on them. <code>app_link</code> writes
-a link that opens the app on one of them, at a reading, with the figure you
-describe in <code>plot_scanpath</code>'s options. <code>remove_dataset</code> takes one off the list
-again.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="s2">"Pilot 3"</span><span class="p">,</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="n">words</span><span class="o">=</span><span class="s2">"pilot3/ia_report.csv"</span><span class="p">,</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"pilot3/fixation_report.csv"</span><span class="p">,</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="p">)</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="n">pair</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">link_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"compare"</span><span class="p">:</span> <span class="s2">"p08:t12"</span><span class="p">})</span>
+<p>Use <code>add_dataset</code> to save a dataset on this computer. Launch
+<code>scanpath-studio</code> to inspect it. <code>app_link</code> returns a URL for a reading
+with options such as <code>show_heatmap=True</code>. Open the URL while the
+local app is running. Before using <code>remove_dataset</code>, export any annotations
+you need. Removing a dataset deletes its saved annotations and metadata too.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="s2">"Pilot 3"</span><span class="p">,</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">words</span><span class="o">=</span><span class="s2">"pilot3/ia_report.csv"</span><span class="p">,</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"pilot3/fixation_report.csv"</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">)</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">pair</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">link_params</span><span class="o">=</span><span class="p">{</span><span class="s2">"compare"</span><span class="p">:</span> <span class="s2">"p08:t12"</span><span class="p">})</span>
 </code></pre></div>
 
 
@@ -14198,15 +14211,19 @@ version. Nothing is removed then.</p>
 
     </div>
 
-</div><p>A dataset's annotations can be read and written too, on a dataset you added and
-on a built-in or public one such as <code>"Sample data"</code>: stars, tags and notes on
-its trials, and flags and tags on its fixations and words. <code>write_annotations</code>
-tags what a script finds, so reviewers find it in the app, and
-<code>read_annotations</code> gives back what they marked, one table for each of the three.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Review"</span><span class="p">})</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">)</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"fixations"</span><span class="p">)</span>  <span class="c1"># or "words"</span>
+</div><p>Use <code>write_annotations</code> to tag readings for review in the app. To retrieve
+the reviewer’s stars, tags and notes, call <code>read_annotations(dataset)</code>.
+For flags and tags on individual fixations or words, pass <code>"fixations"</code>
+or <code>"words"</code> as the second argument.</p>
+<p>Both functions work with imported, built-in and public datasets such as
+<code>"Sample data"</code>. Replace <code>"Pilot 3"</code> and the IDs below with a dataset on
+your computer and a reading it contains.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Review"</span><span class="p">})</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">)</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"fixations"</span><span class="p">)</span>  <span class="c1"># or "words"</span>
 </code></pre></div>
 
 

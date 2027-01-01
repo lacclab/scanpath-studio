@@ -4,7 +4,7 @@ Forward movements, skips, refixations, return sweeps and regressions.
 
 ForwardSkipRefixationReturn sweepRegressionOff the text
 
-1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
+1. In the **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
 1. In **Saccades** → **Color**, choose **By type**.
 1. To match this example, open **Figure** → **Legends** and untick **Show** for **Saccade types**. This page shows the color key below the figure.
 

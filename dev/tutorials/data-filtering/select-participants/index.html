@@ -2507,14 +2507,16 @@
 <p>Before you start, switch to <strong>Full</strong> at the top of the <span class="sps-icon" data-icon="route" aria-hidden="true"></span>
 <strong>Scanpath View</strong> (<a href="../../../guides/scanpath-visualization/#essentials-and-full">Essentials and Full</a>).</p>
 <ol>
-<li>Attach a participant metadata table, with one row per participant and a
-   participant ID column. When you add a dataset, use <strong>Metadata</strong> →
-   <strong>Participants</strong>. For a loaded dataset, use <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data
-   Management</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> → <strong>Data tables &amp; column
-   mapping</strong>.</li>
+<li>Prepare one row per participant with an ID that matches the recordings.
+   For an existing import, open <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management → Current
+   dataset</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong>. Under <strong>Data tables &amp; column
+   mapping</strong>, attach the participant table. For a new import, use <strong>Metadata</strong>
+   → <strong>Participants</strong>. Check the ID column and <strong>Extra fields to keep</strong>, then
+   save the dataset.</li>
 <li>Open the filter (<span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>) beside <strong>Select trial</strong> and find
    <strong>By participant</strong>.</li>
-<li>Choose a field and the values or range to keep.</li>
+<li>Choose a field and the values or range to keep. If someone is missing,
+   check that their ID matches in both files, including any leading zeros.</li>
 <li>Check the remaining participant IDs and
    <a href="../#every-task-ends-the-same-way">export the selection</a>.</li>
 </ol>

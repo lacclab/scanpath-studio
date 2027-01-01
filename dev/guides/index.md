@@ -4,7 +4,7 @@ Each guide explains one part of the app, with Python and CLI examples where they
 
 - **[Scanpath visualization](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/index.md)**
 
-  Explore layers and filters, replay a reading, or compare trials from one or two datasets.
+  Adjust layers and filters, replay a reading, or compare up to four readings you choose. Find other readings of the same text in **Comparisons**.
 
 - **[Data Management](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/index.md)**
 
@@ -16,4 +16,4 @@ Each guide explains one part of the app, with Python and CLI examples where they
 
 - **[Export and share](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/index.md)**
 
-  Figure downloads, share links and code, batch export and replay export.
+  Download a figure or replay, export a set of trials, or share the settings and code to reproduce a view.

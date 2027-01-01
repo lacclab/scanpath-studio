@@ -2,7 +2,29 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Added
+
+- Open a reading from a word profile to see the word highlighted on the scanpath.
+- View participant fixation charts without a Words table or mapped word measures.
+- Public datasets that require permission can open from a folder you supply. The app leaves downloading and removing those files to you.
+
+### Changed
+
+- Open tables from Overview, clear filters and access annotations and backups from Data Management.
+- Resume or restart walkthroughs in Help, find troubleshooting steps and download the software citation.
+- Registering a public dataset now exposes its Python loader and adds it to the API reference automatically.
+- The guides cover opening a scanpath, checking imports, filtering trials and sharing figures from the app, Python and the command line.
+- Plot and trial controls explain their scope, and fixation tooltips identify assigned words.
+- Open tools from More in Essentials, restore detected stimulus fields and check which readings you annotate, compare, export or share.
+
+### Fixed
+
+- Import counts include raw gaze trials and show an unknown participant count when IDs are missing.
+- Line assignment explains when no fixation has both coordinates instead of offering a grid that cannot be drawn.
+- MECO keeps the lab, assigned word and assigned line in the main view. Compare warns that the default screen size may differ from the one a lab used.
+- Groups and Compare reload missing public reports when they become available again and keep server paths out of error messages.
+- Share uses the current Download folder when generating Python code that loads a comparison dataset.
+- Word heatmaps and downloads keep missing values in place, so neighboring words line up correctly.
 
 ## Release v0.55.3
 

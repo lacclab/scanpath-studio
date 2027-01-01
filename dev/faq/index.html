@@ -3164,8 +3164,8 @@ set the screen resolution of the monitor used in the experiment. Open
 <em>Estimate from my data</em> gives only a lower bound.</p>
 <h3 id="the-text-is-too-big-or-too-small">The text is too big or too small<a class="headerlink" href="#the-text-is-too-big-or-too-small" title="Permanent link">&para;</a></h3>
 <p>The text is drawn to scale from the word boxes and the recording screen size.
-Set the real resolution first (see above). A public dataset opens on the
-screen it was recorded on, listed under
+Set the real resolution first (see above). Each public dataset opens at the
+default size listed under
 <a href="../guides/loading-data/public-datasets/">Public datasets</a>. In Python you pass
 the screen as <code>canvas_size=(width, height)</code>. If the text is still off, set the
 line spacing under <strong>Recording setup</strong> → <strong>Text size</strong> → <strong>Fit to word boxes</strong>,
@@ -3178,45 +3178,56 @@ only words in the Words table. For anything more complex, show the
 <a href="../guides/loading-data/#add-your-own-data">stimulus images</a> under the
 scanpath instead.</p>
 <h3 id="a-column-was-detected-wrongly">A column was detected wrongly<a class="headerlink" href="#a-column-was-detected-wrongly" title="Permanent link">&para;</a></h3>
-<p>The app guesses columns from their names. Pick the right one under
-<span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Current dataset</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span>
-<strong>Edit dataset</strong>, or pass <code>word_schema</code> / <code>fixation_schema</code> to
+<p>For an imported dataset, open <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> →
+<strong>Current dataset</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> → <strong>Data tables &amp; column mapping</strong>.
+Choose the correct column. If <strong>What Save changes will do</strong> appears,
+review the preview before clicking <strong>Save changes</strong>. In Python, pass
+<code>word_schema</code> or <code>fixation_schema</code> to
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_scanpath_data&lt;/span&gt;" href="../api/#scanpath_studio.api.load_scanpath_data"><code>load_scanpath_data</code></a>.</p>
 <h3 id="can-i-load-only-one-table">Can I load only one table?<a class="headerlink" href="#can-i-load-only-one-table" title="Permanent link">&para;</a></h3>
-<p>Yes. A Words table alone shows the text and any reading measures it carries. A
-Fixations table alone shows the fixations without the text. A Raw gaze table
-can also be the only table. Most features need both words and fixations. When
-your tables cover different trials, the app lists every trial found in any
-table and draws the layers available for it.</p>
+<p>Yes. A Words table can show the text and any reading measures you mapped.
+A Fixations table with X and Y positions can show the scanpath on its own.
+A Raw gaze table can show the recorded samples. To draw fixations over
+words, load both tables with matching trial IDs. If a trial appears in
+only one table, you can still select it and see the available layers.</p>
 <h3 id="can-i-open-public-datasets-online">Can I open public datasets online?<a class="headerlink" href="#can-i-open-public-datasets-online" title="Permanent link">&para;</a></h3>
-<p>No. The online demo doesn't download datasets; its <strong>Dataset library</strong> lists
-them as <em>Opens in the desktop app</em>. In the desktop app or a pip install, each
-<a href="../guides/loading-data/public-datasets/">public dataset</a> downloads once, with
-one click, and stays on your computer.</p>
+<p>No. Open <a href="../guides/loading-data/public-datasets/">public datasets</a> in the
+desktop app or a local Python installation. In <strong>Dataset library</strong>, download
+the files or, for <strong>Needs setup</strong>, choose the folder containing your files.</p>
 <h3 id="my-zip-file-is-refused-as-too-large">My zip file is refused as too large<a class="headerlink" href="#my-zip-file-is-refused-as-too-large" title="Permanent link">&para;</a></h3>
 <p>The app limits how far a <code>.zip</code> may decompress: 32 GB per file and 64 GB in
 total. The error names the setting that raises the limit, for example
 <code>SCANPATH_ZIP_MAX_MEMBER_GB=64 scanpath-studio</code>.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <h3 id="does-the-app-compute-reading-measures">Does the app compute reading measures?<a class="headerlink" href="#does-the-app-compute-reading-measures" title="Permanent link">&para;</a></h3>
-<p>No. Corpus Analysis and Export show the reading measures in your Words table,
-as your eye-tracking software defines them
-(<a href="../guides/loading-data/#reading-measures">Reading measures</a>).</p>
+<p>No. Corpus Analysis and Export use the word-level
+<a href="../guides/loading-data/#reading-measures">reading measures</a> in your
+Words table. Choose <strong>Map reading measures</strong> to identify the columns or
+<strong>Add a Words table</strong> to supply them. Participant fixation charts can use
+just the Fixations table.</p>
 <h3 id="does-filters-highlights-change-my-data">Does <span class="sps-icon" data-icon="filter_list" aria-hidden="true"></span> Filters &amp; highlights change my data?<a class="headerlink" href="#does-filters-highlights-change-my-data" title="Permanent link">&para;</a></h3>
-<p>No. It changes only what the figure draws. Your tables and measures stay as
-they are.</p>
+<p>No. <strong>Filters &amp; highlights</strong> changes which fixations and saccades the figure
+shows. Your tables and measures stay the same. To exclude whole trials from
+an analysis, use <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> beside <strong>Select trial</strong> in <strong>Full</strong> mode.</p>
 <h2 id="export-and-sharing">Export and sharing<a class="headerlink" href="#export-and-sharing" title="Permanent link">&para;</a></h2>
 <h3 id="export-fails">Image or video export fails<a class="headerlink" href="#export-fails" title="Permanent link">&para;</a></h3>
-<p>These exports need Chrome, Chromium or Edge on the computer that runs Scanpath
-Studio: PDF, GIF and MP4 files, TIFF from <strong>Current figure</strong>, static images from Python or the CLI, and
-export bundles with images. Installing one of these browsers is enough. With a
-pip install you can instead run <code>plotly_get_chrome -y</code> once. HTML files, and
-the current figure's PNG and SVG, work without a browser.</p>
+<p>For an immediate download, choose <strong>HTML</strong> under <strong>Current figure</strong>. For a
+still figure, you can also choose <strong>PNG</strong> or <strong>SVG</strong>. Your browser can save
+these without a separate browser installation on the computer running the app.</p>
+<p>PDF, TIFF, GIF and MP4 exports, static images from Python or the CLI, and
+bundles with static images or videos need Chrome, Chromium or Edge where
+Scanpath Studio runs. With a Python installation, you can run
+<code>plotly_get_chrome -y</code> once.</p>
 <h3 id="can-someone-else-open-my-share-link">Can someone else open my share link?<a class="headerlink" href="#can-someone-else-open-my-share-link" title="Permanent link">&para;</a></h3>
-<p>Yes, but the link does not contain your data, so they need to load the same
-dataset first. The sample data opens directly; an installed copy offers to
-download it (about 13 MB) the first time. A public dataset opens if they have
-it set up.</p>
+<p>Yes. A link identifies the dataset and view. It contains no recordings.
+A <code>localhost</code> link needs Scanpath Studio running at the same address on the
+recipient’s computer.</p>
+<p><strong>Sample data</strong> opens online or prompts the recipient to download it once
+on an installed copy (about 13 MB). For a <strong>public dataset</strong>, the recipient
+needs its files on their computer.</p>
+<p>For <strong>imported data</strong>, ask the recipient to import the same tables under
+the dataset name in the link, use the same column mapping and reopen the
+link. To share just the interactive figure, send a self-contained HTML export.</p>
 <h2 id="privacy-and-storage">Privacy and storage<a class="headerlink" href="#privacy-and-storage" title="Permanent link">&para;</a></h2>
 <h3 id="where-does-my-data-go">Where does my data go?<a class="headerlink" href="#where-does-my-data-go" title="Permanent link">&para;</a></h3>
 <p>When you run Scanpath Studio locally or as the desktop app, your data stays on
@@ -3227,12 +3238,12 @@ whose page around the app has its own analytics
 See <a href="../about/#your-data">Your data</a> for what a local install saves, where,
 and how to clear it.</p>
 <h3 id="can-i-share-a-figure-without-showing-the-text">Can I share a figure without showing the text?<a class="headerlink" href="#can-i-share-a-figure-without-showing-the-text" title="Permanent link">&para;</a></h3>
-<p>Yes. Turn on <span class="sps-icon" data-icon="article" aria-hidden="true"></span> <strong>Stimulus</strong> ▾ → <strong>Text</strong> → <strong>Redact</strong>. Each
-word becomes a rounded block over its letters, so the figure keeps the layout
-of the text but none of its words. Hovers and saved HTML hide the words too.
-Also turn off the stimulus image, since it shows the screen as it was. On the
-command line, use <code>render --redact-text</code>, and in Python <code>redact_text=True</code>. The
-data tables and exported tables still hold the words.</p>
+<p>Yes. In <strong>Full</strong>, open <span class="sps-icon" data-icon="article" aria-hidden="true"></span> <strong>Stimulus</strong> → <strong>Text</strong> and turn on
+<strong>Redact</strong>. Blocks replace the words while preserving the layout. Turn off
+<strong>Stimulus image</strong> if it shows the original text. For HTML, review <strong>Figure</strong>
+→ <strong>Hover fields</strong> and remove any other columns that reveal the text.</p>
+<p>Use <code>render --redact-text</code> on the command line or <code>redact_text=True</code> in
+Python. Redaction affects the figure. Exported tables still contain the words.</p>
 <h3 id="will-a-refresh-lose-my-work">Will a refresh lose my work?<a class="headerlink" href="#will-a-refresh-lose-my-work" title="Permanent link">&para;</a></h3>
 <p>Local and desktop installs normally save your datasets and settings between visits.
 Open <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Dataset library</strong> to
@@ -3250,13 +3261,14 @@ the older tab shows a warning and keeps your edits open. Copy or export them
 before reloading that tab. To save your notes, open <strong>Data Management →
 Current dataset → Annotations</strong> for the dataset and download the JSON file.</p>
 <h3 id="how-do-i-stop-saving-or-delete-what-is-saved">How do I stop saving, or delete what is saved?<a class="headerlink" href="#how-do-i-stop-saving-or-delete-what-is-saved" title="Permanent link">&para;</a></h3>
-<p>Start the app with <code>scanpath-studio run --no-persist</code> to save nothing. To
-delete your saved session, open <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> →
-<strong>Dataset library → Storage settings → Clear saved session…</strong>,
-or close the app and run
-<code>scanpath-studio cache --clear</code>. That leaves the public datasets you
-downloaded: delete one with its <span class="sps-icon" data-icon="delete" aria-hidden="true"></span> button in the <strong>Dataset library</strong>.
-See <a href="../about/#your-data">Your data</a> and <a href="../cli/#cache">Recovery cache</a>.</p>
+<p>To turn off session saving for one launch, run <code>scanpath-studio run --no-persist</code>.
+This leaves earlier saves in place. To delete a saved session, open
+<span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Dataset library</strong> →
+<strong>Storage settings</strong> → <strong>Clear saved session…</strong>, or close the app and run
+<code>scanpath-studio cache --clear</code>.</p>
+<p>Downloaded public datasets stay on disk. To delete one, use the
+<span class="sps-icon" data-icon="delete" aria-hidden="true"></span> button in its <strong>Dataset library</strong> row. See
+<a href="../about/#your-data">Your data</a> and <a href="../cli/#cache">Recovery cache</a>.</p>
 <h2 id="help-and-versions">Help and versions<a class="headerlink" href="#help-and-versions" title="Permanent link">&para;</a></h2>
 <h3 id="where-do-i-ask-a-question-report-a-bug-or-send-feedback">Where do I ask a question, report a bug or send feedback?<a class="headerlink" href="#where-do-i-ask-a-question-report-a-bug-or-send-feedback" title="Permanent link">&para;</a></h3>
 <p><span class="sps-icon" data-icon="help" aria-hidden="true"></span> <strong>Help</strong> → <strong>Troubleshooting &amp; feedback</strong> has short answers

@@ -2,7 +2,7 @@
 
 Fixation time within each word box.
 
-1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
+1. In the **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
 1. Turn on **Heatmap**. In **Heatmap** ▾ → **Style**, choose **Word boxes**. Keep **Color** → **By** at **Duration (ms)**.
 1. Turn off **Fixations** and **Saccades**, and keep **Stimulus** on.
 

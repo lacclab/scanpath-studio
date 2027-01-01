@@ -2640,9 +2640,14 @@
 
 
 <h1 id="corpus-analysis">Corpus Analysis<a class="headerlink" href="#corpus-analysis" title="Permanent link">&para;</a></h1>
-<p>Open <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus Analysis</strong> to compare a reading measure across
-the trials in your current selection. The pool beside the dataset picker shows
-how many trials and participants your filters include.</p>
+<p>Open <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus Analysis</strong> and check the trial and
+participant counts beside the dataset picker. This page uses the same trial
+filters as the Scanpath View. Choose <strong>Edit filters</strong> to change the selection
+or <strong>Clear</strong> to remove active filters in both views.</p>
+<p>With recorded durations and no mapped word measures, <strong>Participant fixation
+charts</strong> opens first. Choose a reader for <strong>Fixation duration over time</strong>.
+<strong>Saccade vs fixation duration</strong> also needs an incoming saccade amplitude
+on at least one fixation with a duration.</p>
 <figure class="sps-screenshot">
 <p><img alt="Total fixation duration across 12 texts, ranked by mean with a line showing the participant range" src="../../assets/screenshots/corpus-analysis.webp" /></p>
 </figure>
@@ -2674,10 +2679,10 @@ measure</strong> to change it.</p>
 <p>Each reading contributes the mean of its finite word values across all its
 screens. When a participant reads a text more than once, their reading means
 are averaged before they contribute to the text mean.</p>
-<p>Each mean uses only finite observations. A recorded zero counts. A skipped
-word has no first fixation, but its recorded total fixation time of zero
-counts. A missing fixation duration does not contribute to the mean, and a
-total that needs that duration stays blank.</p>
+<p>Means include recorded zeros and omit blank or infinite values. For example,
+a word the reader never fixated can have a blank first fixation duration
+and a total fixation duration of zero. The zero counts toward mean total fixation duration.
+The blank contributes nothing to mean first fixation duration.</p>
 <p>Choose <strong>SD</strong> under <strong>Spread</strong> to draw the mean ± one sample standard
 deviation. For <strong>Texts</strong>, the SD is across participant means. For
 <strong>Participants</strong>, it is across reading means. With only one contributing
@@ -2731,10 +2736,16 @@ and <strong>Min participants per word</strong> sets how many readers must contri
 Hover over a word to see the reader count. With one reader, the value stays
 visible at the default threshold and the spread columns are blank in the CSV.
 When several readers give identical values, the band has zero width.</p>
+<p>The <strong>Word × participant heatmap</strong> and <strong>Two-group word heatmap</strong> keep a
+column for every word on the selected screen and word version. Missing
+values appear gray in the chart and blank in the download. Zero has its
+own color on the scale.</p>
 <p><strong>Readings behind a word</strong> shows the source measurements and the value each
 participant contributes after combining repeated readings. A blank or infinite
 measurement contributes no value. The profile leaves a gap at a word below
-the participant threshold.</p>
+the participant threshold. Choose <strong>Open</strong> in a row to see that participant’s
+trial and screen in <strong>Scanpath View</strong>. The static plot highlights the word,
+and the <strong><abbr title="Areas of interest. In Scanpath Studio, the boxes around the words.">AOIs</abbr></strong> table selects its row, even when the reader skipped it.</p>
 <p>Each distinct set of word IDs and spellings on a screen counts as a
 separate <strong>Word version</strong>, including a reading that omits a word. For
 example, if one reader’s Words table lists two words and another’s lists
@@ -2760,10 +2771,11 @@ either side, so that they hide each other less. The line, the hover labels and
 the CSV keep the recorded values. With more than 5,000 words, an SVG or PDF
 export holds the dots and the line as an image, and the axes as vectors.</p>
 <h2 id="supply-reading-measures">Include reading measures in your Words table<a class="headerlink" href="#supply-reading-measures" title="Permanent link">&para;</a></h2>
-<p>Word-level views use the <a href="../loading-data/#reading-measures">reading measures in your data</a>,
-such as first fixation duration or total fixation duration. Map those columns
-when you import. Views of single fixations, such as <strong>Fixation duration over
-time</strong>, use the Fixations table.</p>
+<p>Word summaries need at least one <a href="../loading-data/#reading-measures">reading measure in your Words table</a>,
+such as first fixation duration or total fixation duration. If prompted,
+choose <strong>Map reading measures</strong> to identify those columns in an editable
+dataset, or <strong>Add a Words table</strong> if you imported only fixations or samples.
+Participant fixation charts need only the Fixations table.</p>
 <h2 id="compare-groups">Compare groups<a class="headerlink" href="#compare-groups" title="Permanent link">&para;</a></h2>
 <p>Choose <strong>Groups</strong> to see the two group means and their difference, with the
 same dot-and-range chart as Texts and Participants, one row per group. In
@@ -2781,27 +2793,23 @@ For skip and regression rates, <strong>Group means &amp; difference</strong> sho
 as a percentage and their difference in percentage points. A word-by-word
 comparison across readings needs a shared Text ID in the Words table.</p>
 <h3 id="compare-datasets">Compare datasets<a class="headerlink" href="#compare-datasets" title="Permanent link">&para;</a></h3>
-<p>To compare readers from two studies, such as a native and a non-native
-cohort recorded separately, open <strong>Edit groups</strong> and add the other datasets
-under <strong>Compare with datasets</strong>. They join this dataset's pool in Groups
-only, and the groups split by the new <strong>Dataset</strong> field: Group A is this
-dataset, Group B the one you added. Every Groups view then compares them,
-and <strong>Independent filter sets</strong> can narrow either group to some of its
-participants, texts or conditions.</p>
-<p>Each added dataset has its own <strong>Filter</strong> section under the picker: its
-participants, its texts, and its trial fields (a numeric one as a range).
-They narrow that dataset's readings before it joins the pool, and the
-caption says how many readings they keep. This dataset's own filters are
-the page's <strong>Edit filters</strong>, as everywhere else. A recipe records each
-dataset's filters and applies them again when it replays.</p>
-<p>Only the reading measures every compared dataset carries are offered. Each
-reader stays separate: another dataset's participants read
-<em>dataset · participant</em>, even when two studies reuse the same IDs. The word
-views compare the datasets on a text that both of them read, under the same
-Text ID. A dataset can be compared once its files are on this computer, so a
-public dataset or the sample data has to be downloaded first. A share link
-doesn't carry the compared datasets, just as it doesn't carry the groups. To
-reproduce a table of two datasets, download its recipe (see below).</p>
+<p>To compare two studies, open <strong>Groups → Edit groups → Compare with datasets</strong>
+and add the second dataset. The app splits the readings by <strong>Dataset</strong>.
+Group A starts with the current dataset and Group B with the one you added.
+Choose <strong>Independent filter sets</strong> to narrow either group by participant,
+text or condition. The added dataset affects only <strong>Groups</strong>.</p>
+<p>Use <strong>Edit filters</strong> for the current dataset. For an added dataset, open
+its <strong>Filter</strong> section and choose participants, texts or trial fields.
+For a numeric field, select a range. Check the count below the controls
+to see how many readings remain. The recipe saves each dataset’s filters
+and reapplies them when you rerun the analysis.</p>
+<p>The measure picker lists only measures available in every selected dataset.
+Word comparisons also need a shared <strong>Text ID</strong>. Readers with the same ID
+in two studies stay separate. The app labels readers from an added dataset
+as <em>dataset · participant</em>.</p>
+<p>Download a public corpus or the sample data before adding it to a comparison
+on your computer. To reproduce the comparison, <a href="#save-results">save the recipe</a>.
+A share link omits the group definitions and the added datasets.</p>
 <p>For a repeated-measures design, <strong>Within-participant contrast</strong> shows each
 participant's mean in A and B and the difference A − B. The summary averages
 only complete pairs. The CSV keeps readers who are missing either condition.</p>
@@ -2842,13 +2850,15 @@ snapshot there to see which readings or word values changed.
 Each finite observation, including a repeated row, contributes to the
 reader’s value for that word. Each reader contributes once to the profile.</p>
 <h3 id="rerun-a-cohort-or-group-difference-profile">Rerun an overview or word profile<a class="headerlink" href="#rerun-a-cohort-or-group-difference-profile" title="Permanent link">&para;</a></h3>
-<p>Save the recipe alongside the CSV from a text or participant summary, <strong>Text characteristics</strong>, a <strong>Cohort profile</strong>,
-<strong>Measure vs feature</strong>, or <strong>Groups → Difference word profile</strong> or <strong>Overlaid word profiles</strong>. For two
-groups, the recipe records each group’s name and constraints, and for a
-difference which group was subtracted. Add <code>--figure profile.pdf</code> to draw the
-chart as Corpus Analysis drew it, with its <strong>Chart layout</strong>.
-New recipes save the column mappings, filename-derived columns and character-box
-merges used at import. Supply the original files to reproduce the CSV.</p>
+<p>Use <code>scanpath-studio recipe</code> with the source data and the downloaded JSON
+recipe to regenerate a text or participant summary, <strong>Text characteristics</strong>,
+<strong>Cohort profile</strong>, <strong>Measure vs feature</strong>, <strong>Difference word profile</strong> or
+<strong>Overlaid word profiles</strong>. Add <code>--figure profile.pdf</code> to recreate the chart
+with its saved <strong>Chart layout</strong>. If you already have the CSV and only need
+the chart, use <a href="../../cli/#corpus"><code>scanpath-studio corpus</code></a>.
+New recipes record column mappings, columns derived from file names and
+character-box merges. A group comparison also records the names and filters
+for each group and the order of subtraction for a difference.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
 <p>For the sample data, use <code>--sample</code> in place of the table paths. A profile of

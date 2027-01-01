@@ -2506,15 +2506,17 @@
 <p>To compare two reading conditions in the sample data, use the advanced
 (<strong>Adv</strong>) and elementary (<strong>Ele</strong>) versions of its texts.</p>
 <ol>
-<li><a href="../#before-you-start">Select the trials</a>, then open
-   <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus Analysis</strong> and select <strong>Groups</strong>. Choose a measure.</li>
-<li>In <strong>Edit groups</strong>, use <strong>Split a field</strong> and choose <code>difficulty_level</code>. Select <strong>Adv</strong> for
-   Group A and <strong>Ele</strong> for Group B. Each group needs at least one value.
-   Name each group in <strong>Group A name</strong> and <strong>Group B name</strong>; charts, tables
-   and recipes then call it by that name instead of <code>difficulty_level = Adv</code>.
-   To choose participants, texts or conditions separately for each group,
-   use <strong>Independent filter sets</strong>. A group with no filters includes all
-   selected trials.</li>
+<li><a href="../#before-you-start">Select the trials</a>, keeping both <strong>Adv</strong> and
+   <strong>Ele</strong>. Open <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus Analysis</strong> → <strong>Groups</strong> and
+   choose <strong>Total fixation duration — <abbr title="Total fixation duration. Sum of all fixation durations on a word, including rereading.">TFD</abbr></strong>. If needed, turn on <strong>Compare
+   two groups</strong> and select <strong>Group means &amp; difference</strong> in <strong>Chart settings</strong>.</li>
+<li>Open <strong>Edit groups</strong>. Choose <strong>Split a field</strong> and select <code>difficulty_level</code>.
+   Assign <strong>Adv</strong> to Group A and <strong>Ele</strong> to Group B. Each group needs at
+   least one value. If either condition is
+   missing, check <strong>Edit filters</strong>. Use <strong>Group A name</strong> and <strong>Group B name</strong>
+   to label the charts, tables and recipes. To set separate criteria for
+   each group, choose <strong>Independent filter sets</strong>. A group with no filters
+   includes all selected trials.</li>
 <li>Read <strong>Difference (A − B)</strong>. For total fixation duration, a difference of
    20 ms means that Group A spent 20 ms longer per word on average. The
    counts show how many participants contributed a value to each mean.
@@ -2539,9 +2541,11 @@ recorded value across all their selected trials. A trial with more measured
 words has more weight in that participant's mean. The group mean then gives
 each participant equal weight. In <strong>Participants</strong>, each reading contributes one
 mean to the summary, so the two views can give different values.</p>
-<p>A participant who read both conditions contributes to both group means. The
-<strong>Standardized difference</strong> (Cohen's d) is available only for groups with no
-participants in common.</p>
+<p>A participant who read both conditions contributes to both group means.
+Choose <strong>Within-participant contrast</strong> to compare only participants with
+values in both conditions. <strong>Standardized difference</strong> (Cohen’s <em>d</em>) requires
+separate groups with at least two participants each and a nonzero pooled
+standard deviation.</p>
 
 
 

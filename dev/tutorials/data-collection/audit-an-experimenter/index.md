@@ -10,4 +10,4 @@ Before you start, switch to **Full** at the top of the **Scanpath View** ([Essen
 1. In **Annotations**, tag trials `review` and note recurring problems.
 1. [Export the review](https://lacclab.github.io/scanpath-studio/dev/tutorials/data-collection/check-a-session/#5-save-the-review).
 
-To compare experimenters, turn on **Compare**. Use the filter on each scanpath's row to pick a different experimenter, and choose readings of the same text.
+To compare experimenters, turn on **Compare trials** under **Modes**. Keep the first experimenter’s filter on row A and use the filter on row B to choose the second. Select readings of the same text on both rows.

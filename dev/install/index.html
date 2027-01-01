@@ -2619,7 +2619,9 @@
 </li>
 <li>
 <p><span class="twemoji lg middle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6.5 20q-2.28 0-3.89-1.57Q1 16.85 1 14.58q0-1.95 1.17-3.48 1.18-1.53 3.08-1.95.63-2.3 2.5-3.72Q9.63 4 12 4q2.93 0 4.96 2.04Q19 8.07 19 11q1.73.2 2.86 1.5 1.14 1.28 1.14 3 0 1.88-1.31 3.19T18.5 20m-12-2h12q1.05 0 1.77-.73.73-.72.73-1.77t-.73-1.77Q19.55 13 18.5 13H17v-2q0-2.07-1.46-3.54Q14.08 6 12 6 9.93 6 8.46 7.46 7 8.93 7 11h-.5q-1.45 0-2.47 1.03Q3 13.05 3 14.5T4.03 17q1.02 1 2.47 1m5.5-6"/></svg></span> <strong>Try online</strong></p>
-<p>Explore the sample data without installing anything.</p>
+<p>Explore the sample data without installing anything.
+The online app processes uploads on its server. Use the desktop app to
+keep recordings on your computer.</p>
 <p><a class="md-button" href="https://scanpath-studio-dev.streamlit.app">Open online <span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg></span></a></p>
 </li>
 <li>
@@ -2646,18 +2648,18 @@ ref and package subdirectory. An install from an official release tag follows
 the Stable channel for updates. If you selected a commit hash, choose the new
 revision in your original install command when you are ready to move.</p>
 <h2 id="replay-a-sample-reading">Take a quick tour<a class="headerlink" href="#replay-a-sample-reading" title="Permanent link">&para;</a></h2>
-<p>The online app opens a reading from the <a href="../guides/loading-data/#choose-a-dataset">sample data</a>
-on your first visit. An installed copy (the desktop app or <code>scanpath-studio</code>)
-opens with no dataset, and the Scanpath View shows <strong>Open your recordings</strong>
-where the scanpath would be: choose <strong>Import files</strong> to add your own
-tables or <strong>Draw a scanpath</strong> to place fixations by hand. To look around first,
-choose <strong>Sample data</strong> (downloaded once, about 13 MB) or <strong>Dataset library</strong> on
-the line below them. After that, the app reopens the
-dataset you last had open.</p>
-<p>With the sample data open, choose <strong>Take a quick tour</strong> for six short cards: the replay and its fixations,
-picking another reading, the presets, Export and Share, and the Essentials and
-Full modes. Press <strong>Pause</strong>, then <strong>Next fixation</strong> to step through the
-recording. You can take the tour again from <strong>Help → Task guides</strong>.</p>
+<p>On your first visit, the online app opens a reading from the
+<a href="../guides/loading-data/#choose-a-dataset">sample data</a>. In the desktop
+app or a local Python installation, choose <strong>Sample data</strong> under <strong>Open your
+recordings</strong> in the Scanpath View. The first download is about 13 MB.</p>
+<p>You can also choose <strong>Import files</strong> for your own tables, <strong>Draw a scanpath</strong>
+to place fixations by hand or <strong>Dataset library</strong> to browse other datasets.
+With session saving on, the app reopens your last dataset when you return.</p>
+<p>With the sample data open, choose <strong>Take a quick tour</strong>. Press <strong>Pause</strong>,
+then <strong>›</strong> (Next fixation) to see when each fixation began and how long it
+lasted. The tour also shows how to switch readings, try presets, export and
+share a figure, and switch between Essentials and Full. Reopen it from
+<strong>Help → Task guides</strong>.</p>
 <p>To work with your own recording, choose <strong>Import my data</strong> or follow
 <a href="../guides/loading-data/#add-your-own-data">Add your own data</a>.</p>
 <h2 id="explore">Your first figure<a class="headerlink" href="#explore" title="Permanent link">&para;</a></h2>
@@ -2672,10 +2674,10 @@ recording. You can take the tour again from <strong>Help → Task guides</strong
 <ul>
 <li>
 <p><strong>1 · Open a reading</strong></p>
-<p>In the <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Scanpath View</strong>, choose <strong>Sample data</strong> in <strong>Select dataset</strong>
-(or on <strong>Open your recordings</strong> in an installed copy, which downloads it the
-first time, about 13 MB).
-Then choose a reading in <strong>Select trial</strong>.</p>
+<p>In the <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Scanpath View</strong>, open <strong>Sample data</strong> from
+<strong>Select dataset</strong> or <strong>Open your recordings</strong>. An installed copy downloads
+it once (about 13 MB). Pick a reading in <strong>Select trial</strong>, then choose
+<strong>Paragraph</strong> under <strong>Screen</strong>.</p>
 </li>
 <li>
 <p><strong>2 · Choose a view</strong></p>
@@ -2685,9 +2687,10 @@ Both tiles sit under <strong>Presets</strong> in Essentials and Full.</p>
 </li>
 <li>
 <p><strong>3 · Save your figure</strong></p>
-<p>In the <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> tab under the plot, find <strong>Current figure</strong>.
-Set <strong>Download format</strong> to <strong>HTML</strong>, then click <strong>⬇ Download HTML</strong>.
-Open the saved file in your browser to zoom and hover over the figure.</p>
+<p>Under the plot, open <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Current figure</strong>.
+Set <strong>Download format</strong> to <strong>HTML</strong>. For offline use, tick <strong>Self-contained HTML</strong>.
+Click <strong>⬇ Download HTML</strong>, then open the file in your browser to zoom in
+and inspect the figure.</p>
 </li>
 </ul>
 </div>

@@ -2596,8 +2596,9 @@
 <li>Plot controls.</li>
 <li>The tabs: Annotations, Stimulus &amp; context, Comparisons, Export and Share.</li>
 </ol>
-<p>The <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Scanpath View</strong> draws one reading at a time, at the size of
-the screen it was recorded on.</p>
+<p>In the <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Scanpath View</strong>, a reading is one participant’s
+trial. Pick a reading above the plot. For a trial with several screens,
+choose one in <strong>Screen</strong>. Use <strong>Compare trials</strong> to add other readings.</p>
 <div class="admonition tip">
 <p class="admonition-title">Looking for a specific button?</p>
 <p><a href="controls/">All controls</a> lists every button and setting on this view,
@@ -2616,13 +2617,15 @@ The app remembers your choice in this browser.</p>
 <li><strong>Undo</strong>, <strong>Redo</strong> and <strong>Reset</strong> at the foot of the plot controls;</li>
 <li>the <strong>Export</strong> tab, for the figure on screen, and <strong>Share</strong>.</li>
 </ul>
-<p>The <span class="sps-icon" data-icon="add" aria-hidden="true"></span> <strong>More</strong> buttons show which additional controls are available
-in Full and offer <strong>Switch to Full</strong>. Both modes keep the selected view and palette.
-An active comparison keeps its switch in Essentials. Settings you chose in Full, such as trial
-filters, remain active in Essentials; a short note tells you when they apply.
-Starting a tutorial from <span class="sps-icon" data-icon="help" aria-hidden="true"></span> <strong>Help</strong> switches to Full for the
-current visit. <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus Analysis</strong> and
-<span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> are the same in both modes.</p>
+<p>Use <span class="sps-icon" data-icon="add" aria-hidden="true"></span> <strong>More</strong> to see what <strong>Full</strong> adds and choose <strong>Switch to Full</strong>.
+Switching back to <strong>Essentials</strong> keeps the view, palette and trial filters.
+If trials are missing, check <strong>Filtered</strong> below the trial picker. Use
+<strong>Clear filters</strong> in either mode to restore all trials, or switch to Full
+and edit individual filters with <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>. An active comparison
+keeps its switch in Essentials.
+In <span class="sps-icon" data-icon="help" aria-hidden="true"></span> <strong>Help → Task guides</strong>, guides that need Full offer
+<strong>Open in Full</strong> when you’re in Essentials. <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus
+Analysis</strong> and <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> work the same in both modes.</p>
 <p>To open a mode for one visit, add <code>?ui=full</code> or <code>?ui=essentials</code> to the app's
 address (use <code>&amp;</code> if the address already has a <code>?</code>). This leaves your saved
 choice unchanged. Links created with <strong>Share</strong> use the recipient's own mode.</p>
@@ -2704,17 +2707,19 @@ drag to move around the passage. Choose <strong>↻</strong> to reset the zoom.<
 <iframe src="../../assets/scanpath.html" aria-label="Interactive scanpath" class="sps-figure" loading="lazy" allowfullscreen style="display:block;width:100%;border:0;aspect-ratio:16/9"></iframe>
 
 </details>
-<p><strong>Gaze over time</strong> plots elapsed seconds along the horizontal axis and horizontal
-screen position in pixels on the vertical axis. The line steps through the
-reading: it stays flat for as long as each fixation lasts, then jumps to the
-next fixation, so a forward saccade is a rise and a regression or return sweep
-a drop. To chart word numbers instead of pixels, open <strong>Axes</strong> and set <strong>Axis
+<p><strong>Gaze over time</strong> shows elapsed seconds on the horizontal axis and the
+fixation’s horizontal screen position in pixels on the vertical axis. A flat
+segment lasts as long as the fixation. A step up means the next fixation
+landed farther right. A step down means it landed farther left. Whether
+that movement goes forward in the text depends on the reading direction
+and line breaks.</p>
+<p>To chart word numbers instead of pixels, open <strong>Axes</strong> and set <strong>Axis
 layout</strong> to <strong>Word number over time</strong>. With <strong>Raw gaze</strong> on, each gaze sample is
 drawn on the word whose box it falls in, and so is each fixation your data gives
 no Word ID. Those outside every word box are not drawn, and a note under the
-figure counts them. Choose <strong>Replay</strong> to replay the
-reading on the text, and <strong>Gaze over time</strong> to come back to the chart. <strong>Custom</strong> brings
-back your last hand-edited figure.</p>
+figure counts them.</p>
+<p>Choose <strong>Replay</strong> to watch the reading on the text. Choose <strong>Gaze over time</strong>
+to return to the chart or <strong>Custom</strong> to restore your last edited figure.</p>
 <table>
 <thead>
 <tr>
@@ -2737,7 +2742,7 @@ back your last hand-edited figure.</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="compare" aria-hidden="true"></span> <strong>Compare trials</strong></td>
-<td>add a second reading over this one, beside it, or below it</td>
+<td>Choose reading B, then add C and D if needed. Compare up to four readings in separate panels or on one plot.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="movie" aria-hidden="true"></span> <strong>Playback settings</strong></td>
@@ -2806,7 +2811,7 @@ starting point that you can adapt to your needs.</p>
 <tbody>
 <tr>
 <td><strong>Annotations</strong></td>
-<td>Star, tag and write notes on the trial, to find or filter it later.</td>
+<td>Star, tag or write a note about a trial or one screen. Use <strong>Whole trial</strong> for a star or tag you want to filter by.</td>
 </tr>
 <tr>
 <td><strong>Stimulus &amp; context</strong></td>
@@ -2814,7 +2819,7 @@ starting point that you can adapt to your needs.</p>
 </tr>
 <tr>
 <td><strong>Comparisons</strong></td>
-<td>Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures.</td>
+<td>Find trials that share a field value, such as the same Text ID. View matches in a grid or overlay compatible readings. To pick readings yourself, use <strong>Compare trials</strong> in Plot controls.</td>
 </tr>
 <tr>
 <td><strong>Export</strong></td>
@@ -2897,10 +2902,11 @@ GIF or MP4 replays, see <a href="../exporting/">Export and share</a>.</p>
 </tr>
 </tbody>
 </table>
-<p>Keep your source data alongside these files, and load the same dataset before
-restoring them. In the desktop app or a local install, the app also keeps your datasets,
-annotations and designs between sessions. See <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data
-Management</strong> → <strong>Dataset library</strong>.</p>
+<p>Keep the original tables with these files. On another computer, use the
+setup file when you import the tables, then restore the annotations and
+figure settings for that dataset. In the desktop app or a local installation,
+open <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management → Dataset library</strong> and look below
+the table to check whether the app saves your session.</p>
 
 
 

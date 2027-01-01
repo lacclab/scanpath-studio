@@ -2555,13 +2555,17 @@ fixation highlights, and batch export
 
 <h2 id="every-task-ends-the-same-way">Check and export the selection<a class="headerlink" href="#every-task-ends-the-same-way" title="Permanent link">&para;</a></h2>
 <ol>
-<li>Check the remaining trial and participant counts and inspect a few trials.</li>
+<li>Read <strong>Filtered</strong> under <strong>Select trial</strong> to check how many trials remain.
+   If the list is empty, reopen <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> and remove a restriction
+   or choose <strong>✕ Clear all filters</strong>. Check the participant count in
+   <strong>Data Management → Current dataset → Overview</strong> and inspect a few readings.</li>
 <li>Follow <a href="../exporting-figures/export-every-trial/">Export every trial</a> and
    choose <strong>All filtered trials</strong>. The bundle's <code>index.csv</code> lists its files
    with their participant and trial IDs.</li>
-<li>Keep a full decision record with
-   <a href="../data-collection/check-a-session/#5-save-the-review">Data Management → Annotations → Export</a>.
-   The annotations in a bundle cover only the exported trials.</li>
+<li>To save the full review, open
+   <a href="../data-collection/check-a-session/#5-save-the-review">Data Management → Current dataset → Annotations → Export</a>
+   and choose <strong>All annotations (JSON)</strong>. This keeps the reasons for excluding
+   trials. An export bundle includes annotations only for the trials it contains.</li>
 </ol>
 
 

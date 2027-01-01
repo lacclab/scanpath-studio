@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="The public eye-tracking-while-reading corpora Scanpath Studio opens: language, readers, texts, download size, what each provides and its license.">
+        <meta name="description" content="The public eye-tracking-while-reading corpora Scanpath Studio opens: language, readers, texts, disk space, what each provides and its license.">
       
       
       
@@ -74,7 +74,7 @@
   
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Public datasets - Scanpath Studio" />
-<meta property="og:description" content="The public eye-tracking-while-reading corpora Scanpath Studio opens: language, readers, texts, download size, what each provides and its license." />
+<meta property="og:description" content="The public eye-tracking-while-reading corpora Scanpath Studio opens: language, readers, texts, disk space, what each provides and its license." />
 <meta property="og:image" content="https://lacclab.github.io/scanpath-studio/dev/assets/images/social/guides/loading-data/public-datasets.png" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
@@ -82,7 +82,7 @@
 <meta property="og:url" content="https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/" />
 <meta property="twitter:card" content="summary_large_image" />
 <meta property="twitter:title" content="Public datasets - Scanpath Studio" />
-<meta property="twitter:description" content="The public eye-tracking-while-reading corpora Scanpath Studio opens: language, readers, texts, download size, what each provides and its license." />
+<meta property="twitter:description" content="The public eye-tracking-while-reading corpora Scanpath Studio opens: language, readers, texts, disk space, what each provides and its license." />
 <meta property="twitter:image" content="https://lacclab.github.io/scanpath-studio/dev/assets/images/social/guides/loading-data/public-datasets.png" />
 </head>
   
@@ -2570,13 +2570,12 @@
 
 
 <h1 id="public-datasets">Public datasets<a class="headerlink" href="#public-datasets" title="Permanent link">&para;</a></h1>
-<p>Scanpath Studio opens these public eye-tracking-while-reading corpora as
-datasets. In the desktop app or a pip install, choose <strong>+</strong> →
-<span class="sps-icon" data-icon="public" aria-hidden="true"></span> <strong>Open a public dataset</strong>, or open
-<span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Dataset library</strong>. A dataset
-downloads from its own host the first time you open it and stays on your
-computer. <strong>Select dataset</strong> lists it once its files are there. The online
-demo doesn't download datasets.</p>
+<p>In the desktop app or a local Python installation, choose <strong>+</strong> →
+<span class="sps-icon" data-icon="public" aria-hidden="true"></span> <strong>Open a public dataset</strong>, or go to
+<span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Dataset library</strong>.
+Open a corpus to download its files. For <strong>Needs setup</strong>, get the files
+from the linked home page, then choose <strong>Edit</strong> and set <strong>Data directory</strong>
+to their folder. The online demo lists the datasets but cannot download them.</p>
 <table>
 <thead>
 <tr>
@@ -2627,18 +2626,19 @@ demo doesn't download datasets.</p>
 </tr>
 </tbody>
 </table>
-<p>Readers and texts are the corpus' own counts. Size is the space the files take
-on disk once downloaded, and Screen the resolution the text was shown at, which
-the dataset's figures are drawn to scale on. A corpus published as one dataset per variant, such as
-one per reading regime, is one row of the Dataset library: opening it asks
-which variant to open, and each variant you download is its own entry in
-<strong>Select dataset</strong>.</p>
-<p>More public datasets are being added.
-<a href="https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md">Suggest one</a>.</p>
+<p><strong>Size</strong> is the space the files take on disk. <strong>Screen</strong> is the default
+canvas size. MECO uses 1920 × 1080 px because recording screens varied
+by lab. Its reports include fixation coordinates but no word positions,
+so the plots show fixations without text.</p>
+<p>For a corpus with several variants, open its entry in <strong>Dataset library</strong>
+and choose a wave or reading regime. Each downloaded variant appears
+separately in <strong>Select dataset</strong>.</p>
+<p><a href="https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md">Suggest a public dataset</a>.</p>
 <h2 id="in-code">In code<a class="headerlink" href="#in-code" title="Permanent link">&para;</a></h2>
-<p>Each public dataset has a loader in the Python API and a flag on
-<code>scanpath-studio render</code>, which download the files on first use as the app
-does. See <a href="../../../api/#load-the-sample-data-and-public-datasets">Load the sample data and public datasets</a>
+<p>For downloadable corpora, <code>scanpath-studio render</code> fetches missing files.
+In Python, pass <code>download=True</code> to the loader. For <strong>Needs setup</strong>, supply
+the folder containing the files you obtained. See
+<a href="../../../api/#load-the-sample-data-and-public-datasets">Load the sample data and public datasets</a>
 and the <a href="../../../cli/#flags-input"><code>render</code> input options</a>.</p>
 <p>To add a public dataset to Scanpath Studio yourself, see
 <a href="https://github.com/lacclab/scanpath-studio/blob/main/docs/contributing-a-dataset.md">Adding a public dataset</a>.</p>

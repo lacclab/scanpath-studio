@@ -8,7 +8,7 @@
 1. Plot controls.
 1. The tabs: Annotations, Stimulus & context, Comparisons, Export and Share.
 
-The **Scanpath View** draws one reading at a time, at the size of the screen it was recorded on.
+In the **Scanpath View**, a reading is one participant’s trial. Pick a reading above the plot. For a trial with several screens, choose one in **Screen**. Use **Compare trials** to add other readings.
 
 Looking for a specific button?
 
@@ -26,7 +26,7 @@ Essentials shows:
 - **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
-The **More** buttons show which additional controls are available in Full and offer **Switch to Full**. Both modes keep the selected view and palette. An active comparison keeps its switch in Essentials. Settings you chose in Full, such as trial filters, remain active in Essentials; a short note tells you when they apply. Starting a tutorial from **Help** switches to Full for the current visit. **Corpus Analysis** and **Data Management** are the same in both modes.
+Use **More** to see what **Full** adds and choose **Switch to Full**. Switching back to **Essentials** keeps the view, palette and trial filters. If trials are missing, check **Filtered** below the trial picker. Use **Clear filters** in either mode to restore all trials, or switch to Full and edit individual filters with . An active comparison keeps its switch in Essentials. In **Help → Task guides**, guides that need Full offer **Open in Full** when you’re in Essentials. **Corpus Analysis** and **Data Management** work the same in both modes.
 
 To open a mode for one visit, add `?ui=full` or `?ui=essentials` to the app's address (use `&` if the address already has a `?`). This leaves your saved choice unchanged. Links created with **Share** use the recipient's own mode.
 
@@ -61,24 +61,28 @@ Inspect a scanpath here
 
 Hover over a fixation to read its details. Use **+** to zoom in, then drag to move around the passage. Choose **↻** to reset the zoom.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is drawn on the word whose box it falls in, and so is each fixation your data gives no Word ID. Those outside every word box are not drawn, and a note under the figure counts them. Choose **Replay** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** shows elapsed seconds on the horizontal axis and the fixation’s horizontal screen position in pixels on the vertical axis. A flat segment lasts as long as the fixation. A step up means the next fixation landed farther right. A step down means it landed farther left. Whether that movement goes forward in the text depends on the reading direction and line breaks.
 
-| Section                  | What it controls                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- |
-| **Presets**              | choose one: **Replay**, **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
-| **My presets**           | save a named preset, apply it to another reading, or share it                                         |
-| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                       |
-| **Compare trials**       | add a second reading over this one, beside it, or below it                                            |
-| **Playback settings**    | set playback speed, autoplay, and frame quality                                                       |
-| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                   |
-| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                           |
-| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background     |
-| **Word boxes**           | each word's box: outline and fill, color and opacity                                                  |
-| **Heatmap**              | where fixations concentrate, by fixation count or duration                                            |
-| **Raw gaze**             | the gaze samples as recorded                                                                          |
-| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                           |
-| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                |
-| **Figure**               | screen framing, title and labels, hover fields and legends                                            |
+To chart word numbers instead of pixels, open **Axes** and set **Axis layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is drawn on the word whose box it falls in, and so is each fixation your data gives no Word ID. Those outside every word box are not drawn, and a note under the figure counts them.
+
+Choose **Replay** to watch the reading on the text. Choose **Gaze over time** to return to the chart or **Custom** to restore your last edited figure.
+
+| Section                  | What it controls                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| **Presets**              | choose one: **Replay**, **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom**        |
+| **My presets**           | save a named preset, apply it to another reading, or share it                                                |
+| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                              |
+| **Compare trials**       | Choose reading B, then add C and D if needed. Compare up to four readings in separate panels or on one plot. |
+| **Playback settings**    | set playback speed, autoplay, and frame quality                                                              |
+| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                          |
+| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                                  |
+| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background            |
+| **Word boxes**           | each word's box: outline and fill, color and opacity                                                         |
+| **Heatmap**              | where fixations concentrate, by fixation count or duration                                                   |
+| **Raw gaze**             | the gaze samples as recorded                                                                                 |
+| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                                  |
+| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                       |
+| **Figure**               | screen framing, title and labels, hover fields and legends                                                   |
 
 [All controls → Plot controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#plot-controls) describes every setting in each menu.
 
@@ -92,9 +96,9 @@ The default settings follow common recommendations for scientific figures: color
 
 | Tab                    | What it is for                                                                                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Annotations**        | Star, tag and write notes on the trial, to find or filter it later.                                                                                                                                                          |
+| **Annotations**        | Star, tag or write a note about a trial or one screen. Use **Whole trial** for a star or tag you want to filter by.                                                                                                          |
 | **Stimulus & context** | The trial's context, such as its title, question and answers, and its highlighted word spans.                                                                                                                                |
-| **Comparisons**        | Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures.                                                                                                 |
+| **Comparisons**        | Find trials that share a field value, such as the same Text ID. View matches in a grid or overlay compatible readings. To pick readings yourself, use **Compare trials** in Plot controls.                                   |
 | **Export**             | Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.                                                                     |
 | **Share**              | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** shows the plot settings, saves them and restores them. |
 
@@ -142,4 +146,4 @@ You can save each of these to a file and load it again:
 | column mapping and recording setup         | **Edit dataset** → **Download setup file**                               |
 | saved figure designs                       | **My presets** → **Export**                                              |
 
-Keep your source data alongside these files, and load the same dataset before restoring them. In the desktop app or a local install, the app also keeps your datasets, annotations and designs between sessions. See **Data Management** → **Dataset library**.
+Keep the original tables with these files. On another computer, use the setup file when you import the tables, then restore the annotations and figure settings for that dataset. In the desktop app or a local installation, open **Data Management → Dataset library** and look below the table to check whether the app saves your session.

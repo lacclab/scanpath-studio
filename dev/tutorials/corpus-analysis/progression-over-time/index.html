@@ -2535,12 +2535,12 @@
 </table>
 </li>
 <li>
-<p>Choose a measure, and an <strong>Aggregate</strong> where the view offers one.
-   Across-trial trends order each participant's trials by a <code>trial_index</code> or
-   <code>TRIAL_INDEX</code> column. Without one, the app orders them by fixation time, or
-   as listed, and this may differ from the order the trials were shown. For
-   the within-trial view, set <strong>X axis</strong> to <strong>Fixation order</strong>, or to
-   <strong>Time (ms)</strong> when the data records fixation onsets.</p>
+<p>Choose a measure and, where available, an <strong>Aggregate</strong>. For a trend
+   across trials, check that <code>trial_index</code> or <code>TRIAL_INDEX</code> records the order
+   each participant saw them. Without it, the app uses fixation times or the
+   order in the table. Check that order against your experiment log before
+   interpreting the trend. For changes within a trial, set <strong>X axis</strong> to
+   <strong>Fixation order</strong> or, if fixation onsets are available, <strong>Time (ms)</strong>.</p>
 </li>
 <li>To redraw the trend in Python or from the command line, open
    <a href="../../../guides/corpus-workspace/#redraw-a-chart-in-code"><strong>Code for this chart</strong></a>

@@ -22,6 +22,6 @@ Open a dataset in the **Scanpath View**. The filter () beside **Select trial** s
 
 ## Check and export the selection
 
-1. Check the remaining trial and participant counts and inspect a few trials.
+1. Read **Filtered** under **Select trial** to check how many trials remain. If the list is empty, reopen and remove a restriction or choose **✕ Clear all filters**. Check the participant count in **Data Management → Current dataset → Overview** and inspect a few readings.
 1. Follow [Export every trial](https://lacclab.github.io/scanpath-studio/dev/tutorials/exporting-figures/export-every-trial/index.md) and choose **All filtered trials**. The bundle's `index.csv` lists its files with their participant and trial IDs.
-1. Keep a full decision record with [Data Management → Annotations → Export](https://lacclab.github.io/scanpath-studio/dev/tutorials/data-collection/check-a-session/#5-save-the-review). The annotations in a bundle cover only the exported trials.
+1. To save the full review, open [Data Management → Current dataset → Annotations → Export](https://lacclab.github.io/scanpath-studio/dev/tutorials/data-collection/check-a-session/#5-save-the-review) and choose **All annotations (JSON)**. This keeps the reasons for excluding trials. An export bundle includes annotations only for the trials it contains.

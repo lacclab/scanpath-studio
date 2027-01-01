@@ -6,11 +6,11 @@ In either mode, use the **Presets** tiles to choose a figure. For **Compare tria
 
 ## 1. Choose the view
 
-Pick a trial in the **Scanpath View**. Choose a **Presets** tile, or set the layers in Full. Turn on **Compare** if the figure needs two readings. Check that text and markers are readable and nothing is clipped.
+Pick a trial in the **Scanpath View**. Under **Presets**, choose **Scanpath** or **Heatmap**. In Full, adjust **Layers** or turn on **Compare trials** under **Modes**. Check that the text and markers are readable and nothing is clipped.
 
 ## 2. Set the format and size
 
-Open the **Export** tab and find **Current figure**. Choose the **Download format**:
+Open **Export → Current figure**. If **Download format** lists only HTML, GIF and MP4, choose a still preset or turn off **Playback** in Full. Then choose the format for your figure.
 
 | Output             | Format      |
 | ------------------ | ----------- |

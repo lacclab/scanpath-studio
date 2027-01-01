@@ -27,7 +27,9 @@ Open **Scanpath → Export → Prepare figure for export**. The preview shows th
 - For a replay, **Replay clip** lets you choose the interval, speed and poster frame. **Prepare MP4 and poster** produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.
 - When a journal specifies dimensions, open **Print settings** to set the width, resolution or minimum text size. In Full mode on the Scanpath View, **Use this size for batch export** prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.
 
-Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, in **Saved figures** below, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
+To let a coauthor revise your crop, labels or caption, choose **Save or open** → **Download editable file**. The file includes plotted data, tooltip fields and embedded images. If it contains several figures, it preserves their layout. A Share link opens the editor on the source view.
+
+You can also save a copy on this device. Reopen saved figures in the editor or under **Scanpath View → Export → Saved figures**. To open an editable file, use **Save or open** or **Share → Settings file**.
 
 ## Reproduce a coauthor's results
 
@@ -52,13 +54,15 @@ Files saved through **Export** include citation information in their metadata. T
 
 \](../../assets/workflows/share-link_poster.webp)\](../../assets/workflows/share-link.mp4)
 
-A link can find an imported dataset on the same computer after you rename it. On another computer, import the sender’s data under the name in the link. The link checks that the recording tables match, including those for a second imported dataset in a comparison. A link that carries no table check opens without one. [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#under-the-plot) says what the recipient needs.
+On the original computer, a link still finds an imported dataset after you rename it. On another computer, import the same tables with the same mapping under the name in the link. Repeat this for each imported dataset in a comparison. If the link includes a table check, the app verifies that the recordings match. See [what the recipient needs](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#under-the-plot).
 
 ## Reproduce a figure
 
 For a **Corpus Analysis** chart, open [**Code for this chart**](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#redraw-a-chart-in-code) below the figure to download its Python and CLI scripts together with the chart data.
 
-In **Scanpath View**, open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#render-in-code) shows a minimal example.
+In **Scanpath View**, choose **Share → Code → Recreate the figure**. Copy **Python** into a script or notebook, or **CLI** into a terminal. For imported data, replace the placeholder paths with your own before running the code.
+
+The code includes your column mapping and the settings that affect this view. For example, a comparison uses each scanpath’s fixation color for its index numbers. Select **Show every option** to include the other figure settings. [Render in code](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#render-in-code) shows a minimal example.
 
 For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width-mm` and `--dpi` to `render`. For a size in pixels, pass `width`, `height` or both (`--width`, `--height`): the whole figure is enlarged or shrunk, text included, so `width=2560, height=1440` draws a 2560 × 1440 screen at its own size. To edit the layers in a vector editor, save each layer to a separate file with `save_figure_layers` or `render --separable-layers`. In the app's export bundle, this is **Layers as separate files**.
 
@@ -68,7 +72,9 @@ Edit the participant and trial to step through readings from a script. The compa
 
 ## Batch export
 
-In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a Text ID mapped on the fixations or the Words table: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
+In **Export bundle → Trials to include**, choose **All filtered trials** to export the current selection. **This trial**, **All trials of one participant** and **All trials of one text** use that same selection. Only **All trials, ignoring filters** includes trials hidden by the trial filters. To group readings of one text across trials, map **Text ID** in Fixations or Words. Otherwise the app uses the trial ID as the text ID.
+
+Open **Preview bundle contents** to check the readings, filenames and table columns. Even when you redact the figure, **Word measures** tables can contain the original words. If you include annotations and select specific screens, the bundle keeps notes on those screens and their parent trials.
 
 When you export all screens, rows with no Screen ID are included once in the trial’s tables. Selecting specific screens includes only rows assigned to those screens. A screen with raw gaze alone has its own sample table.
 
@@ -119,7 +125,9 @@ With **Replay** selected, **Export** → **Current figure** saves the replay as 
 
 GIF and MP4 capture the gaze display selected in Playback settings. A frame contains the current point, the chosen trail, or all samples reached by its recording time. A frame cap can skip short-lived positions between frames. **Sampled preview** affects only interactive drawing. Movies use every visible sample at each exported time, and a saved HTML replay opens at full detail. The raw gaze table in a bundle retains the recorded rows, including tracking loss.
 
-From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution** as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap** as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames at 250 unless you untick it; Python and the CLI render every frame unless given a cap, so pass `frame_cap=250` for the app's file.
+In Python, give `save_figure` a replay and a `.gif` or `.mp4` path. On the command line, use `render --animate` with a matching output name. The app’s **Resolution** corresponds to `scale` in Python or `--scale` in the CLI. The default of 1 keeps the on-screen dimensions.
+
+For replays longer than 250 frames, the app enables **Frame cap** by default. The clip lasts just as long but uses fewer frames. Python and the CLI render every frame by default. To match the app’s limit, pass `frame_cap=250` in Python or `--frame-cap 250` on the command line.
 
 Python: save a GIF or MP4
 

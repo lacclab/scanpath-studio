@@ -2,8 +2,8 @@
 
 Two complete readings of a shorter text, labeled Participant A and Participant B.
 
-1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
-1. Turn on **Compare**. In **Trial B**, choose another participant's reading of the same text.
+1. In the **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
+1. Under **Modes**, turn on **Compare trials**. In **Trial B**, choose another participant’s reading of the same text.
 1. In **Compare settings**, set **Layout** to **Overlay** and name the two readings under **Reading labels**. To compare the complete readings, keep the **Index range** of both scanpaths at the full range, under **Filters & highlights** ▾ → **Reading A** and **Reading B**.
 1. In **Figure** → **Screen & framing**, tick **Crop to data**. Under **Margins and border color**, untick the automatic margin and enter 50 px.
 1. Under **Legends** → **Legend position and style**, set **Compare (A/B)** to **Top center, outside** and **Side by side**, with text size 24.

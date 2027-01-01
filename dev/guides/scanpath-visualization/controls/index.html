@@ -3043,13 +3043,11 @@ together, see the <a href="../">Scanpath visualization</a> guide.</p>
 <h2 id="trial-control-bar">Trial control bar<a class="headerlink" href="#trial-control-bar" title="Permanent link">&para;</a></h2>
 <p><a class="sps-ctl sps-ctl--wide" href="../../../assets/screenshots/controls/trial-row.webp" title="Open full size"><img src="../../../assets/screenshots/controls/trial-row.webp" alt="The trial control bar" loading="lazy"></a></p>
 <p><a class="sps-ctl sps-ctl--menu" data-label="Trial summary menu" href="../../../assets/screenshots/controls/chips.webp" title="Open full size"><img src="../../../assets/screenshots/controls/chips.webp" alt="The trial summary menu, opened from the pencil button" loading="lazy"></a></p>
-<p>The bar above the plot: pick a dataset and a trial, step through the trials,
-and narrow, sort or label the list. The bar's pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), at
-its right end, sits above the trial summary table's top-right corner, and the
-data panel's button (<span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span>) sits at the figure's top-left
-corner. Essentials
-has all of it except the slider, <strong>⇅</strong>, the filter (<span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>) and
-the trial summary table with its pencil, which are in Full.</p>
+<p>Use the bar above the plot to choose a dataset and step through trials.
+Switch to <strong>Full</strong> for the trial slider, <strong>⇅</strong> sorting, <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>
+filters and the trial summary. The pencil <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> at the right end
+of the bar edits the summary. Open the <span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span> data panel
+from the top left of the figure.</p>
 <table>
 <thead>
 <tr>
@@ -3076,7 +3074,7 @@ the trial summary table with its pencil, which are in Full.</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="add" aria-hidden="true"></span> → <span class="sps-icon" data-icon="upload" aria-hidden="true"></span> <strong>Import files</strong></td>
-<td>Upload your own Fixations and Words tables as a new dataset.</td>
+<td>Start a dataset with a Fixations, Words or Raw gaze table, or a combination of these.</td>
 </tr>
 <tr>
 <td><strong>Select trial</strong></td>
@@ -3132,7 +3130,7 @@ the trial summary table with its pencil, which are in Full.</p>
 </tr>
 <tr>
 <td><strong>Filtered:</strong> line under the trial picker</td>
-<td>Shown while any filter is on, with a dot on <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>: how many of the dataset's trials the filters keep, which filters they are, and <strong>✕ Clear filters</strong> to reset them all.</td>
+<td>Check which filters are active and how many trials remain. In Full, a dot also appears on <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>. Choose <strong>Clear filters</strong> in either mode to restore the full list.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="edit" aria-hidden="true"></span> → <strong>Show the trial summary above the plot</strong></td>
@@ -3156,7 +3154,7 @@ the trial summary table with its pencil, which are in Full.</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span> <strong>Data panel</strong>, at the figure's top-left corner</td>
-<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. <strong>⌘+click</strong> (Mac) or <strong>Ctrl+click</strong> (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and exported and copied figures, share links, code and settings files keep the marks unless you turn off <strong>Include the selection</strong> in <strong>Export</strong> or <strong>Share</strong>. In an export bundle, only the figure of the reading on screen has them. The selection stays when you switch tables or close the panel, and clears when you open another trial or screen. <strong>Style the selection</strong> (<span class="sps-icon" data-icon="format_paint" aria-hidden="true"></span>) opens the menu that sets the marks' shape and color. <strong>Annotate</strong> below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and <strong>⚑</strong> and <strong>Tags</strong> columns in the table. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
+<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest. In Scanpath Studio, the boxes around the words.">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. <strong>⌘+click</strong> (Mac) or <strong>Ctrl+click</strong> (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and exported and copied figures, share links, code and settings files keep the marks unless you turn off <strong>Include the selection</strong> in <strong>Export</strong> or <strong>Share</strong>. In an export bundle, only the figure of the reading on screen has them. The selection stays when you switch tables or close the panel, and clears when you open another trial or screen. <strong>Style the selection</strong> (<span class="sps-icon" data-icon="format_paint" aria-hidden="true"></span>) opens the menu that sets the marks' shape and color. <strong>Annotate</strong> below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and <strong>⚑</strong> and <strong>Tags</strong> columns in the table. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -3312,7 +3310,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 </tr>
 <tr>
 <td><strong>Draw at opacity</strong> → its slider</td>
-<td>How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: <code>v=2&amp;fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
+<td>In <strong>Earlier fixations</strong>, tick <strong>Draw at opacity</strong> to fade earlier fixations, their numbers and the saccades. They keep 30% of their opacity by default (<code>0.3</code>). Set <code>0</code> to hide them or <code>1</code> to keep their full opacity. Link: <code>v=2&amp;fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
 </tr>
 <tr>
 <td><strong>Trail</strong> → <strong>Keep only the last</strong></td>
@@ -3375,10 +3373,13 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <p>For a trail or full history with more than 2,000 usable samples in one reading, <strong>Sampled preview</strong> appears above the plot. It draws up to 2,000 points from each reading’s visible history, spaced by sample order, including the first and last. Turn it off to see every point. HTML opens in exact mode, movie frames use every visible sample, and raw-data downloads include the original rows.</p>
 <h3 id="compare"><span class="sps-icon" data-icon="compare" aria-hidden="true"></span> Compare<a class="headerlink" href="#compare" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a></p>
-<p><strong>Compare trials</strong> shows a second scanpath, B, beside or over this one.
-To find everyone who read the same text, open the <strong>Comparisons</strong> tab and match on text.
-Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot. Its
-<strong>▾</strong> holds:</p>
+<p>To compare specific readings, turn on <strong>Compare trials</strong> under <strong>Modes</strong>.
+Choose B in the <a href="#trial-control-bar">trial control bar</a> above the plot.
+Use <strong>Add scanpath C</strong> and then <strong>Add scanpath D</strong> for more readings.
+Open <strong>Compare settings</strong> beside the switch to change the layout and labels.</p>
+<p>To find other participants who read this text, open <strong>Comparisons</strong> below
+the plot. Set <strong>Match field</strong> to <strong>Same text — other participants</strong>.
+This option requires a mapped Text ID.</p>
 <table>
 <thead>
 <tr>
@@ -3638,8 +3639,8 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <td><strong>Mark text</strong> changes the color of the selected words. <strong>Mark border</strong> outlines the span. Both have a color picker. <strong>Underline</strong> draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus.</td>
 </tr>
 <tr>
-<td><strong>Word highlights</strong> → <strong>Select highlighted <abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong></td>
-<td>Open the <abbr title="Area of interest: here, a word's bounding box">AOI</abbr> table with the words flagged by the selected column. To give a continuous span a name, choose <strong>Mark as phrase</strong> below the table.</td>
+<td><strong>Word highlights</strong> → <strong>Select highlighted <abbr title="Areas of interest. In Scanpath Studio, the boxes around the words.">AOIs</abbr></strong></td>
+<td>Open the <abbr title="Area of interest. In Scanpath Studio, the box around a word.">AOI</abbr> table with the words flagged by the selected column. To give a continuous span a name, choose <strong>Mark as phrase</strong> below the table.</td>
 </tr>
 <tr>
 <td><strong>Word highlights</strong> → <strong>Selected</strong></td>
@@ -3647,7 +3648,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 <tr>
 <td><strong>Word highlights</strong> → <strong>Passage phrases</strong></td>
-<td>Select a saved phrase to underline it, choose <strong>No phrase</strong> to hide it or use <strong>Select in <abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> to see its rows. You can also open the <abbr title="Area of interest: here, a word's bounding box">AOI</abbr> table and select the words yourself.</td>
+<td>Select a saved phrase to underline it, choose <strong>No phrase</strong> to hide it or use <strong>Select in <abbr title="Areas of interest. In Scanpath Studio, the boxes around the words.">AOIs</abbr></strong> to see its rows. You can also open the <abbr title="Area of interest. In Scanpath Studio, the box around a word.">AOI</abbr> table and select the words yourself.</td>
 </tr>
 <tr>
 <td><strong>Stimulus image</strong> → <strong>Show</strong></td>
@@ -3782,7 +3783,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <p>In the sample data, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.</p>
 <h3 id="filters-highlights"><span class="sps-icon" data-icon="filter_list" aria-hidden="true"></span> Filters &amp; highlights<a class="headerlink" href="#filters-highlights" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/filters.webp" title="Open full size"><img src="../../../assets/screenshots/controls/filters.webp" alt="The Filters & highlights menu" loading="lazy"></a></p>
-<p>An <strong>Active</strong> label appears beside <strong>Filters &amp; highlights</strong> when either reading has a fixation window, highlight or filter in effect. The trial-list filter selects whole readings.</p>
+<p><strong>Filters &amp; highlights</strong> changes the plot and replay. <strong>Active</strong> means a fixation range, filter or highlight applies to at least one reading. To narrow the list of whole trials, open <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> beside <strong>Select trial</strong>.</p>
 <table>
 <thead>
 <tr>
@@ -4124,8 +4125,9 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 </table>
 <h2 id="under-the-plot">Under the plot<a class="headerlink" href="#under-the-plot" title="Permanent link">&para;</a></h2>
 <p><a class="sps-ctl sps-ctl--wide" href="../../../assets/screenshots/controls/under-the-plot.webp" title="Open full size"><img src="../../../assets/screenshots/controls/under-the-plot.webp" alt="The tabs under the plot" loading="lazy"></a></p>
-<p>The tabs under the figure. Essentials has <strong>Export</strong>, for the current figure, and
-<strong>Share</strong>; the other tabs and the export bundle are in Full.</p>
+<p>In <strong>Essentials</strong>, use <strong>Export</strong> for the current figure or replay and
+<strong>Share</strong> to reopen or reproduce the view. Switch to <strong>Full</strong> for
+<strong>Annotations</strong>, <strong>Stimulus &amp; context</strong>, <strong>Comparisons</strong> and <strong>Export bundle</strong>.</p>
 <table>
 <thead>
 <tr>
@@ -4143,7 +4145,7 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 <tr>
 <td></td>
 <td><strong>Tags</strong> / <strong>Add a tag</strong></td>
-<td>Tag the trial, with an existing tag or a new one, such as <code>exclude</code>. Tags let you filter the trial list later: the <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> in the trial control bar keeps or hides trials by tag.</td>
+<td>Select an existing tag or add one, such as <code>exclude</code>. On a trial with several screens, choose <strong>Whole trial</strong> if you want to keep or hide the trial by tag using <span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span>.</td>
 </tr>
 <tr>
 <td></td>
@@ -4163,7 +4165,7 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 <tr>
 <td></td>
 <td><strong>Mark a phrase</strong></td>
-<td>In Full, choose the first and last words and name the phrase. You can also select consecutive rows in the <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> table and choose <strong>Mark as phrase</strong>. The underline follows the same words on the same screen across readers. It appears in this panel and on single static plots with visible words. Marks stay in this session and are omitted from links and exports.</td>
+<td>In Full, choose the first and last words and name the phrase. You can also select consecutive rows in the <strong><abbr title="Areas of interest. In Scanpath Studio, the boxes around the words.">AOIs</abbr></strong> table and choose <strong>Mark as phrase</strong>. The underline follows the same words on the same screen across readers. It appears in this panel and on single static plots with visible words. Marks stay in this session and are omitted from links and exports.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="difference" aria-hidden="true"></span> <strong>Comparisons</strong></td>
@@ -4188,12 +4190,12 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 <tr>
 <td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong></td>
 <td><strong>Download format</strong></td>
-<td>Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the replay as an HTML, GIF or MP4 video.</td>
+<td>For a still figure, choose PNG, SVG, PDF, TIFF or interactive HTML. For a replay, choose HTML with playback controls or render a GIF or MP4 clip.</td>
 </tr>
 <tr>
 <td></td>
-<td><strong>Width</strong>, unit, <strong><abbr title="Dots per inch: how many image pixels fill one inch of the printed figure">DPI</abbr></strong></td>
-<td>Set the print width (mm or in) and resolution (<abbr title="Dots per inch: how many image pixels fill one inch of the printed figure">DPI</abbr>) for PNG or TIFF. A blank width writes the figure at three times its screen size.</td>
+<td><strong>Width</strong>, unit, <strong><abbr title="Dots per inch. At 300 DPI, each inch of the printed figure uses 300 image pixels.">DPI</abbr></strong></td>
+<td>Set the print width (mm or in) and resolution (<abbr title="Dots per inch. At 300 DPI, each inch of the printed figure uses 300 image pixels.">DPI</abbr>) for PNG or TIFF. A blank width writes the figure at three times its screen size.</td>
 </tr>
 <tr>
 <td></td>
@@ -4243,7 +4245,7 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
 <tr>
 <td></td>
 <td><strong>Settings file</strong> → <strong>Download settings</strong> / <strong>Restore settings</strong></td>
-<td>Read the current plot settings in <strong>Settings preview</strong>, save them to a file, or load (restore) a saved settings file.</td>
+<td>Check <strong>Settings preview</strong> and choose <strong>Download settings</strong> to save a copy. To use it again, open the matching dataset and load the file with <strong>Restore settings</strong>.</td>
 </tr>
 </tbody>
 </table>

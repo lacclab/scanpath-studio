@@ -63,6 +63,112 @@ def _save(root, monkeypatch, wave, fixations):
     return root
 
 
+@pytest.mark.parametrize(
+    ("dataset", "lab"), [(meco.MECO.datasets[0], "ru"), (meco.MECO.datasets[1], "ch_s")]
+)
+def test_the_app_compare_and_python_keep_the_same_recorded_fields(
+    dataset, lab, tmp_path, monkeypatch
+):
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.dataio.experimental_setup import Provenance, setups_comparable
+    from scanpath_studio.shared.constants import DOWNLOAD_DIR_ENV
+    from scanpath_studio.ui import app, data_source
+    from tests.conftest import APP_SCRIPT
+
+    monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path))
+    root = tmp_path / "MECO"
+    root.mkdir()
+    report = _report(lab, f"{lab}_1")
+    if lab == "ch_s":
+        report["line"] = float("nan")
+    _save(root, monkeypatch, meco.MECO_RELEASES[dataset.variant], report)
+
+    # Capture the normalized table the main view uses, including any edits to
+    # the mapping. Compare and the public loader take a separate path.
+    tables = []
+    prepare = app._AppRun._prepare
+
+    def capture(run, loaded):
+        result = prepare(run, loaded)
+        tables.append(result.fixations_all)
+        return result
+
+    monkeypatch.setattr(app._AppRun, "_prepare", capture)
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["data_source_choice"] = dataset.choice
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state["public_dataset_choice"] == dataset.choice
+    expected = sps.load_meco(root, **dataset.options, names="canonical")
+    other = data_source.load_secondary_dataset(dataset.choice)
+    assert other is not None
+    assert {"lang", "ia", "assigned_line"} <= set(expected.fixations)
+    for table in (tables[-1], other.fixations):
+        pd.testing.assert_frame_equal(table, expected.fixations, check_like=True)
+
+    # Both waves include labs with smaller screens. Matching defaults permit
+    # an overlay with a warning, even when the two canvases are identical.
+    assert other.setup.canvas == (1920, 1080)
+    assert other.setup.screen_provenance is Provenance.ASSUMED
+    allowed, note = setups_comparable(other.setup, other.setup)
+    assert allowed and "1920×1080" in note
+
+
+def test_assumed_canvas_warns_for_the_same_wave_and_later_comparisons(monkeypatch):
+    import streamlit as st
+
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.shared.constants import DATASET_SETUP_OVERRIDES_KEY
+    from scanpath_studio.ui import tabs
+
+    label = meco.MECO.datasets[0].choice
+    state = {"data_source_choice": label}
+    monkeypatch.setattr(st, "session_state", state)
+    empty = pd.DataFrame()
+    canvas = meco.MECO.screen
+    same = {"canvas": canvas}
+    allowed, note = tabs._compare_setups_all(same, [], empty, empty, canvas)
+    assert allowed and "default" in note
+
+    # A and B's lab setup is known, but a reading from the other wave uses
+    # the corpus default. The overlay should say which screen is unconfirmed.
+    measured = SetupSnapshot(
+        canvas_width=canvas[0],
+        canvas_height=canvas[1],
+        screen_provenance=Provenance.MEASURED,
+    )
+    state[DATASET_SETUP_OVERRIDES_KEY] = {label: measured.to_dict()}
+    assert tabs._compare_setups_all(same, [], empty, empty, canvas) == (True, "")
+    other = meco.MECO.datasets[1].choice
+    for letter in ("C", "D"):
+        extra = {
+            "letter": letter,
+            "dataset": other,
+            "setup": tabs.snapshot_for(other, empty, empty),
+        }
+        allowed, note = tabs._compare_setups_all(same, [extra], empty, empty, canvas)
+        assert allowed and f"Scanpath {letter}'s dataset" in note
+
+
+def test_figure_code_distinguishes_assumed_and_explicit_screens():
+    source = {"source": "meco", "root": "data/MECO"}
+    options = dict(
+        kind="comparison",
+        source="meco",
+        source_options={"root": "data/MECO"},
+        compare=("p2", "t2"),
+        compare_source_options=source,
+        compare_extras=[{"trial": ("p3", "t3"), "source_options": source}],
+    )
+    assert sps.figure_code(**options).count("sps.Provenance.ASSUMED") == 3
+    explicit = sps.figure_code(
+        **options, canvas_size=(1280, 720), compare_canvas=(1280, 720)
+    )
+    assert explicit.count("sps.Provenance.ASSUMED") == 1
+    assert "canvas_size=(1280, 720)" in explicit
+
+
 class TestReadings:
     def test_a_trial_is_the_reader_and_the_text(self, meco_root):
         _, fixations = meco.load_meco(meco_root, names="canonical")

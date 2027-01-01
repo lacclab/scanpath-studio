@@ -517,7 +517,9 @@ class IncomparableScreensError(ValueError):
 _REAL_SCREEN_PROVENANCE = frozenset({Provenance.MEASURED, Provenance.ESTIMATED})
 
 
-def setups_comparable(a: SetupSnapshot, b: SetupSnapshot) -> tuple[bool, str]:
+def setups_comparable(
+    a: SetupSnapshot, b: SetupSnapshot, *, side: str = "B"
+) -> tuple[bool, str]:
     """Whether two datasets' readings can share one set of pixel coordinates.
 
     Compare mode's **overlay** layout pools both trials into one axis range, so
@@ -542,13 +544,10 @@ def setups_comparable(a: SetupSnapshot, b: SetupSnapshot) -> tuple[bool, str]:
     (a reason ending "so they are shown side by side instead" would be false
     on two of the three).
 
-    **Only the canvas is a hard gate.** An unrecorded screen warns rather than
-    refuses. Two OneStop regimes, for instance, are both 2560x1440 and both
-    report ``ASSUMED`` because the corpus does not record a screen; refusing
-    there would block precisely the comparison the feature exists for. A
-    caution is the honest middle: the app cannot *prove* the two displays
-    matched, but the user usually can, and a matching canvas is real evidence
-    rather than none.
+    Only a difference in canvas size blocks the overlay. MECO's waves, for
+    example, share a default canvas, but the labs used different screens.
+    A warning lets the user check the recordings. ``side`` identifies the
+    reading compared with A when a figure includes C or D.
 
     **Physical geometry is deliberately not consulted.** Nothing in the overlay
     path converts to degrees — this is a gate, not a rescaling — so
@@ -572,20 +571,19 @@ def setups_comparable(a: SetupSnapshot, b: SetupSnapshot) -> tuple[bool, str]:
         )
     unknown = [
         name
-        for name, snapshot in (("A", a), ("B", b))
+        for name, snapshot in (("A", a), (side, b))
         if snapshot.screen_provenance not in _REAL_SCREEN_PROVENANCE
     ]
     if unknown:
         subject = (
-            "Neither dataset records"
+            f"Neither reading (A or {side}) confirms"
             if len(unknown) == 2
-            else f"Scanpath {unknown[0]}'s dataset does not record"
+            else f"Scanpath {unknown[0]}'s dataset does not confirm"
         )
         return True, (
-            f"{subject} its screen, so the matching "
-            f"{a.canvas_width}×{a.canvas_height} canvas may be a default. Check "
-            f"that both were shown on the same display before comparing "
-            f"positions in the overlay."
+            f"{subject} that the recording screen was "
+            f"{a.canvas_width}×{a.canvas_height} px. Check that both recordings "
+            "used the same screen size before comparing positions."
         )
     return True, ""
 

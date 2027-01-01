@@ -747,6 +747,7 @@ def _registry_entry(corpus: PublicCorpus, dataset: PublicDataset) -> dict[str, A
         downloadable=True,
         download_size=_size_text(dataset.download_size),
         declared_schemas=corpus.schemas,
+        keep_columns=corpus.keep_columns,
         monitor=corpus.screen,
         monitor_assumed=corpus.screen_assumed,
         short=dataset.short,

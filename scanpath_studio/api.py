@@ -1284,10 +1284,7 @@ def _load_table(
     boxes = frame
     if words and options.merge_character_boxes:
         boxes = _data.aggregate_char_boxes(frame, schema)
-    keep = _with_optional_fields(
-        options.keep_columns,
-        _data.WORD_OPTIONAL_FIELDS if words else _data.FIX_OPTIONAL_FIELDS,
-    )
+    keep = _data.with_optional_fields(kind, options.keep_columns)
     normalized = _data.normalize(
         kind,
         boxes,
@@ -1374,19 +1371,6 @@ def attach_stimulus_images(
             if names is not None
         },
     )
-
-
-def _with_optional_fields(
-    keep_columns: Iterable[str] | None, registry: list[Any]
-) -> set[Any] | None:
-    """``keep_columns`` as the normalizers take it: ``None`` (every recognized
-    optional field, nothing else) when none are named, else those names *plus*
-    every optional field — a non-``None`` set would otherwise limit them."""
-    if not keep_columns:
-        return None
-    if isinstance(keep_columns, str):
-        keep_columns = [keep_columns]
-    return {str(c) for c in keep_columns} | {entry[0] for entry in registry}
 
 
 def load_participant_metadata(
@@ -4815,15 +4799,14 @@ def _same_dataset_setup_b(
     words_b: pd.DataFrame | None,
     fixations_b: pd.DataFrame | None,
 ) -> SetupSnapshot | None:
-    """B's screen when it is known to differ from A's, within one dataset.
+    """B's screen when a same-dataset overlay needs a check or a caution.
 
     One dataset can hold screens of different sizes, so a same-dataset pair is
     gated too — but only on screens either side actually *knows*: a stated
     setup, or the selected screen's own canvas columns. Two data extents say
     nothing (two readings of one screen rarely span the same area). Returns
-    B's snapshot when both are known and the canvases differ — the pair an
-    overlay or co-animation must refuse — else ``None``. ``a_known`` is whether
-    the caller stated A's screen.
+    B's snapshot for a difference or an assumed screen, so matching corpus
+    defaults can still warn. ``a_known`` is whether the caller stated A's screen.
     """
     a_known = (
         a_known
@@ -4837,10 +4820,16 @@ def _same_dataset_setup_b(
             setup_a, canvas_width=int(own_b[0]), canvas_height=int(own_b[1])
         )
     else:
+        # Both readings use the one canvas supplied by the corpus.
+        resolved = setup_a
+    if not a_known:
         return None
-    if not a_known or resolved.canvas == setup_a.canvas:
-        return None
-    return resolved
+    if resolved.canvas != setup_a.canvas or Provenance.ASSUMED in (
+        setup_a.screen_provenance,
+        resolved.screen_provenance,
+    ):
+        return resolved
+    return None
 
 
 def _refuse_co_animation_across_screens(
@@ -4872,7 +4861,7 @@ def _refuse_co_animation_across_screens(
         fixations_b,
         side=setup_param,
     )
-    comparable, note = setups_comparable(setup_a, resolved_b)
+    comparable, note = setups_comparable(setup_a, resolved_b, side=side)
     if not comparable:
         hint = _inferred_screen_hint(
             a_inferred=a_inferred,
@@ -5980,7 +5969,7 @@ def _gate_compare_overlay(reading: _CompareReading, screen_a: _ScreenA) -> None:
     from .dataio.experimental_setup import IncomparableScreensError, setups_comparable
 
     comparable, note = setups_comparable(
-        screen_a.setup, cast("SetupSnapshot", reading.resolved)
+        screen_a.setup, cast("SetupSnapshot", reading.resolved), side=reading.letter
     )
     if not comparable:
         # The reason says why; this says what happened here and how to ask
@@ -7081,6 +7070,8 @@ def _snippet_extra(
 ) -> ComparedReading:
     """One of ``figure_code``'s ``compare_extras``, C then D by ``position``,
     as the reading a recipe names."""
+    from .figures.code_snippet import source_screen_provenance
+
     param = f"compare_extras[{position}]"
     given = dict(extra) if isinstance(extra, Mapping) else {"trial": extra}
     unknown = sorted(set(given) - set(_COMPARE_EXTRA_KEYS), key=str)
@@ -7118,7 +7109,9 @@ def _snippet_extra(
         slot=slot,
         label=str(label) if label else None,
         style=style,
-        files=files,
+        files=replace(
+            files, screen_provenance=source_screen_provenance(files.loader, canvas)
+        ),
     )
 
 
@@ -7350,6 +7343,7 @@ def figure_code(
             for extra, files in zip(extras, files_extra, strict=True)
         )
     palette = figure_overrides.get("palette")
+    provenance = _snippet.source_screen_provenance(source, canvas_size)
     if canvas_size is None:
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
@@ -7357,6 +7351,7 @@ def figure_code(
         canvas_size = _snippet.source_canvas(source)
     target = (
         _snippet.Comparison(
+            primary_screen_provenance=provenance,
             b=ComparedReading(
                 participant=str(compare[0]) if compare is not None else "",
                 trial=str(compare[1]) if compare is not None else "",
@@ -7365,7 +7360,12 @@ def figure_code(
                 canvas=_snippet_canvas(compare_canvas, files_b)
                 if compare_dataset
                 else None,
-                files=files_b,
+                files=replace(
+                    files_b,
+                    screen_provenance=_snippet.source_screen_provenance(
+                        files_b.loader, compare_canvas
+                    ),
+                ),
             ),
             extras=extras,
             layout=compare_layout,
@@ -7989,10 +7989,6 @@ def _kept_files(
     if trial_screens_manifest:
         return {}
     kept = {}
-    registries = {
-        TableKind.WORDS: _data.WORD_OPTIONAL_FIELDS,
-        TableKind.FIXATIONS: _data.FIX_OPTIONAL_FIELDS,
-    }
     for kind, (table, schema) in tables.items():
         if table is None:
             continue
@@ -8010,11 +8006,7 @@ def _kept_files(
             # Compressed at once: the copy holds a fifth of the file or less.
             files.extend(pack_files((file,)))
         # What `load_scanpath_data` keeps; raw gaze keeps its own fields.
-        keep = (
-            _with_optional_fields(keep_columns, registries[kind])
-            if kind in registries
-            else None
-        )
+        keep = _data.with_optional_fields(kind, keep_columns)
         kept[kind] = KeptTable(
             token=new_token(),
             columns=tuple(dict.fromkeys(c for header in headers for c in header)),

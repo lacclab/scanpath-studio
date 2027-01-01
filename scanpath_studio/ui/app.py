@@ -124,6 +124,7 @@ from scanpath_studio.dataio.data import (
     validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
+    with_optional_fields,
 )
 from scanpath_studio.dataio.data_fields import TableKind, TableName
 from scanpath_studio.dataio.experimental_setup import (
@@ -2681,29 +2682,26 @@ def _apply_declared_schema(
     return {**proposed, **declared}
 
 
-def declared_schemas_for(
+def _declared_mapping_for(
     data_choice: str,
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """The ``(word, fix)`` schemas the selected source publishes, or ``(None, None)``.
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, tuple[str, ...]]:
+    """The source's word and fixation mappings and any extra columns it keeps.
 
-    A corpus whose identity is a published contract declares its schema on its
-    registry entry (``declared_schemas``): PoTeC's Trial ID is the reader *and*
-    the text, which no column name says and detection would guess as the text
-    alone.
+    PoTeC's Trial ID combines reader and text. MECO keeps the lab and popEye
+    assignments. Neither applies when the sample stands in for a missing corpus.
     """
-    if data_choice != PUBLIC_DATASETS_CHOICE:
-        return None, None
-    # The corpus isn't here and the demo stands in for it: its frames are the
-    # demo's, which the corpus' schema does not describe.
-    if st.session_state.get(PLACEHOLDER_SHOWN_KEY):
-        return None, None
+    if data_choice != PUBLIC_DATASETS_CHOICE or st.session_state.get(
+        PLACEHOLDER_SHOWN_KEY
+    ):
+        return None, None, ()
     spec = public_dataset_registry().get(
-        st.session_state.get("public_dataset_choice", "")
+        st.session_state.get("public_dataset_choice", ""), {}
     )
-    if spec and spec.get("declared_schemas"):
-        word_schema, fixation_schema = spec["declared_schemas"]
-        return dict(word_schema), dict(fixation_schema)
-    return None, None
+    keep = spec.get("keep_columns", ())
+    if schemas := spec.get("declared_schemas"):
+        words, fixations = schemas
+        return dict(words), dict(fixations), keep
+    return None, None, keep
 
 
 def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
@@ -2808,6 +2806,7 @@ def prepare_data(
     mapping_host: DeltaGenerator | None = None,
     declared_word_schema: dict[str, Any] | None = None,
     declared_fixation_schema: dict[str, Any] | None = None,
+    keep_columns: tuple[str, ...] = (),
     mapping_dataset: object = None,
     held_schemas: dict[str, Any] | None = None,
     render_mapping: bool = True,
@@ -2898,7 +2897,14 @@ def prepare_data(
 
     try:
         pair = uploads.normalize_pair(
-            words_df, schemas["words"], fixations_df, schemas["fixations"]
+            words_df,
+            schemas["words"],
+            fixations_df,
+            schemas["fixations"],
+            keeps=(
+                with_optional_fields(TableKind.WORDS, keep_columns),
+                with_optional_fields(TableKind.FIXATIONS, keep_columns),
+            ),
         )
     except Exception as exc:
         # A mapping the pipeline *rejects* recovers the same way as one that is
@@ -8555,8 +8561,8 @@ def _load_builtin_source(
                 f"Mapping {len(raw_words_df):,} word rows and "
                 f"{len(raw_fixations_df):,} fixations",
             )
-    declared_word_schema, declared_fixation_schema = declared_schemas_for(
-        load.data_choice
+    declared_word_schema, declared_fixation_schema, keep_columns = (
+        _declared_mapping_for(load.data_choice)
     )
     mapping_editor_rendered = shown in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
     # Never offer an edit of the sample mapping as a correction for a missing corpus.
@@ -8579,6 +8585,7 @@ def _load_builtin_source(
         # they start at.
         declared_word_schema=declared_word_schema,
         declared_fixation_schema=declared_fixation_schema,
+        keep_columns=keep_columns,
         # The add-dataset wizard writes these same `col_map_*` keys
         # and its field widgets persist, so coming back here from it would
         # otherwise inherit its picks whenever the headers match.

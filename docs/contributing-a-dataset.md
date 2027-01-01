@@ -96,20 +96,15 @@ corpus that uses the same convention. When the column names can't give the
 right mapping, give the `PublicCorpus` `schemas=(word_schema, fixation_schema)`, and
 the app maps through your dicts instead.
 
-**3. Register any extra column you add.** Normalization builds a new frame and
-drops, without a warning, any column it doesn't recognize. A corpus-specific
-column, such as participant metadata, a stimulus image path or a genre, needs a
-row in `data.WORD_OPTIONAL_FIELDS` / `FIX_OPTIONAL_FIELDS`:
+**3. Keep extra columns.** For fields specific to this corpus, declare
+`keep_columns` on its `PublicCorpus` and pass the same tuple to
+`load_scanpath_data` in the normalizer. The main view, Compare and Python
+then keep these fields under their original names alongside any recognized
+optional fields. For example, MECO uses `keep_columns=("lang", "ia", "assigned_line")`
+to keep the lab, assigned word and assigned line.
 
-```python
-WORD_OPTIONAL_FIELDS = [
-    # ... the existing rows ...
-    ("stimulus_font_px", "stimulus_font_px", "numeric", "meta"),
-    ("comprehension_questions", "comprehension_questions", "passthrough", "meta"),
-]
-```
-
-Without the row, the column is gone by the first plot, with no error.
+If a column needs the same conversion or renaming across datasets, add it
+to `data.WORD_OPTIONAL_FIELDS` or `data.FIX_OPTIONAL_FIELDS` instead.
 
 **4. A presence check**, `<corpus>_present(root)`. It only checks that paths
 exist and reads no files, so the app can show found or missing before any slow
@@ -172,7 +167,8 @@ documents every field. The ones that need care:
   **Data Management** page. Use it for anything that changes how a figure is
   read, such as reconstructed positions.
 - **`short`** makes the link: `?source=corpus&corpus=<slug>`.
-- **`screen_assumed=True`** marks a screen the corpus doesn't record.
+- **`screen_assumed=True`** marks a default canvas when the recording screen
+  is unknown or varies between labs.
 - **`options`** are the loader keywords `render` offers as `--<corpus>-<flag>`,
   one `LoaderOption` each.
 - **`narrow`** turns the readings a `render` run names into loader keywords, so

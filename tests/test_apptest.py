@@ -4064,8 +4064,15 @@ class TestNavRegressions:
         assert previews[0]["selection"]["trial_id"]
         # What the file holds, and what it does not, beside it.
         captions = " ".join(str(c.value) for c in at.caption)
-        assert "Includes the figure settings, recording setup and trial" in captions
-        assert "Leaves out trial filters, cohort definitions, annotations" in captions
+        assert (
+            "includes the figure settings, recording setup and trial selection"
+            in captions
+        )
+        assert (
+            "leaves out the data, column mapping, annotations, trial filters and cohort definitions"
+            in captions
+        )
+        assert "Uploading a settings file applies it immediately" in captions
 
 
 @pytest.mark.timeout(60)

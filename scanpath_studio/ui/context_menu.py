@@ -686,9 +686,15 @@ def open_settings(slug: str) -> None:
 def open_subtab(label: str) -> None:
     """Select the trial's ``label`` subtab (Annotations, Export, Share) and
     scroll to it on the next run. Annotations is Full-only, so it switches."""
-    from ..shared.constants import SUBTAB_EXPORT, SUBTAB_SHARE
+    from ..shared.constants import SUBTAB_COMPARISONS, SUBTAB_EXPORT, SUBTAB_SHARE
+    from ..shared.session_keys import MATCH_LINK_STATE_KEY
     from .ui_mode import is_simple, switch_to_full
 
+    # An explicit shortcut takes priority over the link. Keep its match
+    # field for the next visit to Comparisons.
+    link = st.session_state.get(MATCH_LINK_STATE_KEY)
+    if link and label != SUBTAB_COMPARISONS:
+        link["open"] = False
     if label not in (SUBTAB_EXPORT, SUBTAB_SHARE) and is_simple():
         switch_to_full()
     st.session_state["single_subtab"] = label

@@ -3565,7 +3565,7 @@ def _render_share_link_widget(query: str) -> None:
                     aria-controls="sps-share-url" hidden>Show full link</button>
             <button id="sps-share-action" type="button">Copy link</button>
           </div>
-          <div id="sps-share-status" class="sps-share-status"></div>
+          <div id="sps-share-status" role="status" class="sps-share-status"></div>
         </div>
         <style>
           .sps-share {{
@@ -3678,9 +3678,14 @@ def _render_share_link_widget(query: str) -> None:
             width = box.clientWidth;
             fit();
           }}).observe(box);
-          function flash(msg) {{
+          let clearStatus;
+          function flash(msg, copied = true) {{
+            clearTimeout(clearStatus);
+            status.style.color = copied ? "" : "inherit";
             status.textContent = msg;
-            setTimeout(function () {{ status.textContent = ""; }}, 2500);
+            if (copied) {{
+              clearStatus = setTimeout(function () {{ status.textContent = ""; }}, 2500);
+            }}
           }}
           async function copy() {{
             try {{
@@ -3690,11 +3695,12 @@ def _render_share_link_widget(query: str) -> None:
               input.focus();
               input.select();
               try {{
-                document.execCommand("copy");
-                flash("✓ Link copied to clipboard");
-              }} catch (err2) {{
-                flash("Press ⌘/Ctrl-C to copy the selected link");
-              }}
+                if (document.execCommand("copy")) {{
+                  flash("✓ Link copied to clipboard");
+                  return;
+                }}
+              }} catch (err2) {{ /* The browser blocked both copy methods. */ }}
+              flash("Press ⌘/Ctrl-C to copy the selected link", false);
             }}
           }}
           btn.addEventListener("click", copy);
@@ -4046,10 +4052,6 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
 
     It is written from ``state``, the plot's own input, not a second reading
     of the widgets."""
-    st.markdown(
-        "**Reproduce this figure in code.** Paste it into a notebook or a "
-        "terminal to rebuild this plot without the app."
-    )
     python, explicit = snippet_controls(
         "The compact code lists changes that apply to this view. "
         "Select this to include the other figure options at their current values."
@@ -4087,6 +4089,14 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
     # Inspectable from AppTest without re-deriving it (same trick as
     # `_share_query_current` above).
     st.session_state["_snippet_code_current"] = code
+    if not python:
+        st.caption(
+            f"Run these commands in a terminal to save `{output}` in the current folder."
+        )
+    else:
+        st.caption(
+            f"Run this in a Python script or notebook to save `{output}` in the current folder."
+        )
     for note in code.caveats:
         st.caption(f"{ICONS['warning']} " + note)
     if not python:
@@ -4375,15 +4385,16 @@ def _render_draft_download(data_choice: str, stored: Mapping[str, Any]) -> None:
 def _render_share_link(data_choice: str, *, visible: bool) -> None:
     """Share → Link: the Prepare figure switch, the link's caveats and its
     copy widget. A closed subtab builds the link without drawing it."""
-    st.markdown(
-        "**Share this view.** The link reopens Scanpath Studio on the current "
-        "trial with your visualization settings."
-    )
     if visible:
+        st.caption(
+            "The link opens this trial with your figure settings. "
+            "Check the participant and trial IDs in the link before sharing."
+        )
         edit_model(
             st.checkbox,
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
+            help="Open the figure editor so the recipient can adjust the figure before downloading it.",
         )
     query, caveats = share_link_query(data_choice, with_digest=visible)
     # Keep the rendered value inspectable in AppTest without duplicating the
@@ -4398,8 +4409,8 @@ def _render_share_link(data_choice: str, *, visible: bool) -> None:
         st.caption(f"{ICONS['warning']} " + note)
     _render_share_link_widget(query)
     st.caption(
-        "If the recipient runs Scanpath Studio at a different address or port, "
-        "replace the start of the URL before opening it."
+        "If the recipient uses a different app address, replace everything before "
+        "the `?` with their Scanpath Studio address."
     )
 
 

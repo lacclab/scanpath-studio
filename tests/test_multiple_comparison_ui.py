@@ -1065,6 +1065,7 @@ def test_a_screen_overlay_of_two_texts_shows_the_grid_and_says_why(monkeypatch):
     at = _overlay_app(_two_texts_app, multi_gen_col="condition")
     assert not at.exception, at.exception
     assert any("needs readings of the same text" in i.value for i in at.info)
+    assert not next(s for s in at.slider if s.label == "Columns").disabled
     assert shown and all(key != "multi_overlay" for key, _fig in shown)
 
 

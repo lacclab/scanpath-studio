@@ -1335,8 +1335,10 @@ def test_replay_code_follows_the_selected_export_settings(fmt, frames, limit, ca
     }
     if limit is not None:
         session["anim_export_limit"] = limit
-    code = _panel(**session).session_state["_snippet_code_current"]
+    at = _panel(**session)
+    code = at.session_state["_snippet_code_current"]
     path = f"scanpath.{fmt.lower()}"
+    assert any(path in note.value for note in at.caption)
     assert path in code.python and path in code.cli
     assert ("scale=1.5" in code.python) == (fmt != "HTML")
     assert ("--scale 1.5" in code.cli) == (fmt != "HTML")

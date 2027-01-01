@@ -1659,7 +1659,7 @@ def _png_scale(figure_width: int) -> float:
     return print_scale(figure_width, size["width"], size["unit"], size["dpi"])
 
 
-def _render_print_size(fig_width: int, fig_height: int) -> None:
+def _render_print_size() -> None:
     """Width (mm or in) + DPI for PNG or TIFF. A blank width writes the figure at
     three times its screen size."""
     ss = st.session_state
@@ -1704,10 +1704,8 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         step=50,
         model_key=EXPORT_FIGURE_DPI,
         disabled=not ss.get(EXPORT_FIGURE_WIDTH),
-        help="Pixels per inch of the print width; written into the image.",
+        help="Set a print width to choose the image resolution in pixels per inch.",
     )
-    scale = _png_scale(fig_width)
-    st.caption(f"{round(fig_width * scale):,} × {round(fig_height * scale):,} px")
 
 
 def _render_save_plot_button(
@@ -1748,16 +1746,20 @@ def _render_save_plot_button(
         default="PNG",
         required=True,
         model_key=f"{key_prefix}_save_format",
-        help="PNG and SVG are saved by your browser from the figure on screen. "
-        "PDF and TIFF use Chrome, Chromium or Edge. HTML is interactive and "
-        "doesn't need Chrome.",
+        help="PNG and TIFF are pixel images. SVG and PDF keep lines sharp when resized. "
+        "HTML keeps the plot interactive. PDF and TIFF require Chrome, Chromium or Edge.",
     )
 
     fig_width = int(fig.layout.width or canvas_width)
     fig_height = int(fig.layout.height or canvas_height)
     if fmt in ("PNG", "TIFF"):
-        with st.expander("Print size and resolution"):
-            _render_print_size(fig_width, fig_height)
+        size, dimensions = st.columns([3, 2], vertical_alignment="top")
+        with size.expander("Print size and resolution"):
+            _render_print_size()
+        scale = _png_scale(fig_width)
+        dimensions.caption(
+            f"{fmt} · {round(fig_width * scale):,} × {round(fig_height * scale):,} px"
+        )
     if fmt in _BROWSER_IMAGE_FORMATS:
         _image_download_component()(
             key=f"{key_prefix}_save_image",
@@ -2084,6 +2086,9 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
     )
 
     if fmt == "HTML":
+        st.caption(
+            "HTML keeps the playback controls. Choose GIF or MP4 for a clip to use in slides."
+        )
         _render_html_clip_download(replay, file_stem=file_stem)
         return
 
@@ -5023,6 +5028,11 @@ def _stimulus_fields(
     return spans, qa, span_options, qa_options
 
 
+def _restore_stimulus_fields() -> None:
+    """Let the next run detect both field lists from the current reading."""
+    st.session_state.pop(_STIMULUS_SIG_KEY, None)
+
+
 def _render_stimulus_field_picker(
     host: DeltaGenerator, span_options: list[str], qa_options: list[str]
 ) -> None:
@@ -5042,8 +5052,8 @@ def _render_stimulus_field_picker(
         return
     with host.popover(f"{ICONS['settings']} Fields", width="content"):
         st.caption(
-            "Choose which columns to show in this panel. Columns are selected "
-            "automatically by name; add or remove them here."
+            "Choose which words to highlight and which details to show below the passage. "
+            "These choices affect only this panel."
         )
         if span_options:
             labeled(
@@ -5068,9 +5078,14 @@ def _render_stimulus_field_picker(
                 key=_STIMULUS_QA_KEY,
                 editor=ModelMenu(),
                 vocabulary=tuple((c, _field_label(c)) for c in qa_options),
-                help="Trial-level context such as a title, instruction, question, "
-                "or answer.",
+                help="Choose fields with one value for the reading, such as a title, question or answer.",
             )
+        st.button(
+            "Restore detected fields",
+            key="restore_stimulus_fields",
+            on_click=_restore_stimulus_fields,
+            help="Replace both selections with the fields detected by name for this reading.",
+        )
 
 
 _ANSWER_YES_COLOR = "#198754"
@@ -5353,8 +5368,8 @@ def _render_paragraph_panel(
             # The stimulus comes from the Words table — a raw-gaze-only or a
             # fixations-only trial has none.
             st.caption(
-                f"{ICONS['info']} No stimulus text for this trial. The text comes "
-                "from the Words table, which has no rows for this trial."
+                f"{ICONS['info']} No stimulus text for this selection. Try another "
+                "trial or check the text column in the Words table."
             )
         return
     # The name-hint detection supplies the defaults; the ⚙️ Fields popover
@@ -5368,28 +5383,23 @@ def _render_paragraph_panel(
         st.container() if bare else st.expander("Stimulus & context", expanded=expanded)
     )
     with container:
-        text_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
+        phrase_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
         _render_stimulus_field_picker(picker_col, span_options, qa_options)
-        with text_col:
+        with phrase_col:
             phrase = (
                 render_phrase(trial_words, data_panel.select_aois) if bare else None
             )
-            _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
+        _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
 
-        # Breathing room between the stimulus text and the question block (generic
-        # Q&A fields and/or MultiplEYE's structured comprehension questions).
-        has_comprehension = bool(_first_str(trial_words, "comprehension_questions"))
-        if qa_cols or has_comprehension:
-            st.markdown("<div style='height:1.2rem'></div>", unsafe_allow_html=True)
+        spans = _span_lines(trial_words, trial_fixations, span_cols, span_bg)
+        if spans:
+            st.markdown("#### Highlighted spans")
+            st.markdown(_context_block_html(spans), unsafe_allow_html=True)
 
         # MultiplEYE structured comprehension questions (target + distractors).
         _render_comprehension_questions(trial_words)
-
-        lines = [
-            *_qa_lines(trial_words, qa_cols),
-            *_span_lines(trial_words, trial_fixations, span_cols, span_bg),
-        ]
-        if lines:
+        if lines := _qa_lines(trial_words, qa_cols):
+            st.markdown("#### Context")
             st.markdown(_context_block_html(lines), unsafe_allow_html=True)
 
 
@@ -5972,13 +5982,14 @@ def render_settings_file(
     )
     # The file's boundary, as `_build_studio_config` draws it — the
     # Corpus Analysis tutorial explains the excluded choices at more length.
-    st.caption(
-        "Includes the figure settings, recording setup and trial selection. "
-        "Leaves out trial filters, cohort definitions, annotations, the column "
-        "mapping and the data."
+    save, restore = st.columns(2, gap="medium")
+    save.markdown("**Save this view**")
+    save.caption(
+        "The JSON file includes the figure settings, recording setup and trial selection. "
+        "It leaves out the data, column mapping, annotations, trial filters and cohort definitions."
     )
     contents = json.dumps(plot_config, indent=2)
-    st.download_button(
+    save.download_button(
         "Download settings",
         icon=ICONS["download"],
         data=contents,
@@ -5986,19 +5997,24 @@ def render_settings_file(
         mime="application/json",
         key="plot_config_download",
     )
-    # The file as it would be downloaded, in a box that scrolls so Restore
-    # settings below stays within reach.
-    st.markdown("**Settings preview**")
-    st.code(contents, language="json", height=320)
-    st.file_uploader(
+    save.markdown("**Settings preview**")
+    save.code(contents, language="json", height=240)
+    restore.markdown(
+        "**Restore settings**",
+        help="Settings that do not match the loaded data are skipped and listed here.",
+    )
+    restore.caption(
+        "Open the matching dataset first. Uploading a settings file applies it immediately."
+    )
+    restore.file_uploader(
         "Restore settings",
+        label_visibility="collapsed",
         type=["json"],
         key="plot_config_upload",
-        help="Re-apply a settings file. Settings that do not match the loaded "
-        "data are skipped and listed here.",
         max_upload_size=upload_limit_mb(),
     )
-    render_settings_file_notes()
+    with restore:
+        render_settings_file_notes()
 
 
 def render_settings_file_notes() -> None:
@@ -9393,7 +9409,9 @@ def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
     # A link's `?match=` opens Comparisons until the subtab has read it;
     # Essentials, which has no Comparisons, says where it is instead.
     match_link = st.session_state.get(MATCH_LINK_STATE_KEY)
-    match_waiting = bool(match_link) and not match_link.get("done")
+    match_waiting = (
+        bool(match_link) and match_link.get("open", True) and not match_link.get("done")
+    )
     if match_waiting and not simple:
         st.session_state["single_subtab"] = SUBTAB_COMPARISONS
     link_note = st.container()
@@ -9944,7 +9962,7 @@ def _render_idle_subtabs(host: DeltaGenerator) -> None:
         if not tab.open:
             continue
         if label == SUBTAB_MORE:
-            ui_mode.render_more_list(tab, "subtabs")
+            ui_mode.render_more_list(tab, "subtabs", idle=True)
             continue
         tab.caption(_IDLE_SUBTAB_NOTES[label])
         if label == SUBTAB_EXPORT:
@@ -12322,6 +12340,10 @@ def _render_view_subtabs(
         tab_more = by_label.get(SUBTAB_MORE)
     _render_reading_subtabs(ctx, viz_settings, by_label)
 
+    # Keep the shortcut's initial expansion constant while editing the scope.
+    # Changing the default on the next rerun folds the panel in the browser.
+    if simple or not tab_export.open:
+        st.session_state.pop("publication_bundle", None)
     with tab_export:
         # Only the selected tab's body runs (see the st.tabs call).
         # Nothing to render when closed — a hidden panel is not on screen.

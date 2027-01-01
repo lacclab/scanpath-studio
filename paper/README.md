@@ -36,7 +36,7 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_stats.py` | descriptive statistics + a check of the reading measures | sample data (none) |
 | `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest on the paragraph screens of the sample trials against the EyeLink Data Viewer reports (the SVGs stay in `paper/figures/positions/`) | sample data (none) |
 | `paper_text.py` | the technical validation: the text drawn by the app against the images shown to participants, on the paragraph screens of the sample trials (the drawn images stay in `paper/figures/text/`; run with `uv run --with scikit-learn`) | sample data (none), on a computer with the font Lucida Sans Typewriter |
-| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`; the pictures behind each time stay in `paper/figures/timings/`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
+| `paper_timings.py` | the runtime table (run with `uv run --with playwright`; the pictures behind each time stay in `paper/figures/timings/`) | the downloaded PoTeC, MECO (L2, wave 1) and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
 To reproduce `fig_corpus_features`, use
@@ -54,7 +54,7 @@ with **Spread** or **Error bars** set to **None**. The script converts OneStop's
 word frequencies to the Zipf scale, and leaves out the words that wordfreq
 doesn't know from the frequency panel.
 
-The PoTeC and OneStop scripts look for their inputs relative to the working directory.
+The scripts for the public datasets look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two
 ordinary-reading reports at these paths. Existing data directories can be
 linked into place.
@@ -66,7 +66,9 @@ data/OneStop/fixations_Paragraph_ordinary.csv.zip
 
 `paper_timings.py` opens the whole ordinary-reading dataset, so it also needs
 the reports of its other screens. `onestop.download_onestop` fetches them with
-`parts=onestop.onestop_regime_parts("ordinary")`.
+`parts=onestop.onestop_regime_parts("ordinary")`. It also times MECO (L2, wave 1),
+from `data/MECO/joint_l2_fixation_trimmed_report_2.2.rda`, which
+`sps.load_meco("data/MECO", download=True)` fetches.
 
 Run `uv run python paper/paper_fig_corpus.py` to check the OneStop figure.
 The ordinary reports select passage `1_0_1_Adv` with 60 readers and 128 words.

@@ -1,16 +1,15 @@
-"""Measure how long Scanpath Studio takes, and how much memory it needs.
+"""Measure how long Scanpath Studio takes.
 
-Reproduces the runtime and memory table of the manuscript, for two public datasets:
-PoTeC and the ordinary reading trials of OneStop. A OneStop trial has several screens,
-of which the figures here show the paragraph. For each dataset, the script
+Reproduces the runtime table of the manuscript, for three public datasets: PoTeC, MECO
+(L2, wave 1) and the ordinary reading trials of OneStop. MECO publishes no word positions,
+so its figures show fixations without the text. A OneStop trial has several screens, of
+which the figures here show the paragraph. For each dataset, the script
 
 1. starts the app, opens the dataset in a browser and moves to the next trial 10 times,
    as a user would. Once the app is running, it measures
    - the time from opening the dataset's link until its first figure is on the screen,
    - the time from clicking "next trial" until the new figure is on the screen, as the
-     mean of the 10 clicks,
-   - the highest amount of memory the app uses while it opens the dataset, without the
-     browser;
+     mean of the 10 clicks;
 2. exports the figures of 100 trials as PDF files with the Python package, and measures
    the time this takes.
 
@@ -27,9 +26,9 @@ Everything is repeated 10 times. The output gives the value of every run, and th
 mean and standard deviation, as in the manuscript. The times depend on the computer, so
 nothing else should run on it meanwhile.
 
-Run from the repo root, with the datasets in data/PoTeC and data/OneStop (paper/README.md
-says which files). A dataset that isn't complete is skipped. The first command installs
-the browser, and is needed only once:
+Run from the repo root, with the datasets in data/PoTeC, data/MECO and data/OneStop
+(paper/README.md says which files). A dataset that isn't complete is skipped. The first
+command installs the browser, and is needed only once:
 
     uv run --with playwright playwright install chromium
     uv run --with playwright python paper/paper_timings.py
@@ -48,7 +47,6 @@ import statistics
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.request
 import zipfile
@@ -71,6 +69,7 @@ from playwright.sync_api import (
 
 import scanpath_studio as sps
 from scanpath_studio.dataio.corpus_spec import PublicCorpus, PublicDataset
+from scanpath_studio.dataio.meco import MECO
 from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.dataio.potec import POTEC
 
@@ -80,7 +79,6 @@ NEXT_TRIALS = 10  # how many times each run moves to the next trial
 EXPORTED_TRIALS = 100
 TIMEOUT_S = 600  # stop with an error if the app takes longer than this for any step
 WINDOW: ViewportSize = {"width": 1440, "height": 900}  # of the browser, in pixels
-GB = 1e9
 
 
 @dataclass(frozen=True)
@@ -101,6 +99,13 @@ DATASETS = [
         part=POTEC.datasets[0],
     ),
     Dataset(
+        name="MECO (L2, wave 1)",
+        folder="MECO",
+        link="source=corpus&corpus=meco-l2-wave-1",
+        corpus=MECO,
+        part=MECO.datasets[0],
+    ),
+    Dataset(
         name="OneStop (ordinary reading)",
         folder="OneStop",
         link="source=onestop_ordinary&screen=Paragraph",
@@ -114,8 +119,8 @@ DATASETS = [
 
 
 @contextlib.contextmanager
-def running_app(data_dir: Path) -> Generator[tuple[str, psutil.Process]]:
-    """Start the app, give its address and its process, and stop it at the end."""
+def running_app(data_dir: Path) -> Generator[str]:
+    """Start the app, give its address, and stop it at the end."""
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -141,7 +146,7 @@ def running_app(data_dir: Path) -> Generator[tuple[str, psutil.Process]]:
         )
         try:
             wait_until_started(app, address)
-            yield address, psutil.Process(app.pid)
+            yield address
         finally:
             app.terminate()
             app.wait(timeout=30)
@@ -252,7 +257,7 @@ def time_launch(browser: Browser, data_dir: Path, name: str) -> float:
     """Seconds from the command that starts the app until its start page is shown."""
     page = new_page(browser)
     timer = ScreenTimer(page)
-    with running_app(data_dir) as (address, _):
+    with running_app(data_dir) as address:
         page.goto(address)
         # Wait for the page first: before it starts working, the app looks idle too.
         page.locator(".st-key-open_recordings_import").first.wait_for()
@@ -281,32 +286,13 @@ def time_next_trial(page: Page, name: str) -> float:
     return seconds
 
 
-@contextlib.contextmanager
-def memory_use(process: psutil.Process) -> Generator[list[int]]:
-    """A list that fills with the process's memory use, read every 0.05 seconds."""
-    readings: list[int] = []
-    finished = threading.Event()
-
-    def read() -> None:
-        while not finished.wait(0.05):
-            readings.append(process.memory_info().rss)
-
-    reader = threading.Thread(target=read)
-    reader.start()
-    try:
-        yield readings
-    finally:
-        finished.set()
-        reader.join()
-
-
 def measure_app(
     browser: Browser, dataset: Dataset, data_dir: Path, run: int
-) -> tuple[float, float, float]:
-    """One run in a newly started app: the seconds to open the dataset, the mean
-    seconds to move to the next trial, and the highest memory use in GB."""
+) -> tuple[float, float]:
+    """One run in a newly started app: the seconds to open the dataset, and the mean
+    seconds to move to the next trial."""
     name = f"{dataset.folder}, run {run}"
-    with running_app(data_dir) as (address, process):
+    with running_app(data_dir) as address:
         # The first figure after a launch takes longer, because Python still has to load
         # the packages. A small built-in trial does that before the clock starts.
         page = new_page(browser)
@@ -314,14 +300,13 @@ def measure_app(
         page.context.close()
 
         page = new_page(browser)
-        with memory_use(process) as memory:
-            opening = time_opening(page, address, dataset.link, f"{name}, open")
+        opening = time_opening(page, address, dataset.link, f"{name}, open")
         next_trial = [
             time_next_trial(page, f"{name}, next trial {click}")
             for click in range(1, NEXT_TRIALS + 1)
         ]
         page.context.close()
-    return opening, statistics.mean(next_trial), max(memory) / GB
+    return opening, statistics.mean(next_trial)
 
 
 def time_exports(
@@ -354,18 +339,6 @@ def time_exports(
     return seconds[1:]  # the first export also starts the program that draws the PDFs
 
 
-def uncompressed_size(files: list[Path]) -> int:
-    """The size of the files in bytes, after unpacking the zip files."""
-    size = 0
-    for file in files:
-        if file.suffix == ".zip":
-            with zipfile.ZipFile(file) as packed:
-                size += sum(member.file_size for member in packed.infolist())
-        else:
-            size += file.stat().st_size
-    return size
-
-
 # --- The table -----------------------------------------------------------------------
 
 
@@ -382,7 +355,7 @@ def measure(
 ) -> dict[str, str]:
     """The dataset's column of the table."""
     in_app = [measure_app(browser, dataset, data_dir, run + 1) for run in range(runs)]
-    opening, next_trial, memory = (list(values) for values in zip(*in_app, strict=True))
+    opening, next_trial = (list(values) for values in zip(*in_app, strict=True))
 
     folder = data_dir / dataset.folder
     words, fixations = dataset.corpus.load(
@@ -398,16 +371,10 @@ def measure(
         fixations = fixations[fixations["screen_id"] == "Paragraph"]
     exports = time_exports(words, fixations, dataset.corpus.screen, runs)
 
-    # PoTeC comes with tables that the app doesn't open.
-    unused = {"fixations", "reading_measures"}
-    files = dataset.corpus.files(folder, dataset.part)
-    files = [file for file in files if file.parent.name not in unused]
-    column["Uncompressed size (GB)"] = f"{uncompressed_size(files) / GB:.2f}"
     measured = {
         "Open the dataset (s)": opening,
         "Move to the next trial (s)": next_trial,
         f"Export figures of {EXPORTED_TRIALS} trials (s)": exports,
-        "Peak memory (GB)": memory,
     }
     return column | {name: summarize(name, values) for name, values in measured.items()}
 

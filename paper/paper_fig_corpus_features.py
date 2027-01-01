@@ -169,7 +169,7 @@ def _panels(words: pd.DataFrame) -> list[go.Figure]:
         _by_word(
             words,
             "wordfreq_frequency",
-            "Word frequency (Zipf)",
+            "Log word frequency",
             x_range=(-0.3, 8.2),
             x_tick_step=2,
         ),

@@ -38,6 +38,7 @@ __all__ = [
     "list_texts",
     "list_trials",
     "load_authored_scanpath",
+    "load_meco",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -70,7 +71,7 @@ __all__ = [
 # against. `__version__` is the exact build, worked out from it lazily
 # (build_info.py) — "0.35.0" at the release itself,
 # "0.35.0.post3+g8f18219" three commits after it.
-__release__ = "0.55.2"
+__release__ = "0.55.3"
 
 # Public headless API (`api`, and the dataset loaders below). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/
@@ -101,6 +102,7 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 #: The dataset loaders and the module each is in.
 _DATASET_EXPORTS = {
     "download_sample_data": "dataio.datasets",
+    "load_meco": "dataio.meco",
     "load_multipleye": "dataio.datasets",
     "load_onestop": "dataio.onestop",
     "load_potec": "dataio.potec",

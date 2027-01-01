@@ -3036,7 +3036,8 @@ def get_app_css() -> str:
        and the heading falls back to Streamlit's 36px h2, which the narrow rail
        wraps onto two lines. A heading that carries an icon has to be pinned by
        a key. */
-    .st-key-plot_controls_header h2, #scope, #figures, #also-include {
+    .st-key-plot_controls_header h2, #trials-to-include, #figures, #videos,
+    #also-include, #file-naming {
         font-size: 20px !important; line-height: 24px !important;
         font-weight: 600 !important; padding: 6px 0 16px !important;
         /* In the narrow plot-side rail these can wrap; only ever break at a
@@ -3138,7 +3139,8 @@ def get_app_css() -> str:
         }
         /* The pinned section-header sizes (see the heading-level rules above)
            are what push the narrow rail's headers to two lines first. */
-        .st-key-plot_controls_header h2, #scope, #figures, #also-include {
+        .st-key-plot_controls_header h2, #trials-to-include, #figures, #videos,
+        #also-include, #file-naming {
             font-size: 18px !important; line-height: 22px !important;
         }
     }

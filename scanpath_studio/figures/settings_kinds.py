@@ -566,6 +566,7 @@ def _settings() -> dict[str, Setting | None]:
                     "show_legend",
                     "use_stimulus_font_pt",
                     "show_chips",
+                    "match_selected",
                     "fix_range_all_trials",
                     "cmp_a_hollow_fixations",
                     "cmp_b_hollow_fixations",

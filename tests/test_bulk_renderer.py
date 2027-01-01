@@ -113,9 +113,11 @@ def test_dense_figures_get_the_entire_page_budget():
         )
 
 
-def test_a_failed_restart_closes_both_browsers_and_leaves_the_next_file_retryable(
-    monkeypatch,
+@pytest.mark.parametrize("failures", [1, 5])
+def test_a_browser_that_would_not_restart_is_tried_again_a_few_times(
+    monkeypatch, failures
 ):
+    """One failed start costs one file. Three in a row end the attempts."""
     events = []
 
     class Browser:
@@ -125,11 +127,13 @@ def test_a_failed_restart_closes_both_browsers_and_leaves_the_next_file_retryabl
 
         async def open(self):
             events.append("open")
-            if events.count("open") == 2:
+            if 1 < events.count("open") <= 1 + failures:
                 raise OSError("cannot start Chrome")
 
         async def close(self):
             events.append("close")
+            if self.exited:
+                raise OSError("already gone")
 
         async def draw(self, fig, opts):
             self.exited = 1
@@ -138,10 +142,47 @@ def test_a_failed_restart_closes_both_browsers_and_leaves_the_next_file_retryabl
     monkeypatch.setattr(bulk_renderer, "_BulkBrowser", Browser)
     with bulk_renderer.bulk_renderer("/test/browser") as render:
         assert render(None, {}) == b"image"
-        with pytest.raises(OSError, match="cannot start"):
-            render(None, {})
-        with pytest.raises(
-            bulk_renderer.RendererStoppedError, match="could not restart"
-        ):
-            render(None, {})
-    assert events == ["open", "close", "open", "close"]
+        for _ in range(min(failures, 3)):
+            with pytest.raises(OSError, match="cannot start"):
+                render(None, {})
+        if failures == 1:
+            assert render(None, {}) == b"image"
+        else:
+            with pytest.raises(
+                bulk_renderer.RendererStoppedError, match="could not restart"
+            ):
+                render(None, {})
+    assert events == ["open", "close"] * (3 if failures == 1 else 4)
+
+
+def test_the_frames_of_a_video_share_their_stimulus_image(monkeypatch):
+    """Another trial's image starts a new page; the same one stays on it."""
+    reloads = []
+
+    class Tab:
+        js_logger = SimpleNamespace(reset=lambda: None)
+
+        async def reload(self):
+            reloads.append(len(drawn))
+
+    drawn = []
+
+    async def calc(browser, fig, *, opts):
+        drawn.append(fig)
+        browser._tab = Tab()
+        return b"image"
+
+    monkeypatch.setattr(Kaleido, "__init__", lambda self, **_: None)
+    monkeypatch.setattr(Kaleido, "calc_fig", calc)
+    browser = bulk_renderer._BulkBrowser("/test/browser")
+    opts = dict(format="png", width=100, height=100, scale=1)
+
+    async def draw_all():
+        for source in ("a", "a", "a", "b", None, None):
+            fig = go.Figure()
+            if source:
+                fig.add_layout_image(source=f"data:image/png;base64,{source}")
+            await browser.draw(fig, opts)
+
+    asyncio.run(draw_all())
+    assert reloads == [3, 4]

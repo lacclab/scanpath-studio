@@ -61,7 +61,7 @@ from ..dataio.multipart import COMBINED_SCREEN, SCREEN_INDEX
 from ..dataio.selection import write_names
 from ..shared.link_names import RENAMED_LOADER_OPTIONS
 from .compared_readings import ComparedReading
-from .figure_defaults import expand_palette, figure_options
+from .figure_defaults import REPLAY_ONLY_PARAMS, expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
     FIELDS,
@@ -3065,11 +3065,45 @@ def cli_option_args(
             continue
         if second_scanpath_only(key) and (state.mode is Mode.REPLAY):
             continue  # a single replay takes these and draws nothing with them
-        emit = _CLI_EMITTERS.get(key)
-        if emit is None:
-            unsupported.append(key)
-            continue
-        argv += emit(value)
+        argv += _flag_args(key, value, unsupported)
+    return argv
+
+
+def _flag_args(key: str, value: object, unsupported: list[str]) -> list[str]:
+    """One option's flags. One ``render`` has no flag for goes to
+    ``unsupported``."""
+    emit = _CLI_EMITTERS.get(key)
+    if emit is None:
+        unsupported.append(key)
+        return []
+    return cast("list[str]", emit(value))
+
+
+def replay_only_options(state: ViewRequest, *, explicit: bool) -> dict[str, Any]:
+    """The options that change one reading's replay and no still figure, which
+    ``state`` sets: those that differ from the builder's defaults (all of them
+    when ``explicit``)."""
+    kwargs = figure_kwargs(state.settings, Mode.REPLAY, explicit=explicit)
+    return {k: v for k, v in kwargs.items() if k in REPLAY_ONLY_PARAMS}
+
+
+def replay_only_python(state: ViewRequest, *, explicit: bool) -> list[str]:
+    """The replay's speed and `replay_only_options`, as a call's arguments."""
+    options = replay_only_options(state, explicit=explicit)
+    if explicit or state.playback_speed != 1.0:
+        options = {"playback_speed": state.playback_speed, **options}
+    return [f"    {k}={python_literal(v)}," for k, v in options.items()]
+
+
+def replay_only_cli(
+    state: ViewRequest, unsupported: list[str], *, explicit: bool
+) -> list[str]:
+    """`replay_only_python` as flags."""
+    argv: list[str] = []
+    if explicit or state.playback_speed != 1.0:
+        argv += ["--playback-speed", _num(state.playback_speed)]
+    for name, value in replay_only_options(state, explicit=explicit).items():
+        argv += _flag_args(name, value, unsupported)
     return argv
 
 
@@ -3336,19 +3370,18 @@ def reproduction_code(
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class AppCode:
-    """The code that opens the app on a view: `api.app_link` in Python, and
-    ``scanpath-studio open``, which also starts the app.
-
-    ``cli_unsupported`` names the settings the command has no flag for at the
-    values the Python code gives them."""
+    """The Python and CLI commands that open the same local view."""
 
     python: str
     cli: str
-    cli_unsupported: tuple[str, ...] = ()
 
 
 def app_code(
-    dataset: str, view: ViewRequest, page: Mapping[str, object] | None = None
+    dataset: str,
+    view: ViewRequest,
+    page: Mapping[str, object] | None = None,
+    *,
+    shared: Mapping[str, str] | None = None,
 ) -> AppCode:
     """The code that opens the app on ``view`` of the dataset it lists as
     ``dataset``.
@@ -3356,23 +3389,57 @@ def app_code(
     ``view.settings`` holds the keywords `api.app_link` takes
     (`view_links.state_options`), not a figure's. ``page`` holds the ones for
     the page around the figure: ``trial_summary_fields``, and ``match``,
-    ``match_view`` and ``match_columns`` for the Comparisons subtab."""
+    ``match_view``, ``match_columns`` and ``match_selected`` for the
+    Comparisons subtab. When supplied, ``shared`` is Share's own set of
+    parameters, including its decisions about what can travel."""
+    from .link_defaults import expand
+    from .view_links import EXTRA_LINK_PARAMS, option_params
+
     named: dict[str, object] = {
         "screen": view.screen if view.trial else None,
         "eye": view.eye,
         **(page or {}),
     }
     named = {name: value for name, value in named.items() if value is not None}
-    flags, unsupported = _app_option_args(view.settings)
+    full = expand(shared) if shared is not None else None
+    python_params = {
+        key: text
+        for key, text in (shared or {}).items()
+        if key in EXTRA_LINK_PARAMS and key.removesuffix("_json") not in named
+    }
+    cli_params = python_params.copy()
+    settings = {}
+    flags = []
+    for name, value in view.settings.items():
+        # A keyword can set several controls (showing the words also switches
+        # on the stimulus). Only use it if it agrees with the whole link,
+        # including Share's decision to omit a selection.
+        params = option_params(name, value)
+        if full is not None and (not params or not params.items() <= full.items()):
+            continue
+        settings[name] = value
+        for key in params:
+            python_params.pop(key, None)
+        if emitted := _app_flags(name, value, view.settings):
+            flags.extend(emitted)
+            for key in params:
+                cli_params.pop(key, None)
+        elif shared is None:
+            cli_params.update(params)
+
     return AppCode(
-        python=_app_code_python(dataset, view, named),
-        cli=_app_code_cli(dataset, view, named, flags),
-        cli_unsupported=unsupported,
+        python=_app_code_python(
+            dataset, replace(view, settings=settings), named, python_params
+        ),
+        cli=_app_code_cli(dataset, view, named, flags, cli_params),
     )
 
 
 def _app_code_python(
-    dataset: str, view: ViewRequest, named: Mapping[str, object]
+    dataset: str,
+    view: ViewRequest,
+    named: Mapping[str, object],
+    params: Mapping[str, str],
 ) -> str:
     args = [python_literal(dataset)]
     args += [
@@ -3386,6 +3453,12 @@ def _app_code_python(
         f"{name}={python_literal(value)}"
         for name, value in {**named, **view.settings}.items()
     ]
+    if params:
+        args.append(
+            "link_params={\n"
+            + "".join(f"        {key!r}: {text!r},\n" for key, text in params.items())
+            + "    }"
+        )
     return "\n".join(
         [
             "import webbrowser",
@@ -3402,7 +3475,11 @@ def _app_code_python(
 
 
 def _app_code_cli(
-    dataset: str, view: ViewRequest, named: Mapping[str, object], flags: list[str]
+    dataset: str,
+    view: ViewRequest,
+    named: Mapping[str, object],
+    flags: list[str],
+    params: Mapping[str, str],
 ) -> str:
     # `--` keeps a name that starts with a hyphen from reading as a flag, and
     # everything after it is positional, so the name then goes last.
@@ -3418,23 +3495,15 @@ def _app_code_cli(
         if name == "trial_summary_fields":
             # One word, so a field that starts with a hyphen is no flag.
             argv.append("=".join(_hover_fields(field_flag(name))(value)))
+        elif isinstance(value, bool):
+            flag = field_flag(name)
+            argv.append(flag if value else f"--no-{flag[2:]}")
         else:
             argv += id_argument(field_flag(name), str(value))
     argv += flags
+    for key, text in params.items():
+        argv += ["--link-param", f"{key}={text}"]
     return wrap_command([*argv, "--", dataset] if dashed else argv)
-
-
-def _app_option_args(options: Mapping[str, Any]) -> tuple[list[str], tuple[str, ...]]:
-    """`open`'s flags for `api.app_link`'s figure keywords, and the keywords no
-    flag can give their value (an *Auto* box ticked again, say)."""
-    argv: list[str] = []
-    unsupported = []
-    for name, value in options.items():
-        if flags := _app_flags(name, value, options):
-            argv += flags
-        elif name != "legend_layout":  # empty, it sets nothing in Python either
-            unsupported.append(name)
-    return argv, tuple(unsupported)
 
 
 def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]:  # noqa: ANN401 — an option's value has the option's own type
@@ -3466,4 +3535,7 @@ def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]: 
         case _:
             emit: _Emit = _CLI_EMITTERS[name]
             flags = emit(value)
+    if len(flags) == 2 and flags[1].startswith("-"):
+        # Text, suffixes and column names can look like another flag.
+        return id_argument(flags[0], flags[1])
     return flags

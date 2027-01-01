@@ -8,6 +8,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.55.3] - 2027-01-01
+<!-- change-counts {"Added": 3, "Fixed": 4} -->
+
+### Feature highlights
+
+**Replay videos of many trials at once.** Under Scanpath View → Export → **Export bundle**, choose **MP4** or **GIF** under **Videos** to put a video of each trial's replay in the ZIP. The videos follow your Playback settings, and the panel says about how long they will take.
+
+![The Export bundle panel set to all trials of one participant, with MP4 chosen under Videos above its Resolution and Frame cap](https://raw.githubusercontent.com/lacclab/scanpath-studio/20daab78cdd13a6aa9555049aa79baa1bf6f0586/.github/release-highlights/videos-in-bundle.png)
+
+**The selected trial beside its matches.** Under Scanpath View → **Comparisons**, tick **Show selected trial** to draw the trial you are looking at as the first panel of the grid.
+
+![Comparisons with Show selected trial ticked: two readings of the same paragraph side by side, the first one marked as selected](https://raw.githubusercontent.com/lacclab/scanpath-studio/20daab78cdd13a6aa9555049aa79baa1bf6f0586/.github/release-highlights/selected-trial-in-grid.png)
+
+**MECO as a public dataset.** Next to Select dataset, choose **+** → **Open a public dataset** to open the two waves of MECO L2, the second-language part of the Multilingual Eye-movement Corpus: 1,205 participants who all read the same 12 English texts. MECO publishes no word positions, so the app shows the recorded fixations without the text.
+
+**Code that reopens the whole view.** Under **Share** → Code → **Open it in the app**, the Python code and the command now open the same view as the shared link, including compared readings, labels, title and font. Settings without an argument of their own go in `link_params` in Python, or `--link-param` on the command line.
+
+### Added
+- MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts. It shows the recorded fixations without the text, because MECO publishes no word positions (`load_meco`, `render --meco` with `--meco-release`, `cite --corpus meco` or `meco_l2_wave2`). ([#1024](https://github.com/lacclab/scanpath-studio/issues/1024))
+- Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick **Show selected trial**, or use `match_selected=1` in a link, `scanpath-studio open --match-selected` or `app_link(match_selected=True)`. ([#1131](https://github.com/lacclab/scanpath-studio/issues/1131))
+- Export many trials' replays as videos: under Export bundle, choose MP4 or GIF for a video of each trial in the ZIP, made with your Playback settings. Also `ExportOptions(include_mp4=True)` and `scanpath-studio export --formats mp4`. ([#1135](https://github.com/lacclab/scanpath-studio/issues/1135))
+
+### Fixed
+- A fixations table whose true/false column, such as a blink flag, is empty in every row no longer fails to load. ([#1132](https://github.com/lacclab/scanpath-studio/issues/1132))
+- Overlay in Comparisons keeps the text at its true size when the plot is cropped to it, instead of drawing it too large with its words running together, and so does Compare when long names wrap its legend. ([#1133](https://github.com/lacclab/scanpath-studio/issues/1133))
+- A compared reading from another dataset without a Words table is now labeled with its text, as the first reading is. ([#1138](https://github.com/lacclab/scanpath-studio/issues/1138))
+- Share → Code → Open it in the app now restores the same view as a shared link, including compared readings, screens, labels, layout, title, caption and font. ([#1141](https://github.com/lacclab/scanpath-studio/issues/1141))
+
 ## [0.55.2] - 2026-12-31
 <!-- change-counts {"Added": 3, "Changed": 5} -->
 

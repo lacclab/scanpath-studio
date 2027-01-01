@@ -468,10 +468,12 @@ def test_the_export_command_writes_the_api_bundle(tmp_path):
     [
         (["-t", "l7_183_2_1_1_Ele"], "pass -p too"),
         (["--text", "x", "-p", _READER], "two ways"),
-        (["--formats", "gif"], "--formats: unknown gif"),
+        (["--formats", "webm"], "--formats: unknown webm"),
         (["--tables", "saccades"], "--tables: unknown saccades"),
         (["--formats", "none", "--no-settings-file"], "would be empty"),
         (["--participant-metadata-fields", "group"], "needs --participant-metadata"),
+        (["--grow-fixations"], "grow_fixations changes only the replay videos"),
+        (["--playback-speed", "2"], "playback_speed changes only the replay videos"),
     ],
 )
 def test_the_export_command_says_what_it_cannot_do(tmp_path, argv, message):
@@ -485,7 +487,8 @@ def test_the_export_command_says_what_it_cannot_do(tmp_path, argv, message):
     [
         (["--title", "x"], "--title: render's, not export's.*--title-pattern"),
         (["--scale=3"], "--scale: .*use --png-scale for --scale"),
-        (["--grow-fixations"], "--grow-fixations: render's, not export's"),
+        (["--no-autoplay"], "--no-autoplay: render's, not export's"),
+        (["--video-scale", "3"], "--video-scale: 3 is not 0.5 to 2"),
         (["-o", "x.png"], "--output.*.zip"),
         (["--width-mm", "80", "--dpi", "5000"], "--dpi: 5000 is not 50 to 1200"),
         (["--width-mm", "0"], "--width-mm: 0 is not 1 to 1000"),

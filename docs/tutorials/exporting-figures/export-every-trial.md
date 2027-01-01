@@ -1,24 +1,30 @@
 ---
-description: "Batch-export scanpath figures and data tables for every selected eye-tracking trial as one ZIP."
+description: "Batch-export scanpath figures, replay videos and data tables for every selected eye-tracking trial as one ZIP."
 ---
 
 # Export every trial
 
-Build a ZIP of static figures and data tables for a set of trials.
+Build a ZIP of figures, replay videos and data tables for a set of trials.
 
 Before you start, switch to **Full** at the top of the :material/route:
 **Scanpath View** ([Essentials and Full](../../guides/scanpath-visualization/index.md#essentials-and-full)).
 
 1. [Set the figure's design](export-one-figure.md#1-choose-the-view) once.
-   Each exported trial uses that design, without a replay or a comparison partner.
+   Each exported trial uses that design, without a comparison partner.
 2. Open the :material/file_export: **Export** tab. Under **Export bundle** →
    **Trials to include**, choose **This trial**, **All filtered trials**,
    **All trials of one participant**, **All trials of one text** or
    **All trials, ignoring filters**.
-3. Under **Figures**, choose the formats and, under **Also include**, the tables and
-   their **Table format**. Check the **File path pattern**. To edit individual
+3. Under **Figures**, choose the formats. For a video of each trial's replay, choose
+   **MP4** or **GIF** under **Videos**. Under **Also include**, choose the tables and their
+   **Table format**. Check the **File path pattern**. To edit individual
    layers later, turn on **Layers as separate files**.
 4. Click **Build export**, download the bundle, and inspect one exported figure.
+
+The videos play with the **Playback settings** in **Plot controls**, such as the
+speed. Videos take much longer than figures, so the panel estimates the time before
+you start. [Videos of many trials](../../guides/exporting/index.md#videos-of-many-trials)
+has the details.
 
 For PNGs, turn on **Smaller PNG files** to reduce file size at the same resolution.
 This adds encoding time. Images over 16.8 megapixels use the standard encoding

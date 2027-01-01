@@ -1,4 +1,5 @@
-"""The code that writes an export bundle: many trials' figures in one ZIP.
+"""The code that writes an export bundle: many trials' figures and videos in one
+ZIP.
 
 `code_snippet` writes the code of the one figure on screen. This is its
 counterpart for **Export** → **Export bundle**, `api.bundle_code` and
@@ -58,6 +59,7 @@ _VALUE_FLAGS = {
     "title_pattern": "--title-pattern",
     "caption_pattern": "--caption-pattern",
     "dpi": "--dpi",
+    "video_scale": "--video-scale",
 }
 #: … those that switch something on, …
 _SWITCH_FLAGS = {
@@ -259,6 +261,8 @@ def _python(
     for name, value in state.call_arguments(explicit=explicit):
         lines.append(f"    {name}={cs.python_literal(value)},")
     lines += cs.python_option_lines(source, state, explicit=explicit)
+    if options.video_formats():
+        lines += cs.replay_only_python(state, explicit=explicit)
     lines.append(")")
     if source.note:
         lines = [*cs.comment_lines(source.note), "", *lines]
@@ -369,6 +373,8 @@ def _command(
     argv += cs.cli_option_args(
         source, replace(state, settings=figure), unsupported, explicit=explicit
     )
+    if options.video_formats():
+        argv += cs.replay_only_cli(state, unsupported, explicit=explicit)
     argv += ["-o", output]
     env = f"{_EXPERIMENTAL}=1" if options.include_analysis_family else ""
     command = cs.wrap_command(argv, env_prefix=env)
@@ -435,6 +441,8 @@ def _options_cli(
             argv += cs.id_argument(flag, str(getattr(options, name)))
     if options.width_mm is not None:
         argv += ["--width-mm", str(options.width_mm)]
+    if options.video_frame_cap is not None:
+        argv += ["--frame-cap", str(options.video_frame_cap)]
     if not options.include_plot_config:
         argv.append("--no-settings-file")
     argv += [flag for name, flag in _SWITCH_FLAGS.items() if getattr(options, name)]

@@ -258,6 +258,7 @@ def test_animation_adapts_frame_counts_then_reports_encoding_and_ready(monkeypat
         frame_indices,
         reading_times=None,
         progress_callback=None,
+        draw=None,
     ):
         progress_callback(1, 2)
         progress_callback(2, 2)

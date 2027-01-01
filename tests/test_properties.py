@@ -17,6 +17,7 @@ import io
 import itertools
 import json
 import math
+import shlex
 import typing
 import zipfile
 from contextlib import contextmanager
@@ -51,6 +52,7 @@ from scanpath_studio.dataio.data_fields import (
     Place,
     TableKind,
 )
+from scanpath_studio.dataio.rda import read_rda
 from scanpath_studio.dataio.readings import extract_trial
 from scanpath_studio.dataio.trial_filters import (
     Filter,
@@ -100,6 +102,7 @@ from scanpath_studio.ui import (
     trial_filters_ui,
     url_state,
 )
+from tests import rda_fixtures
 
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.
@@ -419,6 +422,36 @@ def test_compare_link_value_round_trips(participant, trial):
     colons and backslashes included."""
     value = url_state.compare_value(participant, trial)
     assert url_state.parse_compare_value(value) == (participant, trial)
+
+
+_SHARE_TEXT = st.text("abc 12:;/-=\\$#&%'\"<>|Ωאב", min_size=1, max_size=20)
+
+
+@settings(max_examples=40)
+@given(_SHARE_TEXT, _SHARE_TEXT, _SHARE_TEXT)
+@example("a:b\\", "A=B", 'O\'Brien & "friends" $x')
+def test_both_open_commands_preserve_compared_ids_and_label(participant, trial, label):
+    """A pair of IDs is escaped for Share, then for Python or the shell,
+    then for a URL. None of those steps should change either ID or the label."""
+    from scanpath_studio.figures.view_request import ViewRequest
+    from tests.test_app_link import _python_url, _query
+
+    shared = {
+        "compare": url_state.compare_value(participant, trial),
+        "cmp_b_label_pattern": label,
+    }
+    code = code_snippet.app_code(
+        "Sample data", ViewRequest(participant="p", trial="t"), shared=shared
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SCANPATH_STUDIO_PERSIST", "0")
+        python = _query(_python_url(code.python))
+        argv = shlex.split(code.cli.replace("\\\n", " "))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            cli.main([*argv[1:], "--print"])
+    assert _query(output.getvalue().strip()) == python
+    assert url_state.parse_compare_value(python["compare"]) == (participant, trial)
+    assert python["cmp_b_label_pattern"] == label
 
 
 _IDS = st.text(min_size=1, max_size=8)
@@ -4960,6 +4993,43 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     setup = read_setup_file(source)
     assert setup.saved(TableKind.FIXATIONS) == schema
     assert setup.saved(TableKind.WORDS) is None
+
+
+_RDA_TEXT = st.one_of(st.none(), st.text(max_size=8))
+_RDA_INT = st.one_of(st.just(rda_fixtures.NA_INT), st.integers(-(2**31) + 1, 2**31 - 1))
+_RDA_REAL = st.floats(allow_nan=False, width=64)
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    data=st.integers(1, 12).flatmap(
+        lambda n: st.tuples(
+            st.lists(_RDA_INT, min_size=n, max_size=n),
+            st.lists(_RDA_REAL, min_size=n, max_size=n),
+            st.lists(_RDA_TEXT, min_size=n, max_size=n),
+        )
+    ),
+    rows=st.sampled_from(["short", "altrep"]),
+)
+def test_an_r_data_frame_reads_back_value_for_value(tmp_path_factory, data, rows):
+    """Whatever a data frame holds, the reader gives back the same values."""
+    ints, reals, texts = data
+    path = rda_fixtures.frame_file(
+        tmp_path_factory.mktemp("rda"),
+        {
+            "i": rda_fixtures.int_col(ints),
+            "r": rda_fixtures.real_col(reals),
+            "s": rda_fixtures.str_col(texts),
+        },
+        rows=rows,
+    )
+    frame = read_rda(path)["df"]
+    assert len(frame) == len(ints)
+    assert [None if pd.isna(v) else int(v) for v in frame["i"]] == [
+        None if v == rda_fixtures.NA_INT else v for v in ints
+    ]
+    assert frame["r"].tolist() == reals
+    assert [None if pd.isna(v) else v for v in frame["s"]] == texts
 
 
 _HEX_COLORS = st.from_regex(r"#[0-9a-fA-F]{6}", fullmatch=True)

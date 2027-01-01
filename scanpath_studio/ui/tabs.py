@@ -112,6 +112,8 @@ from scanpath_studio.figures import chart_axes, overlay, replay_frames
 from scanpath_studio.figures.animation_export import (
     CHROME_INSTALL_HINT,
     EXPORT_FRAME_CAP,
+    RENDER_S_PER_FRAME,
+    RENDER_START_S,
     AnimationBudgetError,
     AnimationExportError,
     chrome_available,
@@ -159,9 +161,7 @@ from scanpath_studio.figures.figure_fields import parse as parse_field
 from scanpath_studio.figures.figure_mode import Mode
 from scanpath_studio.figures.figure_style import (
     COMPARE_SIDE_LETTERS,
-    DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_GAP_MS,
-    DEFAULT_GROW_START,
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_PALETTE,
@@ -212,6 +212,7 @@ from scanpath_studio.figures.plots import (
 )
 from scanpath_studio.figures.rail_settings import (
     build_figure_settings,
+    replay_settings,
     snippet_settings_at_api_defaults,
 )
 from scanpath_studio.figures.view_request import Comparison, ViewRequest
@@ -1897,12 +1898,6 @@ def _figure_download_data(
     )
 
 
-# Rough per-frame render cost (warm browser) + one-off browser cold start, for the
-# "~Ns to render" estimate. Approximate by design.
-_ANIM_RENDER_S_PER_FRAME = 0.18
-_ANIM_RENDER_COLD_START_S = 3.0
-
-
 def _animation_html(
     fig: go.Figure | dict[str, Any], *, self_contained: bool = False
 ) -> str:
@@ -1976,7 +1971,7 @@ def _render_clip_note(
     n_frames: int, *, clip_s: float, render_frames: int, fmt: str
 ) -> None:
     """The clip's frame count, length and render-time estimate."""
-    est_s = render_frames * _ANIM_RENDER_S_PER_FRAME + _ANIM_RENDER_COLD_START_S
+    est_s = render_frames * RENDER_S_PER_FRAME + RENDER_START_S
     note = f"{n_frames} frames · clip ≈ {clip_s:.1f}s · ~{est_s:.0f}s to render"
     if render_frames != n_frames:
         note += f" ({render_frames} frames rendered)"
@@ -6313,17 +6308,25 @@ def _build_compare_meta(
         "dataset": source.name if source is not None else None,
         "setup": setup_b,
         "canvas": canvas_b,
-        "text_id": _first_text_id(compare_words) if source is not None else None,
+        "text_id": (
+            _first_text_id(compare_words, compare_fix) if source is not None else None
+        ),
     }
 
 
-def _first_text_id(words: pd.DataFrame) -> str | None:
-    """The text id of a single-trial frame, for a trial A's combos can't answer for."""
-    col = text_column(words)
-    if col is None or words.empty:
-        return None
-    value = words[col].iloc[0]
-    return str(value) if pd.notna(value) else None
+def _first_text_id(*frames: pd.DataFrame) -> str | None:
+    """A single trial's text id, for a trial A's combos can't answer for.
+
+    The first of ``frames`` that has one gives it: a dataset without a words
+    table carries its text ids on the fixations."""
+    for frame in frames:
+        col = text_column(frame)
+        if col is None or frame.empty:
+            continue
+        value = frame[col].iloc[0]
+        if pd.notna(value):
+            return str(value)
+    return None
 
 
 # Default playback speed — real time, so the replay a user first sees runs at
@@ -7214,8 +7217,6 @@ def _plan_replay(
     each in its own style."""
     dual = fixations_b is not None and (not fixations_b.empty or raw_gaze_b is not None)
     extras = tuple(extras) if dual else ()
-    grid_step_ms = viz_settings.get("anim_grid_step_ms")
-    max_frames = viz_settings.get("anim_max_frames")
     # Read only where it places a fixation: any other replay's key and frames
     # don't change with it.
     replayed = (
@@ -7253,30 +7254,7 @@ def _plan_replay(
             else "Scanpath B"
         ),
         autoplay=viz_settings.get("anim_autoplay", True),
-        gaze_history=viz_settings.get("gaze_history", "current"),
-        gaze_trail_ms=viz_settings.get("gaze_trail_ms", 250),
-        gaze_hold=viz_settings.get("gaze_hold", False),
-        gaze_fade=viz_settings.get("gaze_fade", False),
-        highlight_current_word=bool(viz_settings.get("highlight_current_word")),
-        grow_fixations=bool(viz_settings.get("anim_grow_fixations")),
-        fade_fixations=bool(viz_settings.get("anim_fade_fixations")),
-        grow_start=float(viz_settings.get("anim_grow_start", DEFAULT_GROW_START)),
-        fade_opacity=float(viz_settings.get("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
-        trail_fixations=bool(viz_settings.get("trail_fixations")),
-        trail_length=int(viz_settings.get("trail_length", DEFAULT_TRAIL_LENGTH)),
-        gaze_spotlight=bool(viz_settings.get("gaze_spotlight")),
-        spotlight_size=float(
-            viz_settings.get("spotlight_size", DEFAULT_SPOTLIGHT_SIZE)
-        ),
-        spotlight_shade=float(
-            viz_settings.get("spotlight_shade", DEFAULT_SPOTLIGHT_SHADE)
-        ),
-        estimate_onsets=bool(viz_settings.get("estimate_onsets")),
-        fixation_gap_ms=int(
-            viz_settings.get("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)
-        ),
-        anim_grid_step_ms=grid_step_ms,
-        anim_max_frames=max_frames,
+        **replay_settings(viz_settings),
         # The co-animation wears the rail's per-scanpath styles, as the static
         # comparison does. Their filters are left behind: B's flags already
         # reach the replay as `fixation_flags_b`, and the replay has no
@@ -12560,6 +12538,7 @@ def _render_view_export(
                 settings.get("color_by"), whole.fixations
             ),
             stimulus_image_resolver=_reading_stimulus_image,
+            replay_settings=export_ui.bundle_replay_settings(viz_settings),
         )
 
     export_ui.render_bundle(

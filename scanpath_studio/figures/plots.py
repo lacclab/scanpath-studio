@@ -2289,12 +2289,14 @@ def _legend_extent(
     *,
     horizontal: bool,
     max_width: float | None = None,
+    row_gap: float = 0.0,
 ) -> tuple[float, float]:
     """A legend's estimated ``(width, height)`` in px, for reserving room.
 
     A row wider than ``max_width`` wraps as Plotly wraps it: every entry then
     takes the widest entry's width, so the row becomes a grid of as many of
-    those cells as fit, and the legend is as tall as its rows."""
+    those cells as fit, and the legend is as tall as its rows, ``row_gap``
+    apart."""
     row = max(font_px * 1.3, 20.0) + 4.0
     widths = [40.0 + 0.6 * font_px * len(str(n)) for n in names] or [0.0]
     if not horizontal:
@@ -2304,7 +2306,7 @@ def _legend_extent(
     cell = max(widths)
     per_row = max(1, min(len(widths), int((max_width - 10.0) // cell)))
     rows = math.ceil(len(widths) / per_row)
-    return per_row * cell + 10.0, rows * row + 10.0
+    return per_row * cell + 10.0, rows * row + (rows - 1) * row_gap + 10.0
 
 
 def _placed_legend_extent(
@@ -2628,6 +2630,11 @@ def _default_legend_entries(fig: go.Figure) -> list[Any]:
     return [title, *names] if title and names else names
 
 
+#: What Plotly puts between the rows of a legend whose entries are groups of
+#: their own, as the default legend's readings are (its ``tracegroupgap``).
+_LEGEND_GROUP_GAP_PX = 10.0
+
+
 def _default_legend_height(fig: go.Figure) -> float:
     """The default legend's height above the plot (0 once it is empty), so a
     legend moved above the plot sits beyond it rather than over it. A row too
@@ -2637,10 +2644,14 @@ def _default_legend_height(fig: go.Figure) -> float:
         return 0.0
     legend_font = fig.layout.legend.font.size if fig.layout.legend.font else None
     font_px = float(legend_font or (fig.layout.font and fig.layout.font.size) or 12)
-    w, h = _legend_extent(names, font_px, horizontal=True)
     plot_w, _plot_h, _margin = _plot_px(fig)
-    rows = max(1, math.ceil(w / plot_w))
-    return h + (rows - 1) * (h - 10.0)
+    return _legend_extent(
+        names,
+        font_px,
+        horizontal=True,
+        max_width=plot_w,
+        row_gap=_LEGEND_GROUP_GAP_PX,
+    )[1]
 
 
 #: The ``name`` of a split comparison's panel titles ("A · …" / "B · …").
@@ -2818,14 +2829,14 @@ def _moved_legend_names(
 def _settle_default_legend(fig: go.Figure) -> tuple[float, float]:
     """Lower the default legend onto the top of the content and size the top
     band for it; return ``(inset, default legend height)``."""
-    # The legends above the plot stand on the top of what is drawn — the text,
-    # the boxes, the fixations — rather than on the plot's edge, which can sit
-    # well above it. The default legend is lowered onto that line, and its
-    # strip above the plot (exactly that reserve on the single-trial figures
-    # and the Compare overlay; a title is added later, in a band of its own)
-    # fits the part that extends above the plot, including wrapped rows. On the side-by-side and
-    # stacked layouts it holds the panels' names and, above them, the default
-    # legend while it has entries.
+    # The legends above the plot stand on the top of what is drawn — the text, the
+    # boxes, the fixations — rather than on the plot's edge, which can sit well above
+    # it. The default legend is lowered onto that line, and its strip above the plot
+    # (exactly that reserve on the single-trial figures, the readings overlay and the
+    # Compare overlay; a title is added later, in a band of its own) fits the part that
+    # extends above the plot, including wrapped rows. On the side-by-side and stacked
+    # layouts it holds the panels' names and, above them, the default legend while it
+    # has entries.
     _plot_w, plot_h, margin = _plot_px(fig)
     inset = _content_top_inset(fig)
     default_h = _default_legend_height(fig)
@@ -11913,6 +11924,8 @@ def make_readings_overlay_figure(
         show_raw_gaze=False,
         color_by_line=False,
         color_by=None,
+        # The legends are placed once, when the readings are on the figure.
+        legend_layout=None,
     )
     fig = make_scanpath_figure(words, pooled, settings=base)
     numeric_color = (
@@ -11989,6 +12002,10 @@ def make_readings_overlay_figure(
                 margin=dict(r=layout.margin.r + _COLORBAR_RESERVE_PX),
             )
     _arrange_colorbars(fig)
+    if fields == ("x", "y"):
+        # A strip of its own for the readings' legend, sized below: Plotly would
+        # otherwise take the room from the plot, whose text keeps its size.
+        _grow(fig, "t", _LEGEND_RESERVE_PX - float(fig.layout.margin.t or 0))
     # Placed as Compare places its A/B legend, clear of the figure's toolbar.
     apply_legend_layout(
         fig,

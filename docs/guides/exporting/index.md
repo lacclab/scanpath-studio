@@ -13,7 +13,7 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 | Save the figure or replay on screen | :material/file_export: **Export** → **Current figure** |
 | Prepare a figure for a paper or slide | :material/file_export: **Export** → **Prepare figure for export** |
 | Reopen a figure you saved | :material/file_export: **Export** → **Saved figures** |
-| Export many trials and their tables | :material/file_export: **Export** → **Export bundle** |
+| Export many trials' figures, replay videos and tables | :material/file_export: **Export** → **Export bundle** |
 | Get the code that exports many trials | :material/file_export: **Export** → **Export bundle** → **Code for this bundle** |
 | Share a view or copy its code | :material/share: **Share** → **Link** or **Code** |
 | Reuse the figure settings | :material/palette: **My presets**, or :material/share: **Share** → **Settings file** |
@@ -99,13 +99,17 @@ save each layer to a separate file with `save_figure_layers` or
 `render --separable-layers`. In the app's export bundle, this is
 **Layers as separate files**.
 
-To open the app on the view instead, choose **Open it in the app** under
-**Code**. The command starts the app if it isn't running, and the Python code
-opens the view in an app that is. Change the participant and trial to go
-through readings from a script. The compact code lists the settings you
-changed, and **Show every option** sets the others too. The code opens a dataset by
-name, so an imported dataset has to be in the app's list. A comparison opens as
-scanpath A alone; share it as a **Link** instead. See
+Choose **Code** → **Open it in the app** to reopen the same view as
+**Share** → **Link**. A comparison keeps the readings, screens, labels and
+layout that the link carries, along with the title, caption and font.
+The command starts the app if needed. The Python code opens the view in a
+running app.
+
+Edit the participant and trial to step through readings from a script.
+The compact code uses the link's version of the default settings.
+**Show every option** lists those settings individually. Both versions
+need the same data. For an imported dataset, send the files and the setup
+file from **Edit dataset** so the recipient can add it to their app. See
 [`app_link`][scanpath_studio.api.app_link] and [`open`](../../cli.md#open).
 
 ## Batch export { #batch-pattern }
@@ -124,8 +128,8 @@ When you export all screens, rows with no Screen ID are included once in the
 trial’s tables. Selecting specific screens includes only rows assigned to those
 screens. A screen with raw gaze alone has its own sample table.
 
-If a figure fails, the download includes the files that succeeded. With the same data
-and settings still open, choose **Retry failed figure files**. The app retries each
+If a figure or video fails, the download includes the files that succeeded. With the same data
+and settings still open, choose **Retry failed files**. The app retries each
 missing format or layer and keeps the successful files. If it could not split a figure
 into layers, it tries that step again. Check `index.csv` for any files that still failed.
 Stopping a retry leaves the previous download available.
@@ -134,6 +138,33 @@ CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set
 the working directory to the extracted bundle and run `source("read_csv.R")`
 with the jsonlite package installed. The example preserves reader IDs such as
 `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
+
+### Videos of many trials { #videos-of-many-trials }
+
+Under **Export bundle** → **Videos**, choose **MP4**, **GIF** or both to add a video of
+each trial's replay, `replay.mp4` or `replay.gif`, beside its figures. A trial with
+several screens gets one video per screen; use **Screens** to export only some of them.
+To export videos alone, clear the formats under **Figures**.
+
+The videos play with the **Playback settings** in **Plot controls**: the speed, the
+trail, the spotlight and the frame timing. Turn on **Playback** to change them.
+**Resolution** and **Frame cap** work as they do for
+[one replay](#replays-as-gif-or-mp4). Creating videos requires Chrome, Chromium or Edge.
+
+Each frame is drawn separately, so videos take much longer than figures. The panel
+estimates the time before you start and counts frames while it works. For a quicker
+export, choose fewer trials or a coarser **Smoothness**.
+On a server that other people can reach, such as the web application, the videos of one
+export can take at most about 15 minutes by that estimate.
+
+A trial that can't be replayed has no video, and `index.csv` gives the reason. A trial
+without recorded start times is replayed at estimated ones only if you chose **Replay
+with estimated times** for the replay on screen; `index.csv` then says so.
+
+From Python, set `include_mp4` or `include_gif` in `ExportOptions` and pass the
+playback options to `export_bundle`. From the CLI, add `mp4` or `gif` to
+`export --formats`. Both draw every frame unless you set `video_frame_cap` or
+`--frame-cap`.
 
 ### Code for a bundle { #code-for-a-bundle }
 

@@ -8,6 +8,7 @@ so the equal-aspect plot region — and the true-to-scale text — keeps its siz
 
 from __future__ import annotations
 
+import math
 from types import SimpleNamespace
 
 import pandas as pd
@@ -1144,3 +1145,74 @@ def test_limits_above_everything_drawn_keep_the_legend_on_the_figure():
     )
     assert plots._content_top_inset(fig) == 0
     assert fig.layout.legend.y >= 1
+
+
+def _overlay_on_a_strip_of_text(
+    readings: int, **extra: object
+) -> tuple[go.Figure, go.Figure]:
+    """``readings`` readings overlaid on two lines of text, cropped to them, and
+    the first of them alone, whose legend is empty."""
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2, 3, 4],
+            "text": ["one", "two", "three", "four"],
+            "x": [400, 1300, 400, 1300],
+            "y": [180, 180, 280, 280],
+            "width": 600,
+            "height": 80,
+            "is_in_aspan": [False, True, False, False],
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "order_in_trial": [1, 2, 3],
+            "duration_ms": 200,
+            "x": [500.0, 1500.0, 700.0],
+            "y": [150.0, 200.0, 300.0],
+        }
+    )
+    options = {
+        "canvas_width": 2560,
+        "canvas_height": 1440,
+        "base_font_size": 16,
+        "x_range": (334, 2188),
+        "y_range": (130, 395),
+        **extra,
+    }
+    named = [(f"participant {n:02d} · trial", fixations) for n in range(readings)]
+    return (
+        plots.make_readings_overlay_figure(words, named, **options),
+        plots.make_scanpath_figure(words, fixations, **options),
+    )
+
+
+@pytest.mark.parametrize("readings", [2, 5, 7, 13])
+def test_the_readings_overlay_keeps_its_plot_size_on_a_strip_of_text(readings):
+    """The legend stands in room of its own above a crop with none to spare.
+    Without it Plotly shrinks the plot, and the text, sized in pixels, outgrows
+    its boxes."""
+    overlay, alone = _overlay_on_a_strip_of_text(readings)
+    plot_w, plot_h, margin = plots._plot_px(overlay)
+    assert (plot_w, plot_h) == pytest.approx(plots._plot_px(alone)[:2])
+    names = [f"participant {n:02d} · trial" for n in range(readings)]
+    cell = 40 + 0.6 * 16 * len(names[0])
+    rows = math.ceil(readings / (plot_w // cell))
+    # Plotly draws a row as a line of text with 3 px around it, and keeps rows
+    # whose entries are groups of their own 10 px apart.
+    legend_bottom = (overlay.layout.legend.y - 1.0) * plot_h
+    assert margin["t"] >= legend_bottom + rows * (16 * 1.3 + 3) + (rows - 1) * 10
+
+
+def test_the_readings_overlay_places_the_highlight_note_once():
+    """The base trial's figure leaves the note where it is drawn, so moving it
+    beside the plot takes its room from the margin a single time."""
+    marked = {
+        "highlight_column": "is_in_aspan",
+        "legend_layout": {"highlight": {"position": "right-outside"}},
+    }
+    overlay, alone = _overlay_on_a_strip_of_text(2, **marked)
+    assert plots._plot_px(overlay)[2]["r"] == plots._plot_px(alone)[2]["r"]

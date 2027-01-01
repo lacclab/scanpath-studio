@@ -11,7 +11,7 @@ and manage saved work without opening the app:
 | --- | --- |
 | [`scanpath-studio`](#launch-the-app), `run` | Launch the app |
 | [`render`](#render) | Write one trial's scanpath, heatmap or replay to a file |
-| [`export`](#export) | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
+| [`export`](#export) | Write many trials' figures, replay videos and tables to one ZIP, as the app's Export bundle |
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
 | [`recipe`](#recipe) | Recreate a Corpus Analysis table and its chart from its saved recipe |
@@ -109,12 +109,14 @@ scanpath-studio render --authoring readings.json -p P02 -t authored-2 -o second.
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \
   --onestop-regime ordinary --onestop-part Paragraph --list-trials
+scanpath-studio render --meco ./meco --meco-release l2_wave2 --list-trials
 
 ```
 
 The Python API loads the same datasets with
-[`load_potec`][scanpath_studio.dataio.potec.load_potec] and
-[`load_onestop`][scanpath_studio.dataio.onestop.load_onestop].
+[`load_potec`][scanpath_studio.dataio.potec.load_potec],
+[`load_onestop`][scanpath_studio.dataio.onestop.load_onestop] and
+[`load_meco`][scanpath_studio.dataio.meco.load_meco].
 
 ### Common tasks
 
@@ -358,7 +360,7 @@ print(cli_reference("render", heading="###"))
 
 ## export
 
-`export` writes many trials' figures and tables into one ZIP: the bundle the
+`export` writes many trials' figures, replay videos and tables into one ZIP: the bundle the
 app's :material/file_export: **Export** → **Export bundle** builds from the same
 choices, with an `index.csv` of every file, a `README.md` and the citation. In
 Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
@@ -371,14 +373,18 @@ scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --heatmap
 scanpath-studio export --sample -o two.zip --formats html \
   --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
+scanpath-studio export --sample -o videos.zip --formats mp4 \
+  -p l7_183 --screens Paragraph --playback-speed 2 --frame-cap 250
 ```
 
 Every trial goes in unless `-p` (one participant's trials), `-p` with `-t`
 (one trial), `--text` (one text's readings) or `--trials` (the ones you list,
 as `PARTICIPANT:TRIAL`) narrows it. The figures take the
-figure flags [`render`](#render-flags) takes, spelled the same. HTML figures
-need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
-figure that fails is listed in `index.csv`, the rest of the bundle is written,
+figure flags [`render`](#render-flags) takes, spelled the same. With `mp4` or `gif`
+in `--formats`, each trial's replay is written as a video, and the flags of an
+`--animate` replay apply to it. HTML figures
+need nothing else; PNG, SVG, PDF, TIFF and videos need Chrome, Chromium or Edge. A
+file that fails is listed in `index.csv`, the rest of the bundle is written,
 and the command exits with an error that names it.
 
 In the app, **Code for this bundle** in the Export bundle panel shows the
@@ -590,7 +596,7 @@ print(cli_reference("remove"))
 ## open
 
 `open` opens the app on a dataset you added, or one the app has itself (the
-sample data, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at a reading, with the figure set
 by the same flags [`render`](#render-flags) takes. If the app is running on this
 computer, the link opens in your browser. Otherwise `open` starts the app and
 opens the link once it is up. `--print` prints the link instead.
@@ -600,18 +606,28 @@ scanpath-studio open "Pilot 3" -p p07 -t t12
 scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --print
 ```
 
-:material/share: **Share** → **Code** → **Open it in the app** writes this command
-for the view on screen, and names anything it leaves out. The link is the one
-**Share** → **Link** writes for the same reading and figure settings.
-Settings it leaves out keep the values the app has. It names the dataset, so a
-dataset you added opens only where it was added. A link carries no file: `render`'s
-input, output and `--stimulus-image` flags are refused, and
-`--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the
+:material/share: **Share** → **Code** → **Open it in the app** writes a command
+that opens the same view as **Share** → **Link**. It uses `--link-param` for
+settings such as a second reading or a title pattern. Repeat the flag for
+each setting, using plain text without URL encoding.
+
+```bash
+scanpath-studio open "Pilot 3" -p p07 -t t12 --link-param compare=p08:t12 --link-param layout=Overlay
+```
+
+The generated command includes the link's version of the default settings.
+When you write a command without that version, omitted settings keep the
+values the app has. An imported dataset must already be in the app's list.
+A link carries no files. `open` refuses `render`'s input, output and
+`--stimulus-image` flags. `--show-stimulus-image` draws the dataset's own pages.
+
+To find readings by a shared field, `--match FIELD` opens the
 **Comparisons** tab on that match field, in Full: a column as the dataset names
 it, or `same_text` / `same_participant` (offered when the dataset maps a Text
 ID); `--match-view overlay` opens it
 with every match on one figure, and `--match-columns 3` lays the grid out three
-panels to a row. `--trial-summary-fields participant_id,@fixation_count` picks the
+panels to a row, and `--match-selected` draws the selected trial as its first
+panel. `--trial-summary-fields participant_id,@fixation_count` picks the
 trial summary's fields, in order (`--trial-summary-fields-json '[]'` hides it).
 In Python, use
 [`app_link`][scanpath_studio.api.app_link].

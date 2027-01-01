@@ -74,6 +74,20 @@ def test_each_word_box_is_its_own_row_even_when_the_word_repeats():
     assert boxes[2] is None
 
 
+def test_the_line_is_the_one_drawn_when_the_data_has_no_line_numbers():
+    words = _words().assign(y=[20.0, 90.0, 90.0])
+    assert set(words["line_idx"]) == {1}
+    assert list(data_panel.aoi_table(words)["Line"]) == [1, 2, 2]
+    unplaced = data_panel.aoi_table(words.assign(y=[20.0, 90.0, float("nan")]))
+    assert list(unplaced["Line"][:2]) == [1, 2]
+    assert pd.isna(unplaced["Line"][2])
+
+
+def test_recorded_line_numbers_are_shown_as_they_are():
+    words = _words().assign(y=[20.0, 90.0, 90.0], line_idx=[11, 12, 12])
+    assert list(data_panel.aoi_table(words)["Line"]) == [11, 12, 12]
+
+
 def test_empty_readings_give_empty_tables():
     assert data_panel.fixation_table(pd.DataFrame(), _words()).empty
     assert data_panel.aoi_table(pd.DataFrame()).empty

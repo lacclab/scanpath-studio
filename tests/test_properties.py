@@ -17,6 +17,7 @@ import io
 import itertools
 import json
 import math
+import shlex
 import typing
 import zipfile
 from contextlib import contextmanager
@@ -421,6 +422,36 @@ def test_compare_link_value_round_trips(participant, trial):
     colons and backslashes included."""
     value = url_state.compare_value(participant, trial)
     assert url_state.parse_compare_value(value) == (participant, trial)
+
+
+_SHARE_TEXT = st.text("abc 12:;/-=\\$#&%'\"<>|Ωאב", min_size=1, max_size=20)
+
+
+@settings(max_examples=40)
+@given(_SHARE_TEXT, _SHARE_TEXT, _SHARE_TEXT)
+@example("a:b\\", "A=B", 'O\'Brien & "friends" $x')
+def test_both_open_commands_preserve_compared_ids_and_label(participant, trial, label):
+    """A pair of IDs is escaped for Share, then for Python or the shell,
+    then for a URL. None of those steps should change either ID or the label."""
+    from scanpath_studio.figures.view_request import ViewRequest
+    from tests.test_app_link import _python_url, _query
+
+    shared = {
+        "compare": url_state.compare_value(participant, trial),
+        "cmp_b_label_pattern": label,
+    }
+    code = code_snippet.app_code(
+        "Sample data", ViewRequest(participant="p", trial="t"), shared=shared
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SCANPATH_STUDIO_PERSIST", "0")
+        python = _query(_python_url(code.python))
+        argv = shlex.split(code.cli.replace("\\\n", " "))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            cli.main([*argv[1:], "--print"])
+    assert _query(output.getvalue().strip()) == python
+    assert url_state.parse_compare_value(python["compare"]) == (participant, trial)
+    assert python["cmp_b_label_pattern"] == label
 
 
 _IDS = st.text(min_size=1, max_size=8)

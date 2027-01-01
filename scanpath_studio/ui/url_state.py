@@ -102,7 +102,7 @@ from ..figures.figure_style import (
     background_state,
     default_word_hover_fields,
 )
-from ..figures.link_defaults import latest_version, link_version, shorten
+from ..figures.link_defaults import expand, latest_version, link_version, shorten
 from ..figures.presets import palette_state
 from ..figures.settings_document import (
     LAYER_STATE_KEYS,
@@ -3987,7 +3987,7 @@ def _snippet_save_kwargs() -> dict[str, Any]:
     )
 
 
-def _render_code_snippet_body(data_choice: str) -> None:
+def _render_code_snippet_body(data_choice: str, *, visible: bool = True) -> None:
     """Render Share → Code: the code that rebuilds the figure on screen, or the
     code that opens the app on it.
 
@@ -4012,7 +4012,9 @@ def _render_code_snippet_body(data_choice: str) -> None:
         label_visibility="collapsed",
     )
     if purpose == SNIPPET_APP:
-        _render_app_code(data_choice, state)
+        # Only the open subtab should hash uploaded tables for the link.
+        if visible:
+            _render_app_code(data_choice, state)
     else:
         _render_figure_code(data_choice, state)
 
@@ -4192,135 +4194,62 @@ def _app_code_page(*, explicit: bool) -> dict[str, object]:
     return page
 
 
-#: What a Share link carries and the code that opens the app can't: how the
-#: note names it, and the settings it stands for. `tests/test_app_link.py` holds
-#: every link setting to be here, a keyword of the code, or page chrome.
-APP_CODE_LEFT_OUT: dict[str, tuple[str, ...]] = {
-    "the title": ("global_show_title", "global_title_pattern"),
-    "the caption": ("global_show_caption", "global_caption_pattern"),
-    "the font": (
-        "global_font_family",
-        "global_base_font_size",
-        "global_use_stimulus_font_pt",
-        "global_stimulus_font_pt",
-    ),
-    "the screen setup": (
-        "global_canvas_width",
-        "global_canvas_height",
-        "global_monitor_width_mm",
-        "global_viewing_distance_mm",
-        "global_display_dpi",
-    ),
-    "the stimulus image's alignment": (
-        "global_stimulus_image_offset_x",
-        "global_stimulus_image_offset_y",
-        "global_stimulus_image_scale",
-    ),
-    "the drift correction": ("global_drift_correction", "global_drift_connectors"),
-    "the preprocessing": (
-        "global_preproc_enabled",
-        "global_preproc_blink_adjacent",
-        "global_preproc_short_policy",
-        "global_preproc_short_threshold_ms",
-        "global_preproc_merge_distance_chars",
-    ),
-    "the fixation range kept across trials": (SINGLE_FIX_RANGE_ALL_TRIALS,),
-    "the export size": tuple(EXPORT_PARAMS.values()),
-}
-
-
-def _app_code_left_out(data_choice: str, state: ViewRequest) -> list[str]:
-    """The names of what this view has and the code leaves out."""
-    ss = st.session_state
-    defaults = {**fresh_settings(), **_link_defaults(data_choice)}
-
-    def changed(what: str) -> bool:
-        return any(
-            key in ss and key in defaults and not _same_setting(ss[key], defaults[key])
-            for key in APP_CODE_LEFT_OUT[what]
-        )
-
-    used = {
-        "the title": bool(state.title),
-        "the caption": bool(state.caption),
-        "the font": bool(state.font_family and state.non_default_font)
-        or state.base_font_size != 16,
-        # A dataset the user added keeps its own setup, which opens with it.
-        "the screen setup": data_choice not in (ss.get("_datasets") or {})
-        and changed("the screen setup"),
-        "the stimulus image's alignment": changed("the stimulus image's alignment"),
-        "the drift correction": bool(state.drift_correction),
-        "the preprocessing": preprocessing_enabled()
-        and bool(ss.get("global_preproc_enabled")),
-        "the fixation range kept across trials": bool(
-            ss.get(SINGLE_FIX_RANGE_ALL_TRIALS)
-        ),
-        "the export size": bool(ss.get(EXPORT_PARAMS["export_width"])),
-    }
-    left_out = ["the compared scanpaths"] if state.mode.compares else []
-    return left_out + [what for what in APP_CODE_LEFT_OUT if used[what]]
-
-
-def _app_code_caveats(data_choice: str, name: str, state: ViewRequest) -> list[str]:
-    """What the code that opens the app needs or leaves out."""
-    notes = []
-    if data_choice in (st.session_state.get("_datasets") or {}):
-        notes.append(
-            f"The code opens **{md_literal(name)}** by name, so the app it opens "
-            "needs a dataset of that name in its list."
-        )
-    if left_out := _app_code_left_out(data_choice, state):
-        *others, last = left_out
-        listed = f"{', '.join(others)} and {last}" if others else last
-        notes.append(
-            f"The code leaves out {listed}. To open the view with "
-            "everything, share it as a **Link**."
-        )
-    return notes
-
-
 def _render_app_code(data_choice: str, state: ViewRequest) -> None:
-    """The code that opens the app on this reading with these settings."""
+    """Open the Share link with editable Python arguments and CLI flags."""
     st.markdown(
-        "**Open this view from code.** Run it in a notebook, a script or a "
-        "terminal to open Scanpath Studio on this trial with your visualization "
-        "settings."
+        "**Open this view from code.** The code opens the same view as "
+        "**Share → Link**. You can edit the reading and settings before running it."
     )
     name = _app_code_name(data_choice)
     if name is None:
         st.caption("Save this drawing as a dataset to open it from code.")
         return
     python, explicit = snippet_controls(
-        "The compact code lists the settings you changed. The app keeps its last "
-        "value for any other. Select this to set the others too."
+        "The compact code uses the same defaults as the shared link. "
+        "Select this to list those settings individually."
     )
+    query, caveats = share_link_query(data_choice)
+    params = dict(parse_qsl(query, keep_blank_values=True))
+    # Use the reading on the link, even while the plotted figure stands
+    # in for a replay or a different screen is selected.
     code = app_code(
         name,
         replace(
             state,
-            # As the link: a replay that is asked for, also while the still
-            # figure stands in for it.
+            participant=params.get("participant", ""),
+            trial=params.get("trial_id", ""),
+            screen=params.get("screen"),
             mode=Mode.from_flags(
-                animate=bool(st.session_state.get(SINGLE_ANIMATE)),
-                compare=state.mode.compares,
+                animate=params.get("tab") == "animation",
+                compare=COMPARE_PARAM in params,
             ),
             settings=_app_code_options(explicit=explicit),
         ),
         _app_code_page(explicit=explicit),
+        shared=expand(params) if explicit else params,
     )
     st.session_state["_app_code_current"] = code
-    for note in _app_code_caveats(data_choice, name, state):
+    if PARAM_DATASET in params:
+        st.caption(f"The app needs **{md_literal(name)}** in its dataset list.")
+    for note in caveats:
         st.caption(f"{ICONS['warning']} " + note)
+    if st.session_state.get("_stimulus_image_upload_uri") and st.session_state.get(
+        "global_show_stimulus_image"
+    ):
+        st.caption(
+            f"{ICONS['warning']} Upload the same stimulus image after opening "
+            "the view. The code carries its alignment only."
+        )
+    if state.drift_correction or (
+        preprocessing_enabled() and st.session_state.get("global_preproc_enabled")
+    ):
+        st.caption(
+            f"{ICONS['warning']} The receiving app needs experimental features "
+            "enabled to apply drift correction or preprocessing."
+        )
     if python:
         st.code(f"# {INSTALL_COMMAND}\n{code.python}", language="python")
     else:
-        if code.cli_unsupported:
-            st.caption(
-                f"{ICONS['warning']} `open` has no flag for the current value of "
-                + ", ".join(f"`{name}`" for name in code.cli_unsupported)
-                + f". The {ICONS['python']} Python code sets "
-                + ("them." if len(code.cli_unsupported) > 1 else "it.")
-            )
         st.caption("The command starts the app if it isn't running.")
         st.code(f"{INSTALL_COMMAND}\n\n{code.cli}", language="bash")
 
@@ -4380,6 +4309,10 @@ def render_share_body(
         and not _selected_corpus(data_choice)[0]
         and not stored.get("authoring")
         and data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES)
+        and not (
+            choice == SHARE_CODE
+            and st.session_state.get(SNIPPET_PURPOSE_KEY) == SNIPPET_APP
+        )
     ):
         st.caption(
             {
@@ -4393,7 +4326,7 @@ def render_share_body(
     if visible:
         render_include_selection()
     if choice == SHARE_CODE:
-        _render_code_snippet_body(data_choice)
+        _render_code_snippet_body(data_choice, visible=visible)
         return
     if choice == SHARE_FILE:
         if not visible:

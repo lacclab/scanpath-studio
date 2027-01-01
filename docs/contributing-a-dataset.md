@@ -27,26 +27,23 @@ shape before you write code. The generic loader often handles it already.
 
 ## Where the data lives
 
-No corpus-sized data goes into the installed package. A corpus is **downloaded
-on demand** into a folder the user picks, which may already hold its files. To
-the user it is one row in the Dataset library and one `load_*` function.
+Keep the files outside the package. A corpus can download from its own host
+on first use or read files the user obtained separately. Either way, the user
+chooses a folder and opens the dataset from the Dataset library.
 
-## The three files you touch
+## Two source files { #the-three-files-you-touch }
 
-1. **`scanpath_studio/dataio/<corpus>.py`**, a new file with the corpus' loader and its
-   description, a `PublicCorpus`.
-2. **`dataio/corpora.py`**: add it to `CORPORA`.
-3. **`__init__.py`**: export `load_<corpus>`, in `__all__` and
-   `_DATASET_EXPORTS`.
+1. In **`scanpath_studio/dataio/<key>.py`**, define the loader
+   `load_<key>` and a `PublicCorpus` named after the key in uppercase.
+   MECO uses `meco.py`, `load_meco` and `MECO`.
+2. In **`scanpath_studio/dataio/corpus_keys.py`**, add the module name
+   (for example, `"meco"`) to `PUBLIC_CORPUS_KEYS` in library order.
 
-Every surface reads the `PublicCorpus`: the Dataset library and its Download
-button, share links, `render --<corpus>`, the code snippets, Compare,
-annotations, citations and the
-[Public datasets](guides/loading-data/public-datasets.md) page. None of them
-needs an edit, and `tests/test_corpora.py` checks every corpus in the list on
-each. Beside these you add the corpus' own test file, its block in
-[`docs/api.md`](api.md), the module's line in the `AGENTS.md` map and a
-changelog entry.
+The same entry supplies the Python export, the [API reference](api.md),
+the [public datasets table](guides/loading-data/public-datasets.md), the
+Dataset library, Share, `render --<key>`, Compare, annotations and citations.
+Add tests for the loader, review the registry snapshot and write a changelog
+entry. The shared tests already exercise every registered corpus.
 
 ## The loader
 
@@ -114,8 +111,22 @@ Without the row, the column is gone by the first plot, with no error.
 **4. A presence check**, `<corpus>_present(root)`. It only checks that paths
 exist and reads no files, so the app can show found or missing before any slow
 load. Make it **strict**. A lenient check passes a partial tree that then fails
-during the load. A strict one lets the app offer the Download button that fixes
-it.
+during the load. A strict one lets the app tell the user which files to supply.
+
+### Files obtained by the user
+
+When users must obtain permission or sign in to the corpus host, set
+`downloads=lambda _options: False` on the `PublicCorpus`. Provide the host's
+`link`, explain where to point **Data directory** in `folder_help`, and
+describe the required files in `expected_files`. The library shows **Needs
+setup** until those files are present. The app leaves the files in place
+and offers no download or deletion. Omit the loader's `download` keyword
+and skip steps 5 and 6.
+
+For a corpus with both kinds of access, make `downloads` a function of
+the dataset's options. Test both paths, including a missing folder.
+
+### Files downloaded by the app
 
 **5. The files**, `<corpus>_files(root)`: every file the corpus keeps in the
 folder. The app shows their size and deletes them when the user removes the
@@ -287,8 +298,8 @@ the whole release only. The regimes keep `?source=` tokens of their own
 
 ## Submitting it
 
-Send one pull request with all of it: the corpus' module, its line in
-`corpora.py`, the export, any optional-field rows in `data.py`, and the tests. In the PR description state the
+Send the module, its entry in `corpus_keys.py`, the tests and the reviewed
+snapshot in one pull request. In the PR description state the
 corpus' **license**, a **citation**, its **public URL**, and its **on-disk
 size**.
 

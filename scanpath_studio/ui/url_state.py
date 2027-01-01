@@ -3852,7 +3852,9 @@ def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
             label=label,
             options={
                 "root": _corpus_root(
-                    f"{corpus.folder_prefix}_dir", corpus.folder, downloadable=True
+                    f"{corpus.folder_prefix}_dir",
+                    corpus.folder,
+                    downloadable=corpus.downloads(dataset.options),
                 ),
                 **dataset.options,
             },

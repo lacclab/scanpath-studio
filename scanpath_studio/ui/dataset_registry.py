@@ -127,6 +127,13 @@ def download_target(default_dir: str) -> str:
     return str(download_folder().joinpath(*rel.parts[1:]))
 
 
+def _corpus_default_dir(corpus: PublicCorpus, dataset: PublicDataset) -> str:
+    """Only files the app can fetch follow changes to the Download folder."""
+    if corpus.downloads(dataset.options):
+        return download_target(corpus.folder)
+    return corpus.folder
+
+
 # The corpus **Data directory** box takes a free-text path from the browser,
 # stats it, reports the result back into the page, and — via ⬇ Download —
 # writes into it. On a local run that's just a file picker. On anything another
@@ -316,9 +323,7 @@ def _dataset_dir_input(
     # isn't rendered at all — the location comes from the server's environment.
     if not local_filesystem_enabled():
         configured = _dataset_folder(key_prefix, default_dir)
-        cfg.caption(
-            f"Reading from the server's configured data location: `{configured}`"
-        )
+        cfg.caption("Reading from the server's configured data location.")
         with cfg.expander("Expected files", expanded=False):
             st.markdown(structure_md)
         return configured
@@ -393,17 +398,17 @@ def _dataset_folder(key_prefix: str, default_dir: str) -> str:
     return resolve_data_dir(typed)
 
 
-def _corpus_folder_of(corpus: PublicCorpus) -> str:
-    """The folder ``corpus`` is in, which its datasets share."""
-    return _dataset_folder(corpus.folder_prefix, download_target(corpus.folder))
+def _corpus_folder_of(corpus: PublicCorpus, dataset: PublicDataset) -> str:
+    """The folder the dataset's loader would look in."""
+    return _dataset_folder(corpus.folder_prefix, _corpus_default_dir(corpus, dataset))
 
 
 def _files_present(corpus: PublicCorpus, dataset: PublicDataset) -> bool:
-    return corpus.present(_corpus_folder_of(corpus), dataset)
+    return corpus.present(_corpus_folder_of(corpus, dataset), dataset)
 
 
 def _download_files(corpus: PublicCorpus, dataset: PublicDataset) -> list[Path]:
-    return corpus.files(_corpus_folder_of(corpus), dataset)
+    return corpus.files(_corpus_folder_of(corpus, dataset), dataset)
 
 
 # Session slot describing a data source the user selected but that
@@ -570,7 +575,8 @@ class _CorpusAccess(TypedDict, total=False):
 
     root: Required[str]
     present: Required[bool]
-    download: Required[Callable[[str], object]]
+    download: Required[Callable[[str], object] | None]
+    link: str
     size_hint: str
     key_prefix: str
     label: str
@@ -579,12 +585,11 @@ class _CorpusAccess(TypedDict, total=False):
 def _dataset_access_status(
     cfg: DeltaGenerator, **access: Unpack[_CorpusAccess]
 ) -> bool:
-    """Found / missing status + a **Download** button.
+    """Found / missing status and, where available, a **Download** button.
 
     Returns ``True`` when the corpus is present on disk (ready to load). When
-    it's missing, renders a Download button that fetches the files with
-    ``download`` then reruns — the next run loads from disk with no
-    re-download, and an already-downloaded corpus never re-checks the network.
+    it's missing, offer a download or say how to locate the files. The
+    next run loads from disk without checking the network.
 
     A missing corpus is also recorded for the main-area empty state: the
     data-location line alone is easy to miss when the plot keeps rendering demo
@@ -594,17 +599,40 @@ def _dataset_access_status(
     size_hint = access.get("size_hint", "")
     key_prefix = access.get("key_prefix", "")
     label = access.get("label", "This dataset")
+    local = local_filesystem_enabled()
     if access["present"]:
-        cfg.success(f"Found in `{root}`")
+        cfg.success(f"Found in `{root}`" if local else "Found on this server.")
         return True
-    cfg.info(
-        f"Not downloaded yet{f' ({size_hint})' if size_hint else ''}. "
-        f"**Download** saves it to `{root}`."
-    )
+    if download is None:
+        provider = (
+            f"[the corpus provider]({access['link']})"
+            if access.get("link")
+            else "the corpus provider"
+        )
+        if local:
+            cfg.info(f"Choose the folder containing the files from {provider}.")
+            action = (
+                f"Get the files from {provider}. In **Data Management → Dataset library**, "
+                f"click {ICONS['edit']} **Edit** on this dataset's row and set **Data directory** to their folder"
+            )
+        else:
+            action = (
+                f"[Install Scanpath Studio ↗]({install_url()}) on your computer "
+                f"and choose the folder containing the files from {provider}"
+            )
+            cfg.info(f"{action}.")
+        note_dataset_unavailable(
+            label=label,
+            reason="the required files are missing.",
+            action=action,
+            root=root if local else None,
+            switch_to_demo=not local,
+        )
+        return False
     # Fetching writes tens-to-hundreds of MB into a browser-supplied path. On
     # a shared deployment that's a remote visitor filling the server's disk, so
     # the corpus has to be placed by whoever runs it.
-    if not local_filesystem_enabled():
+    if not local:
         cfg.caption(
             "This server doesn't download datasets. Open it in the desktop app "
             "or a pip install, where it downloads in one click. If you run this "
@@ -619,6 +647,10 @@ def _dataset_access_status(
             switch_to_demo=True,
         )
         return False
+    cfg.info(
+        f"Not downloaded yet{f' ({size_hint})' if size_hint else ''}. "
+        f"**Download** saves it to `{root}`."
+    )
     note_dataset_unavailable(
         label=label,
         reason="it hasn't been downloaded yet.",
@@ -663,8 +695,7 @@ def _load_public_source(
     loc = location_host if location_host is not None else st.container()
     root = _dataset_dir_input(
         loc,
-        # Under the one Download folder every public corpus shares.
-        default_dir=download_target(corpus.folder),
+        default_dir=_corpus_default_dir(corpus, dataset),
         dir_help=corpus.folder_help,
         structure_md=corpus.expected_files(**dataset.options),
         key_prefix=corpus.folder_prefix,
@@ -675,7 +706,10 @@ def _load_public_source(
         loc,
         root=root,
         present=present,
-        download=lambda folder: corpus.download(folder, dataset),
+        download=partial(corpus.download, dataset=dataset)
+        if corpus.downloads(dataset.options)
+        else None,
+        link=corpus.link,
         size_hint=dataset.download_hint or _size_text(dataset.download_size),
         # Per dataset: two Download buttons must not share a key.
         key_prefix="_".join(filter(None, (corpus.key, dataset.variant))),
@@ -688,10 +722,17 @@ def _load_public_source(
             data_source.Public(dataset.choice), root
         )
     except (FileNotFoundError, ValueError, OSError) as exc:
-        loc.error(
-            f"Couldn't load {corpus.short} from `{root}`: {exc}. Check it holds the "
-            "**Expected files**."
-        )
+        # A loader's error can include the path of a server-side file.
+        if local_filesystem_enabled():
+            loc.error(
+                f"Couldn't load {corpus.short} from `{root}`: {exc}. Check it holds the "
+                "**Expected files**."
+            )
+        else:
+            loc.error(
+                f"Couldn't load {corpus.short} on this server. Ask the host to "
+                "check the **Expected files**."
+            )
         return pd.DataFrame(), pd.DataFrame()
 
 
@@ -734,12 +775,7 @@ def _registry_entry(corpus: PublicCorpus, dataset: PublicDataset) -> dict[str, A
         loader=partial(_load_public_source, corpus=corpus, dataset=dataset),
         # The dataset table's Status, for a row that is not open.
         files_present=partial(_files_present, corpus, dataset),
-        # Where those files are, and which they are: the Dataset library
-        # shows their size and can delete them.
-        folder=partial(_corpus_folder_of, corpus),
-        download_files=partial(_download_files, corpus, dataset),
-        downloadable=True,
-        download_size=_size_text(dataset.download_size),
+        folder=partial(_corpus_folder_of, corpus, dataset),
         declared_schemas=corpus.schemas,
         monitor=corpus.screen,
         monitor_assumed=corpus.screen_assumed,
@@ -752,6 +788,13 @@ def _registry_entry(corpus: PublicCorpus, dataset: PublicDataset) -> dict[str, A
         published_counts=dict(dataset.published_counts),
         published_counts_source=dataset.published_counts_source,
     )
+    if corpus.downloads(dataset.options):
+        # Only managed files can be counted and deleted by the library.
+        entry.update(
+            download_files=partial(_download_files, corpus, dataset),
+            downloadable=True,
+            download_size=_size_text(dataset.download_size),
+        )
     if corpus.family is None:
         entry.update(provides=corpus.provides, license=corpus.license)
     else:
@@ -791,7 +834,7 @@ PUBLIC_DATASET_FAMILIES: dict[str, dict[str, object]] = {
 
 #: The "Public datasets" source: label → loader (which draws the data-location
 #: controls and returns raw, pre-normalization frames), file checks and what
-#: the pages say about it. Worked out from `corpora.CORPORA`; add a corpus there.
+#: the pages say about it. Worked out from `corpora.CORPORA`.
 PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
     dataset.choice: _registry_entry(corpus, dataset)
     for corpus in CORPORA
@@ -1020,12 +1063,15 @@ def dataset_files_present(token: str, spec: Mapping[str, Any]) -> bool | None:
     if check is None:
         return None
     memo = _files_present_memo()
-    key = (token, _corpus_folder(spec))
+    folder = _corpus_folder(spec)
+    key = (token, folder)
     if key not in memo:
         try:
             memo[key] = bool(check())
         except MANIFEST_ERRORS:
             memo[key] = False
+        if not memo[key] and folder:
+            data_source.Public(token).forget_frames(folder)
     return memo[key]
 
 
@@ -1058,6 +1104,10 @@ def _remember_files_present(token: str, folder: str, *, present: bool) -> None:
     if memo.get((token, folder)) is present:
         return
     memo[(token, folder)] = present
+    # Files placed by hand have no download callback to refresh Compare.
+    data_source.forget_public_readiness(token, folder)
+    if not present:
+        data_source.Public(token).forget_frames(folder)
     statuses = st.session_state.get(DATA_SOURCE_STATUS_KEY)
     if isinstance(statuses, dict) and token in statuses:
         spec = public_dataset_registry().get(token)

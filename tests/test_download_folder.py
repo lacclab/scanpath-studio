@@ -121,6 +121,40 @@ def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
     assert root == str(tmp_path / "OneStop")
 
 
+def test_share_follows_a_moved_download_folder_for_an_inactive_dataset(
+    monkeypatch, tmp_path
+):
+    import streamlit as st
+
+    from scanpath_studio.dataio.meco import MECO
+    from scanpath_studio.ui import data_source, url_state
+
+    # The user switched back to sample data and moved the Download folder.
+    # MECO's editor has not run since, so it still holds the old default.
+    seeded = str(tmp_path / "first" / "MECO")
+    state = {
+        DOWNLOAD_DIR_KEY: str(tmp_path / "second"),
+        "meco_dir_default": seeded,
+        "meco_dir": seeded,
+    }
+    monkeypatch.setattr(st, "session_state", state)
+    label = MECO.datasets[0].choice
+
+    def check_folder(expected):
+        assert data_source.Public(label).location() == str(expected)
+        for letter in "BCD":
+            load = url_state.second_dataset_load(label, letter=letter)
+            assert load.loader_options["root"] == str(expected)
+
+    check_folder(tmp_path / "second" / "MECO")
+    # An explicit folder continues to win over the Download folder.
+    state["meco_dir"] = str(tmp_path / "my-folder")
+    check_folder(tmp_path / "my-folder")
+
+    monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "0")
+    assert url_state.second_dataset_load(label).loader_options["root"] == MECO.folder
+
+
 def _fresh_folder_state(monkeypatch, folder) -> None:
     """Point every corpus at ``folder``'s default, with no box typed into."""
     import streamlit as st

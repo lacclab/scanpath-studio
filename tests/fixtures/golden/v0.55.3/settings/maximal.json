@@ -1,7 +1,7 @@
 {
  "app": {
   "name": "Scanpath Studio",
-  "version": "0.55.2.post6+g5add168e.dirty"
+  "version": "0.55.2.post9+g85bcdd01.dirty"
  },
  "canvas_px": {
   "height": 1440,
@@ -117,7 +117,7 @@
   "unit": "mm",
   "width": null
  },
- "exported_at": "2027-01-01T07:58:12",
+ "exported_at": "2027-01-01T09:16:57",
  "figure_text": {
   "caption": "",
   "title": ""

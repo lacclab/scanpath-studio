@@ -9,7 +9,7 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
 ## [0.55.3] - 2027-01-01
-<!-- change-counts {"Added": 3, "Fixed": 3} -->
+<!-- change-counts {"Added": 3, "Fixed": 4} -->
 
 ### Feature highlights
 
@@ -23,6 +23,8 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 
 **MECO as a public dataset.** Next to Select dataset, choose **+** → **Open a public dataset** to open the two waves of MECO L2, the second-language part of the Multilingual Eye-movement Corpus: 1,205 participants who all read the same 12 English texts. MECO publishes no word positions, so the app shows the recorded fixations without the text.
 
+**Code that reopens the whole view.** Under **Share** → Code → **Open it in the app**, the Python code and the command now open the same view as the shared link, including compared readings, labels, title and font. Settings without an argument of their own go in `link_params` in Python, or `--link-param` on the command line.
+
 ### Added
 - MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, starting with the two waves of MECO L2: 1,205 participants, most reading in their second language, and all reading the same 12 English texts. It shows the recorded fixations without the text, because MECO publishes no word positions (`load_meco`, `render --meco` with `--meco-release`, `cite --corpus meco` or `meco_l2_wave2`). ([#1024](https://github.com/lacclab/scanpath-studio/issues/1024))
 - Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick **Show selected trial**, or use `match_selected=1` in a link, `scanpath-studio open --match-selected` or `app_link(match_selected=True)`. ([#1131](https://github.com/lacclab/scanpath-studio/issues/1131))
@@ -32,6 +34,7 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 - A fixations table whose true/false column, such as a blink flag, is empty in every row no longer fails to load. ([#1132](https://github.com/lacclab/scanpath-studio/issues/1132))
 - Overlay in Comparisons keeps the text at its true size when the plot is cropped to it, instead of drawing it too large with its words running together, and so does Compare when long names wrap its legend. ([#1133](https://github.com/lacclab/scanpath-studio/issues/1133))
 - A compared reading from another dataset without a Words table is now labeled with its text, as the first reading is. ([#1138](https://github.com/lacclab/scanpath-studio/issues/1138))
+- Share → Code → Open it in the app now restores the same view as a shared link, including compared readings, screens, labels, layout, title, caption and font. ([#1141](https://github.com/lacclab/scanpath-studio/issues/1141))
 
 ## [0.55.2] - 2026-12-31
 <!-- change-counts {"Added": 3, "Changed": 5} -->

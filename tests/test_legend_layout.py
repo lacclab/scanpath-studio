@@ -105,11 +105,10 @@ class TestTheLayoutValue:
 
 
 class TestMovingTraceLegends:
-    def test_auto_moves_no_entry_and_blackens_the_text(self):
+    def test_auto_moves_only_the_saccade_types_and_blackens_the_text(self):
         fig = _figure()
-        before = [t.legend for t in fig.data]
         apply_legend_layout(fig, None)
-        assert [t.legend for t in fig.data] == before
+        assert [t.legend for t in fig.data] == ["legend3", "legend3", None]
         assert fig.layout.legend.font.color == "#000000"
         assert "legend2" not in fig.to_dict()["layout"]
 
@@ -211,8 +210,8 @@ class TestMovingTraceLegends:
         by_name = {t.name: t.legend for t in fig.data}
         assert by_name["A · p1"] == by_name["B · p2"] == "legend2"
         assert by_name["line: 1"] == "legend4"
-        # The saccade types were not moved: they stay in the default legend.
-        assert by_name["forward"] is None
+        # The saccade types have their own legend wherever the others go.
+        assert by_name["forward"] == "legend3"
 
     @pytest.mark.parametrize(
         ("position", "axis"),
@@ -593,6 +592,8 @@ class TestOnlyTheLegendsDrawnGetARow:
         assert "saccades" in _drawn(by_type)
         assert "saccades" not in _drawn(by_type, _animating=True)
         assert "saccades" not in _drawn(by_type, _comparing=True)
+        by_direction = {"global_saccade_color_mode": "Forward / regression"}
+        assert "saccades" in _drawn(by_direction)
 
     def test_compare_only_while_comparing(self):
         assert "compare" not in _drawn({})
@@ -1188,6 +1189,94 @@ def _overlay_on_a_strip_of_text(
         plots.make_readings_overlay_figure(words, named, **options),
         plots.make_scanpath_figure(words, fixations, **options),
     )
+
+
+def _trial_on_a_strip_of_text(**extra: object) -> go.Figure:
+    """One trial with a saccade of every type, on two lines of text cropped to
+    them, with no room above the text."""
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": range(1, 9),
+            "text": "word",
+            "x": [400, 700, 1000, 1300] * 2,
+            "y": [180] * 4 + [280] * 4,
+            "width": 280,
+            "height": 80,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "order_in_trial": range(1, 10),
+            "duration_ms": 200,
+            "x": [500.0, 820, 1120, 900, 920, 1450, 500, 800, 1150],
+            "y": [220.0] * 6 + [320.0] * 3,
+            "word_id": [1, 2, 3, 2, 2, 4, 5, 6, 7],
+            "pos": ["NOUN", "VERB", "ADJ"] * 3,
+        }
+    )
+    options = {
+        "canvas_width": 2560,
+        "canvas_height": 1440,
+        "base_font_size": 16,
+        "x_range": (334, 1688),
+        "y_range": (130, 395),
+        **extra,
+    }
+    return plots.make_scanpath_figure(words, fixations, **options)
+
+
+@pytest.mark.parametrize("font", [10, 16, 28])
+@pytest.mark.parametrize("color_by", [None, "pos"])
+@pytest.mark.parametrize("mode", ["By type", "Forward / regression"])
+def test_the_saccade_types_keep_the_plot_size_on_a_strip_of_text(mode, color_by, font):
+    """The types run as a row with room of its own above the plot. Plotly stacks
+    them in the default legend, and takes the column's height from the plot."""
+    look = {"base_font_size": font, "color_by": color_by}
+    fig = _trial_on_a_strip_of_text(saccade_color_mode=mode, **look)
+    plot_w, plot_h, margin = plots._plot_px(fig)
+    bare = _trial_on_a_strip_of_text(**look)
+    assert (plot_w, plot_h) == pytest.approx(plots._plot_px(bare)[:2])
+    types = [t for t in fig.data if t.legendgroup == "saccade_type"]
+    assert {t.legend for t in types} == {"legend3"}
+    row = fig.layout.legend3
+    assert (row.orientation, row.traceorder) == ("h", "normal")
+    # The title is as large as the entries, so it makes the row no taller.
+    assert {t.legendgrouptitle.font.size for t in types} == {font}
+    names = [types[0].legendgrouptitle.text, *(t.name for t in types)]
+    widths = [40 + 0.6 * font * len(name) for name in names]
+    rows = 1
+    if sum(widths) > plot_w:
+        rows = math.ceil(len(names) / (plot_w // max(widths)))
+    # Plotly draws a row as a line of text with 3 px around it.
+    assert margin["t"] >= (row.y - 1.0) * plot_h + rows * (font * 1.3 + 3)
+
+
+def test_a_stacked_saccade_legend_stays_stacked():
+    fig = _trial_on_a_strip_of_text(
+        saccade_color_mode="By type",
+        legend_layout={"saccades": {"arrangement": "stacked"}},
+    )
+    assert fig.layout.legend3.orientation == "v"
+
+
+def test_sizing_the_saccade_legend_keeps_its_row():
+    fig = _trial_on_a_strip_of_text(
+        saccade_color_mode="By type", legend_layout={"saccades": {"size": 12}}
+    )
+    assert fig.layout.legend3.orientation == "h"
+    assert fig.layout.legend3.font.size == 12
+
+
+def test_a_group_title_over_the_default_legend_has_room():
+    """Samples colored by their order are listed under a title of their own."""
+    fig = _figure()
+    plain = plots._default_legend_height(fig)
+    fig.data[2].legendgrouptitle.text = "Sample order"
+    assert plots._default_legend_height(fig) >= plain + 1.1 * 12 * 1.3 + 3
 
 
 @pytest.mark.parametrize("readings", [2, 5, 7, 13])

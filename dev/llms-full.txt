@@ -6668,6 +6668,7 @@ Developed with AI assistance. Cross-check results before publishing.
 ### Fixed
 
 - A word whose box covers two lines, like the three words that PoTeC's texts b3, b4 and b5 break at a line end, no longer joins those lines into one. Line colors, saccade types and drift correction now see every line of these texts.
+- With saccades colored by type and their legend shown, a single trial keeps its plot and text at their true size, cropped or not. The legend lists the types in one row above the plot; as a column it took its room from the plot, and the words ran together.
 - Import counts include raw gaze trials and show an unknown participant count when IDs are missing.
 - Line assignment explains when no fixation has both coordinates instead of offering a grid that cannot be drawn.
 - MECO keeps the lab, assigned word and assigned line in the main view. Compare warns that the default screen size may differ from the one a lab used.

@@ -8,6 +8,12 @@ Open :material/bar_chart: **Corpus Analysis** to compare a reading measure acros
 the trials in your current selection. The pool beside the dataset picker shows
 how many trials and participants your filters include.
 
+If your dataset has recorded fixation durations but no mapped word measures,
+the page opens on **Participant fixation charts**. Choose a participant to see
+**Fixation duration over time**. **Saccade vs fixation duration** is available
+when at least one fixation has both a duration and an incoming saccade amplitude.
+Both charts work without a Words table.
+
 <figure class="sps-screenshot" markdown>
 ![Total fixation duration across 12 texts, ranked by mean with a line showing the participant range](../../assets/screenshots/corpus-analysis.webp)
 </figure>
@@ -96,10 +102,17 @@ Hover over a word to see the reader count. With one reader, the value stays
 visible at the default threshold and the spread columns are blank in the CSV.
 When several readers give identical values, the band has zero width.
 
+The **Word × participant heatmap** and **Two-group word heatmap** keep a
+column for every word on the selected screen and word version. Missing
+values appear gray in the chart and blank in the download. Zero has its
+own color on the scale.
+
 **Readings behind a word** shows the source measurements and the value each
 participant contributes after combining repeated readings. A blank or infinite
 measurement contributes no value. The profile leaves a gap at a word below
-the participant threshold.
+the participant threshold. Choose **Open** in a row to see that participant’s
+trial and screen in **Scanpath View**. The static plot highlights the word,
+and the **AOIs** table selects its row, even when the reader skipped it.
 
 Each distinct set of word IDs and spellings on a screen counts as a
 separate **Word version**, including a reading that omits a word. For

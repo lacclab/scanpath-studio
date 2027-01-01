@@ -354,6 +354,11 @@ first fixation duration or total fixation duration. Map them when you import.
 EyeLink's `IA_*` columns are detected, and so are
 [other common names](column-names.md#reading-measures).
 
+For [participant fixation charts](../corpus-workspace/index.md), you can
+import the Fixations table alone. Map **Duration (ms)** to see fixation
+duration over time. With fixation positions, you can also compare durations
+with incoming saccade amplitudes.
+
 **Skip rate** counts the words your skip column flags. In EyeLink's `IA_SKIP`,
 that is every word not fixated on the first pass, including one the reader came
 back to later. **Total skip rate** counts only the words never fixated. The app

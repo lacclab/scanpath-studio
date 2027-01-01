@@ -1375,6 +1375,7 @@ def clear_filters_and_open(selection: dict[str, Any]) -> None:
         selection.get("participant_id"),
         selection.get("trial_id"),
         screen_id=selection.get("screen_id"),
+        word_id=selection.get("word_id"),
     )
 
 
@@ -1580,12 +1581,17 @@ def apply_pending_preprocessing() -> None:
 
 
 def request_trial(
-    participant: str | None, trial_id: str | None, *, screen_id: str | None = None
+    participant: str | None,
+    trial_id: str | None,
+    *,
+    screen_id: str | None = None,
+    word_id: object = None,
 ) -> None:
     """Ask the app to open ``trial_id`` in the Scanpath view.
 
     ``screen_id`` also opens that screen of a multipart trial — Data
-    Management → Annotations' **Open** on a screen annotation.
+    Management → Annotations' **Open** on a screen annotation. A word profile
+    also passes the numeric word position to highlight in that reading.
 
     Called from a *callback* — the reader/trial tables in Corpus Analysis have a
     "go to this trial" button — which runs before the script, so the trial pool
@@ -1600,6 +1606,7 @@ def request_trial(
         "participant_id": str(participant) if participant else None,
         "trial_id": str(trial_id),
         "screen_id": str(screen_id) if screen_id not in (None, "") else None,
+        **({"word_id": word_id} if word_id is not None else {}),
     }
     go_scanpath()
 
@@ -1631,6 +1638,23 @@ def apply_pending_trial_selection(
         return miss
     for prefix in _SELECTION_PREFIXES:
         _restore_selection(selection, combos, key_prefix=prefix)
+    if selection.get("word_id") is not None:
+        from .data_panel import request_word
+
+        # Word outlines belong to a single, static plot in screen coordinates.
+        st.session_state[SINGLE_COMPARE_TOGGLE] = False
+        st.session_state[SINGLE_ANIMATE] = False
+        st.session_state["global_x_field"] = "x"
+        st.session_state["global_y_field"] = "y"
+        request_word(
+            (
+                current_dataset_token(),
+                selection["participant_id"],
+                selection["trial_id"],
+                selection.get("screen_id"),
+            ),
+            selection["word_id"],
+        )
     return None
 
 

@@ -4798,6 +4798,46 @@ class TestOpenTrialFromCorpusTable:
             for w in at.warning
         ), [w.value for w in at.warning]
 
+    def test_a_profile_row_highlights_the_skipped_word_on_its_own_screen(
+        self, monkeypatch
+    ):
+        from scanpath_studio.shared.session_keys import SELECTION_READING
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
+
+        monkeypatch.delenv("SCANPATH_EXPERIMENTAL", raising=False)
+        at = _make_apptest()
+        pin_view(at, "Corpus Analysis")
+        at.run(timeout=90)
+        at.session_state["single_animate"] = True
+        at.session_state["single_compare_toggle"] = True
+        at.session_state["global_x_field"] = "order_in_trial"
+        at.session_state["global_y_field"] = "duration_ms"
+        at.session_state["global_x_range"] = (0.0, 300.0)
+        at.session_state["global_y_range"] = (0.0, 600.0)
+        at.session_state[PENDING_TRIAL_KEY] = {
+            "participant_id": "l7_183",
+            "trial_id": "l7_183_2_2_1_Adv",
+            "screen_id": "Questions",
+            "word_id": 10,
+        }
+        pin_view(at, "Scanpath Visualization")
+        at.run(timeout=90)
+        assert not at.exception, at.exception
+        state = at.session_state
+        assert state[SELECTION_READING][1:] == (
+            "l7_183",
+            "l7_183_2_2_1_Adv",
+            "Questions",
+        )
+        assert state["single_selected_words"] == ["10"]
+        assert state["single_data_panel"] == "AOIs"
+        assert not state["single_animate"] and not state["single_compare_toggle"]
+        assert (state["global_x_field"], state["global_y_field"]) == ("x", "y")
+        # The word spans x=1270–1346, y=154–261. Only x needs resetting.
+        assert "global_x_range" not in state or state["global_x_range"] is None
+        assert state["global_y_range"] == (0.0, 600.0)
+        assert PENDING_TRIAL_KEY not in state
+
     def test_an_annotation_row_opens_its_screen(self):
         """Data Management → Annotations' **Open** on a screen annotation lands
         on that screen of the trial, and the table offers the button."""

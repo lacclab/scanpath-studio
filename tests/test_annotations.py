@@ -1,4 +1,4 @@
-"""Tests for the pure (non-Streamlit) core of the annotations module."""
+"""Tests for annotation storage, editing and import review."""
 
 from __future__ import annotations
 
@@ -19,24 +19,108 @@ from scanpath_studio.dataio.annotations import (
 from scanpath_studio.ui import annotations_ui
 
 
-@pytest.mark.parametrize("mode", ["essentials", "full"])
-def test_empty_annotations_only_explains_the_route_when_the_button_is_hidden(mode):
+def _open_annotations(at):
+    from scanpath_studio.shared.constants import DATA_INSPECTION_KEY
+    from tests.conftest import pin_data_view
+
+    pin_data_view(at)
+    at.session_state[DATA_INSPECTION_KEY] = "Annotations"
+    at.run()
+    assert not at.exception, at.exception
+    return at.container(key="dataset_annotations_toolbar")
+
+
+@pytest.mark.timeout(240)
+def test_essentials_can_annotate_a_trial_then_export_it():
     from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.shared.constants import SUBTAB_ANNOTATIONS
+    from tests.conftest import APP_SCRIPT, widget_named
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.query_params["ui"] = "essentials"
+    at.run()
+    assert not at.exception, at.exception
+    toolbar = _open_annotations(at)
+    assert [p.proto.popover.label for p in toolbar.get("popover")] == ["Import"]
+    assert any("right-click it in the figure" in c.value for c in at.caption)
+    shortcut = toolbar.button(key="annotations_empty_open")
+    assert shortcut.label == "Switch to Full and annotate a trial"
+    assert "switch back to Essentials" in shortcut.help
+    shortcut.click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["ui_mode"] == "full"
+    assert at.session_state["single_subtab"] == SUBTAB_ANNOTATIONS
+    widget_named(at.checkbox, "Star this trial").check().run()
+    assert not at.exception, at.exception
+
+    toolbar = _open_annotations(at)
+    downloads = [d.proto for d in toolbar.get("download_button")]
+    assert {d.label: d.disabled for d in downloads} == {
+        "All annotations (JSON)": False,
+        "Trials (CSV)": False,
+        "Fixations (CSV)": True,
+        "Words (CSV)": True,
+    }
+    assert any("Delete removes only the selected rows" in c.value for c in at.caption)
+
+
+@pytest.mark.timeout(240)
+def test_empty_annotations_keep_import_and_use_the_shared_filter_reset():
+    from streamlit.testing.v1 import AppTest
+
+    from tests.conftest import APP_SCRIPT, editor_key, pin_view
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    pin_view(at, "Scanpath")
+    at.run()
+    assert not at.exception, at.exception
+    at.checkbox(key=editor_key(at, "filter_favorites")).check().run()
+    assert not at.exception, at.exception
+    toolbar = _open_annotations(at)
+    assert any("filters hide every trial" in c.value for c in at.caption)
+    assert not toolbar.button
+    assert toolbar.file_uploader[0].label == "Annotations file (JSON or CSV)"
+    reset = at.button(key="clear_all_trial_filters")
+    assert "choose a reading to annotate" in reset.help
+    reset.click().run()
+    assert not at.exception, at.exception
+    assert at.button(key="annotations_empty_open").label == "Annotate a trial"
+
+
+@pytest.mark.parametrize(
+    ("name", "payload"),
+    [
+        ("notes.csv", b"participant_id,trial_id,note\np1,t1,Check\n"),
+        (
+            "notes.json",
+            serialize(
+                {("p1", "t1"): {"star": False, "tags": [], "note": "Check"}}
+            ).encode(),
+        ),
+    ],
+)
+def test_filtered_out_trial_is_still_available_for_import_review(name, payload):
+    from streamlit.testing.v1 import AppTest
+
+    from tests.conftest import widget_named
 
     def app():
         from scanpath_studio.ui.annotations_ui import render_dataset_annotations
 
-        render_dataset_annotations([], dataset_name="Study")
+        render_dataset_annotations([("p1", "t1")], open_trials=[], dataset_name="Study")
 
-    at = AppTest.from_function(app)
-    at.session_state["ui_mode"] = mode
-    at.run(timeout=30)
-    assert not at.exception
-    note = next(c.value for c in at.caption if "No annotations" in c.value)
-    assert ("Scanpath View" in note) == (mode == "essentials")
-    assert "Scanpath → Annotations" not in note
+    at = AppTest.from_function(app, default_timeout=30).run()
+    assert not at.exception, at.exception
+    at.file_uploader[0].upload(name, payload).run()
+    assert not at.exception, at.exception
+    assert any("1 new" in c.value for c in at.caption)
+    assert not at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY]
+    widget_named(at.button, "Apply import").click().run()
+    assert not at.exception, at.exception
     assert (
-        at.button(key="annotations_empty_open").label == "Open Scanpath → Annotations"
+        at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY][("p1", "t1")]["note"]
+        == "Check"
     )
 
 

@@ -1605,9 +1605,8 @@ def _show_page_dialog(app_url: str) -> None:
             assert_never(dialog)
 
 
-#: The Scanpath View's keyboard shortcuts: (keys, what they do). The page
-#: script ``assets/page_scripts/scanpath_shortcuts.js`` handles them; the docs'
-#: shortcut table lists the same actions.
+#: The page script handles trial and plot shortcuts. When the replay slider
+#: has focus, the player handles its own keys. The docs list both sets.
 KEYBOARD_SHORTCUTS = (
     ("← / →", "Previous or next trial in the current list (A in Compare)"),
     ("Shift + ← / →", "Previous or next trial for B in Compare"),
@@ -1615,19 +1614,31 @@ KEYBOARD_SHORTCUTS = (
     ("Cmd/Ctrl + Z", "Undo the last plot change"),
     ("Shift + Cmd/Ctrl + Z, or Ctrl + Y", "Redo it"),
 )
+REPLAY_SLIDER_SHORTCUTS = (
+    ("← / →", "Pause and step one frame"),
+    ("Home / End", "Jump to the first or last frame"),
+    ("Space", "Play or pause from the current frame"),
+)
 
 
 @st.dialog(f"{ICONS['keyboard']} Keyboard shortcuts", width="medium")
 @guarded()
 def _shortcuts_dialog() -> None:
-    """The Scanpath View's shortcuts, as one table."""
+    """Distinguish stepping through trials from stepping through a replay."""
+    st.markdown(
+        "In **Scanpath View**, focus the page or plot to use the trial keys and Space."
+    )
     rows = "\n".join(f"| {keys} | {action} |" for keys, action in KEYBOARD_SHORTCUTS)
     st.markdown(f"| Keys | Action |\n| --- | --- |\n{rows}")
     st.caption(
-        "On the Scanpath View. The trial keys and Space work with focus on the "
-        "page or the plot, undo and redo anywhere but a text field. In the "
-        "replay's time slider, ← → step one frame and Home / End jump to either "
-        "end."
+        "With **Step A and B together** on, either shortcut steps both lists. "
+        "Each stops at its first or last trial. Text fields keep their own undo and redo."
+    )
+    st.markdown(
+        "Press **Tab** to reach the **Replay time** slider. Its keys control the replay."
+    )
+    st.markdown(
+        "  \n".join(f"**{keys}**  {action}" for keys, action in REPLAY_SLIDER_SHORTCUTS)
     )
 
 
@@ -1654,8 +1665,6 @@ def _about_privacy_line(
 @guarded()
 def _about_dialog() -> None:
     """Project information, the software citation and details of this installation."""
-    from scanpath_studio.shared.citation import software_apa, software_bibtex
-
     info = build_info()
     with st.container(gap=None):
         st.markdown("Plot and replay eye movements over the text a participant read.")
@@ -1672,6 +1681,20 @@ def _about_dialog() -> None:
         ["Project", "Citation", "App details"], key="about_sections"
     )
     with project:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            if st.button(
+                "Task guides",
+                key="about_open_guides",
+                icon=ICONS["tutorials"],
+                help="Choose a walkthrough or read the steps without leaving the app.",
+            ):
+                dialogs.arm(dialogs.TaskGuides())
+                st.rerun()
+            st.markdown(
+                f"[Documentation]({info.docs_url}) · [Source code]({CITATION['url']})"
+                f" · [License: GPLv3]({CITATION['url']}/blob/main/LICENSE)",
+                width="content",
+            )
         st.markdown("Developed at the Technion and the University of Zurich.")
         with st.expander("Project team"):
             st.markdown(f"""
@@ -1685,10 +1708,6 @@ def _about_dialog() -> None:
 [Lena Jäger]({_DILI}/group-leader/jaeger.html), and
 [Yevgeni Berzak](https://dds.technion.ac.il/people/academic-staff/yevgeni-berzak/).
 """)
-        st.markdown(
-            f"[Documentation]({info.docs_url}) · [Source code]({CITATION['url']})"
-            f" · [License: GPLv3]({CITATION['url']}/blob/main/LICENSE)"
-        )
         st.caption("Built with AI assistance. Cross-check results before publishing.")
 
     with citation:
@@ -1696,44 +1715,92 @@ def _about_dialog() -> None:
             "If you use Scanpath Studio in your research, we ask that you "
             "acknowledge it in any resulting publication by citing it:"
         )
-        st.markdown(software_apa())
-        with st.expander("BibTeX"):
-            st.code(software_bibtex(), language="bibtex", wrap_lines=True)
-
+        _about_citation()
     with details:
-        privacy = _about_privacy_line(
-            local=server_bound_to_loopback(),
-            saving=persistence_enabled(str(st.context.url or "")),
-            paused=persistence_paused(st.session_state),
-            unsaved=bool(
-                st.session_state.get(SAVE_FAILED_KEY)
-                or st.session_state.get(SAVE_CONFLICT_KEY)
-            ),
+        _about_app_details(info)
+
+
+def _about_citation() -> None:
+    """About cites the software alone, regardless of the current dataset."""
+    from scanpath_studio.shared.citation import (
+        software_apa,
+        software_bibtex,
+        software_ris,
+    )
+
+    st.markdown("**Software citation (APA)**")
+    st.markdown(software_apa())
+    bibtex = software_bibtex()
+    with st.container(horizontal=True):
+        st.download_button(
+            "BibTeX (.bib)",
+            data=bibtex + "\n",
+            file_name="scanpath_studio.bib",
+            mime="application/x-bibtex",
+            icon=ICONS["download"],
+            key="about_cite_bib",
+            on_click="ignore",
+            help="Download the software reference for a LaTeX bibliography.",
         )
-        st.markdown(
-            f"**Your data**  \n{privacy} [Privacy details]({info.docs_url}about/#privacy)"
+        st.download_button(
+            "RIS (.ris)",
+            data=software_ris() + "\n",
+            file_name="scanpath_studio.ris",
+            mime="application/x-research-info-systems",
+            icon=ICONS["download"],
+            key="about_cite_ris",
+            on_click="ignore",
+            help="Import the software reference into Zotero, Mendeley or EndNote.",
         )
+    with st.expander("BibTeX"):
+        st.code(bibtex, language="bibtex", wrap_lines=True)
+    st.caption(
+        "Cite the dataset separately. In **Scanpath View → Export**, "
+        "**Cite** includes the dataset reference when available."
+    )
+
+
+def _about_app_details(info: BuildInfo) -> None:
+    saving = persistence_enabled(str(st.context.url or ""))
+    paused = persistence_paused(st.session_state)
+    unsaved = bool(
+        st.session_state.get(SAVE_FAILED_KEY) or st.session_state.get(SAVE_CONFLICT_KEY)
+    )
+    privacy = _about_privacy_line(
+        local=server_bound_to_loopback(), saving=saving, paused=paused, unsaved=unsaved
+    )
+    with st.container(gap="xsmall"):
+        st.markdown(f"**Data and recovery**  \n{privacy}")
+        links = f"[Privacy details]({info.docs_url}about/#privacy)"
+        if not saving or paused or unsaved:
+            links = f"[Back up your work before closing this tab]({BACKUP_GUIDE_URL}) · {links}"
+        st.markdown(links)
+
+    with st.container(gap="xsmall"):
         st.markdown(
             f"**Versions**  \n[What's new in {info.channel.title()}]({info.docs_url}whats-new/)"
             f" · [Stable app]({STABLE_APP_URL}) · [Dev app]({DEV_APP_URL})"
         )
         _render_build_and_updates(info)
-        with st.container(horizontal=True):
-            if st.button(
-                "Troubleshooting & feedback",
-                icon=ICONS["faq"],
-                key="about_open_feedback",
-            ):
-                dialogs.arm(dialogs.Feedback())
-                st.rerun()
-            if st.button(
-                "Debug",
-                icon=ICONS["debug"],
-                key="about_open_debug",
-                help="Open the debug log and a snapshot of what's loaded.",
-            ):
-                dialogs.arm(dialogs.Debug())
-                st.rerun()
+
+    st.markdown("**Support**")
+    with st.container(horizontal=True):
+        if st.button(
+            "Troubleshooting & feedback",
+            icon=ICONS["faq"],
+            key="about_open_feedback",
+            help="Find answers offline or prepare a bug report for GitHub.",
+        ):
+            dialogs.arm(dialogs.Feedback())
+            st.rerun()
+        if st.button(
+            "Debug",
+            icon=ICONS["debug"],
+            key="about_open_debug",
+            help="Inspect the app log and current session. Check for private details before sharing.",
+        ):
+            dialogs.arm(dialogs.Debug())
+            st.rerun()
 
 
 def _update_check_offered() -> bool:
@@ -1798,7 +1865,7 @@ def _render_build_and_updates(info: BuildInfo) -> None:
         "Check for updates",
         icon=ICONS["update"],
         key="about_check_updates",
-        help="Asks GitHub for the latest release. The app checks only when you click.",
+        help="Check GitHub for the latest release. This won’t install anything.",
     ):
         # One opaque request of at most 5 s inside a dialog: a spinner, not a
         # loading card.

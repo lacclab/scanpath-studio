@@ -100,8 +100,17 @@ def test_about_shows_the_docs_bibtex(monkeypatch):
     monkeypatch.setattr(app, "server_bound_to_loopback", lambda: False)
     at = AppTest.from_function(_about_script).run()
     assert not at.exception, at.exception
+    project = next(tab for tab in at.tabs if tab.label == "Project")
+    assert any(
+        f"{CITATION['url']}/blob/main/LICENSE" in md.value for md in project.markdown
+    )
     citation = next(tab for tab in at.tabs if tab.label == "Citation")
     assert software_apa() in [md.value for md in citation.markdown]
+    assert {button.proto.label for button in citation.get("download_button")} == {
+        "BibTeX (.bib)",
+        "RIS (.ris)",
+    }
+    assert any("Cite the dataset separately" in note.value for note in citation.caption)
     shown = [code.value for code in citation.code if code.language == "bibtex"]
     assert shown == [docs_bibtex]
     assert f"version = {{{__release__}}}" in docs_bibtex

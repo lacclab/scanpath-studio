@@ -68,11 +68,10 @@
     "Fixations": 2626476,
     "Participants": 1205,
     "Texts": 12,
-    "Trials": 14256,
-    "Words": 1920642
+    "Trials": 14256
    },
    "counts_source": "Counted from the OSF reports. The waves share their 12 texts and no participants.",
-   "download_size": "81.0 MB",
+   "download_size": "67.9 MB",
    "language": "English (mostly L2)",
    "license": "",
    "link": "https://meco-read.com",
@@ -81,7 +80,7 @@
     "MECO — L2 · Wave 2"
    ],
    "name": "MECO — Multilingual Eye-movement Corpus",
-   "provides": "Fixations with their recorded positions and per-word reading measures. Word boxes are worked out from the letter each fixation fell on.",
+   "provides": "Fixations with their recorded positions, and the word and line each was assigned to. MECO publishes no word positions, so the text is not shown.",
    "screen": [
     1920,
     1080
@@ -133,11 +132,10 @@
      "Fixations": 1211338,
      "Participants": 542,
      "Texts": 12,
-     "Trials": 6501,
-     "Words": 898129
+     "Trials": 6501
     },
-    "published_counts_source": "Counted from the OSF reports.",
-    "reading_note": "Word boxes are worked out from the fixations. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. Texts are drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. MECO publishes reading measures for 4,765 of the 6,501 trials."
+    "published_counts_source": "Counted from the OSF report.",
+    "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of every lab but the Russian one (ru), whose was 1600 × 1024 px."
    },
    "display_name": "MECO L2 · Wave 1",
    "picker_name": "MECO L2 · Wave 1"
@@ -151,11 +149,10 @@
      "Fixations": 1415138,
      "Participants": 663,
      "Texts": 12,
-     "Trials": 7755,
-     "Words": 1022513
+     "Trials": 7755
     },
-    "published_counts_source": "Counted from the OSF reports.",
-    "reading_note": "Word boxes are worked out from the fixations. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. It gives no letters or lines for the 355 trials of the Beijing lab (ch_s), which show fixations without the text. Texts are drawn on a 1920 × 1080 px screen, the monitor of most labs. MECO publishes reading measures for 5,262 of the other 7,400 trials."
+    "published_counts_source": "Counted from the OSF report.",
+    "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of most labs. MECO's paper lists smaller ones for ba, ch_s, ge_zu and se."
    },
    "display_name": "MECO L2 · Wave 2",
    "picker_name": "MECO L2 · Wave 2"
@@ -310,26 +307,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "measure_ffd": "firstfix.dur",
-     "measure_fprt": "firstrun.dur",
-     "measure_nfix": "nfix",
-     "measure_reg_in": "reg.in",
-     "measure_reg_out": "firstrun.reg.out",
-     "measure_rpd": "firstrun.gopast",
-     "measure_skip": "firstrun.skip",
-     "measure_tfd": "dur",
-     "participant": "uniform_id",
-     "right": "right",
-     "text": "ia",
-     "text_id": "itemid",
-     "top": "top",
-     "trial": "trial",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -343,7 +321,7 @@
     }
    ],
    "description": "Multilingual Eye-movement Corpus: readers with 12 first languages, one of them English, all reading the same 12 English texts.",
-   "download_size": "37.4 MB",
+   "download_size": "31.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (mostly L2)",
@@ -356,11 +334,10 @@
     "Fixations": 1211338,
     "Participants": 542,
     "Texts": 12,
-    "Trials": 6501,
-    "Words": 898129
+    "Trials": 6501
    },
-   "published_counts_source": "Counted from the OSF reports.",
-   "reading_note": "Word boxes are worked out from the fixations. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. Texts are drawn on a 1920 × 1080 px screen. The Russian lab's was 1600 × 1024 px. MECO publishes reading measures for 4,765 of the 6,501 trials.",
+   "published_counts_source": "Counted from the OSF report.",
+   "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of every lab but the Russian one (ru), whose was 1600 × 1024 px.",
    "short": "MECO L2 · Wave 1",
    "size": "542 participants · 12 texts",
    "variant": "L2 · Wave 1"
@@ -373,26 +350,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "measure_ffd": "firstfix.dur",
-     "measure_fprt": "firstrun.dur",
-     "measure_nfix": "nfix",
-     "measure_reg_in": "reg.in",
-     "measure_reg_out": "firstrun.reg.out",
-     "measure_rpd": "firstrun.gopast",
-     "measure_skip": "firstrun.skip",
-     "measure_tfd": "dur",
-     "participant": "uniform_id",
-     "right": "right",
-     "text": "ia",
-     "text_id": "itemid",
-     "top": "top",
-     "trial": "trial",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -406,7 +364,7 @@
     }
    ],
    "description": "Multilingual Eye-movement Corpus: readers with 13 first languages, one of them English, all reading the same 12 English texts as in wave 1.",
-   "download_size": "43.6 MB",
+   "download_size": "36.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (mostly L2)",
@@ -419,11 +377,10 @@
     "Fixations": 1415138,
     "Participants": 663,
     "Texts": 12,
-    "Trials": 7755,
-    "Words": 1022513
+    "Trials": 7755
    },
-   "published_counts_source": "Counted from the OSF reports.",
-   "reading_note": "Word boxes are worked out from the fixations. MECO has no table of them, but gives the screen position of every fixation and the letter it fell on, which settle where each letter was. It gives no letters or lines for the 355 trials of the Beijing lab (ch_s), which show fixations without the text. Texts are drawn on a 1920 × 1080 px screen, the monitor of most labs. MECO publishes reading measures for 5,262 of the other 7,400 trials.",
+   "published_counts_source": "Counted from the OSF report.",
+   "reading_note": "Fixations are drawn where they were recorded. MECO publishes no positions of its words, so the text and word boxes are not shown. The frame is 1920 × 1080 px, the screen of most labs. MECO's paper lists smaller ones for ba, ch_s, ge_zu and se.",
    "short": "MECO L2 · Wave 2",
    "size": "663 participants · 12 texts",
    "variant": "L2 · Wave 2"

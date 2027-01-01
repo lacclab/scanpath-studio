@@ -11,8 +11,8 @@ they apply. For step-by-step workflows, see the [tutorials](../tutorials/index.m
 
 - :material-eye:{ .lg .middle } **[Scanpath visualization](scanpath-visualization/index.md)**
 
-    Explore layers and filters, replay a reading, or compare trials from one
-    or two datasets.
+    Adjust layers and filters, replay a reading, or compare up to four
+    readings you choose. Find other readings of the same text in **Comparisons**.
 
 - :material-database-import:{ .lg .middle } **[Data Management](loading-data/index.md)**
 
@@ -25,6 +25,7 @@ they apply. For step-by-step workflows, see the [tutorials](../tutorials/index.m
 
 - :material-file-export:{ .lg .middle } **[Export and share](exporting/index.md)**
 
-    Figure downloads, share links and code, batch export and replay export.
+    Download a figure or replay, export a set of trials, or share the
+    settings and code to reproduce a view.
 
 </div>

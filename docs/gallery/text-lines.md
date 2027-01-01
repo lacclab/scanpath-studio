@@ -18,7 +18,7 @@ print(gallery_figure("text-lines"))
 
 === "In the app"
 
-    1. Open your data in the :material/route: **Scanpath View** and pick a trial in **Select trial**.
+    1. In the :material/route: **Scanpath View**, pick a reading in **Select trial**. Switch to **Full** and choose **Scanpath** under **Presets**.
     2. In :material/blur_on: **Fixations** → **Color**, choose **Text line (computed)**.
     3. Keep **Saccades** and **Stimulus** on. Each fixation takes the color of the nearest line of word boxes.
 

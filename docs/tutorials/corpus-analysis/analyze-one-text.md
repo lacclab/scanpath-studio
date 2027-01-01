@@ -7,20 +7,23 @@ description: "Compare how participants read the words of one text using the read
 1. [Select the trials](index.md#before-you-start), then open
    :material/bar_chart: **Corpus Analysis** and choose a **Reading measure**.
    In the sample data, try **Total fixation duration — TFD**.
-2. In **Texts**, select a dot or use **Find a text**, then choose **Open
-   word profile**. The **Cohort profile** shows a point for each word with
-   enough observations. Hover over a point to read the word and its value.
-3. Open **Readings behind a word** to check which participants supplied a
-   value. A blank cell means that reading had no recorded value for the
-   selected measure. In **Chart settings**, **Aggregate** sets how the
-   profile combines values, **Spread** controls the shaded band, and **Min
-   participants per word** sets how many readers must contribute.
-4. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors
-   the words in their original positions. **Measure vs feature** compares the
-   reading measure with a feature in the Words table, such as surprisal,
-   with r and n in the plot. **Word length (letters)** is counted from the
-   words themselves: letters only, without punctuation or digits. Its **Chart layout** sets the titles, axes,
-   dots and trend line, and its recipe redraws the chart.
+2. In **Texts**, select a dot or use **Find a text**. If **Screen for word
+   profile** appears, choose **Paragraph** for the sample data. Click **Open
+   word profile**. The summary covers all screens, while the **Cohort profile**
+   shows the selected screen. Hover over a point to read the word and its value.
+3. If a word has no point, open **Readings behind a word**. Blank cells
+   indicate missing values for this measure. Compare the number of readers who
+   have a value with **Min participants per word** in **Chart settings**.
+   **Aggregate** determines how the profile combines values and **Spread**
+   controls the shaded band.
+4. In **Chart settings → View**, choose **Measure on the stimulus** to see
+   word values in their original positions. Choose **Measure vs feature**
+   to plot the values against surprisal or **Word length (letters)**. Length
+   counts letters and excludes punctuation and digits. For a numeric feature,
+   choose **Line → Straight trend** to see Pearson’s *r* and the number of
+   observations (*n*). The trend requires at least two observations with
+   different feature values. Use **Chart layout** to adjust the titles,
+   axes, dots and line. The recipe saves these choices.
 5. [Download the table and recipe](index.md#keep-the-result).
 
 If participants’ word tables differ, the **Word version** menu lets you

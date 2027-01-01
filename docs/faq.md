@@ -23,8 +23,8 @@ set the screen resolution of the monitor used in the experiment. Open
 ### The text is too big or too small
 
 The text is drawn to scale from the word boxes and the recording screen size.
-Set the real resolution first (see above). A public dataset opens on the
-screen it was recorded on, listed under
+Set the real resolution first (see above). Each public dataset opens at the
+default size listed under
 [Public datasets](guides/loading-data/public-datasets.md). In Python you pass
 the screen as `canvas_size=(width, height)`. If the text is still off, set the
 line spacing under **Recording setup** → **Text size** → **Fit to word boxes**,
@@ -41,18 +41,20 @@ scanpath instead.
 
 ### A column was detected wrongly
 
-The app guesses columns from their names. Pick the right one under
-:material/database: **Data Management** → **Current dataset** → :material/edit:
-**Edit dataset**, or pass `word_schema` / `fixation_schema` to
+For an imported dataset, open :material/database: **Data Management** →
+**Current dataset** → :material/edit: **Edit dataset** → **Data tables & column mapping**.
+Choose the correct column. If **What Save changes will do** appears,
+review the preview before clicking **Save changes**. In Python, pass
+`word_schema` or `fixation_schema` to
 [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data].
 
 ### Can I load only one table?
 
-Yes. A Words table alone shows the text and any reading measures it carries. A
-Fixations table alone shows the fixations without the text. A Raw gaze table
-can also be the only table. Most features need both words and fixations. When
-your tables cover different trials, the app lists every trial found in any
-table and draws the layers available for it.
+Yes. A Words table can show the text and any reading measures you mapped.
+A Fixations table with X and Y positions can show the scanpath on its own.
+A Raw gaze table can show the recorded samples. To draw fixations over
+words, load both tables with matching trial IDs. If a trial appears in
+only one table, you can still select it and see the available layers.
 
 ### Can I open public datasets online?
 
@@ -71,31 +73,45 @@ total. The error names the setting that raises the limit, for example
 
 ### Does the app compute reading measures?
 
-No. Corpus Analysis and Export show the reading measures in your Words table,
-as your eye-tracking software defines them
-([Reading measures](guides/loading-data/index.md#reading-measures)).
+No. Corpus Analysis and Export use the
+[reading measures](guides/loading-data/index.md#reading-measures) you map
+in the Words table, as your eye-tracking software defines them. If the word
+report includes these measures, choose **Map reading measures** when prompted.
+If you imported only fixations or gaze samples, choose **Add a Words table**
+on an editable dataset.
 
 ### Does :material/filter_list: Filters & highlights change my data?
 
-No. It changes only what the figure draws. Your tables and measures stay as
-they are.
+No. **Filters & highlights** changes which fixations and saccades the figure
+shows. Your tables and measures stay the same. To exclude whole trials from
+an analysis, use :material/filter_alt: beside **Select trial** in **Full** mode.
 
 ## Export and sharing
 
 ### Image or video export fails { #export-fails }
 
-These exports need Chrome, Chromium or Edge on the computer that runs Scanpath
-Studio: PDF, GIF and MP4 files, TIFF from **Current figure**, static images from Python or the CLI, and
-export bundles with images. Installing one of these browsers is enough. With a
-pip install you can instead run `plotly_get_chrome -y` once. HTML files, and
-the current figure's PNG and SVG, work without a browser.
+For an immediate download, choose **HTML** under **Current figure**. For a
+still figure, you can also choose **PNG** or **SVG**. Your browser can save
+these without a separate browser installation on the computer running the app.
+
+PDF, TIFF, GIF and MP4 exports, static images from Python or the CLI, and
+bundles with static images or videos need Chrome, Chromium or Edge where
+Scanpath Studio runs. With a Python installation, you can run
+`plotly_get_chrome -y` once.
 
 ### Can someone else open my share link?
 
-Yes, but the link does not contain your data, so they need to load the same
-dataset first. The sample data opens directly; an installed copy offers to
-download it (about 13 MB) the first time. A public dataset opens if they have
-it set up.
+Yes. A link identifies the dataset and view. It contains no recordings.
+A `localhost` link needs Scanpath Studio running at the same address on the
+recipient’s computer.
+
+**Sample data** opens online or prompts the recipient to download it once
+on an installed copy (about 13 MB). For a **public dataset**, the recipient
+needs its files on their computer.
+
+For **imported data**, ask the recipient to import the same tables under
+the dataset name in the link, use the same column mapping and reopen the
+link. To share just the interactive figure, send a self-contained HTML export.
 
 ## Privacy and storage
 
@@ -111,12 +127,13 @@ and how to clear it.
 
 ### Can I share a figure without showing the text?
 
-Yes. Turn on :material/article: **Stimulus** ▾ → **Text** → **Redact**. Each
-word becomes a rounded block over its letters, so the figure keeps the layout
-of the text but none of its words. Hovers and saved HTML hide the words too.
-Also turn off the stimulus image, since it shows the screen as it was. On the
-command line, use `render --redact-text`, and in Python `redact_text=True`. The
-data tables and exported tables still hold the words.
+Yes. In **Full**, open :material/article: **Stimulus** → **Text** and turn on
+**Redact**. Blocks replace the words while preserving the layout. Turn off
+**Stimulus image** if it shows the original text. For HTML, review **Figure**
+→ **Hover fields** and remove any other columns that reveal the text.
+
+Use `render --redact-text` on the command line or `redact_text=True` in
+Python. Redaction affects the figure. Exported tables still contain the words.
 
 ### Will a refresh lose my work?
 
@@ -140,13 +157,15 @@ Current dataset → Annotations** for the dataset and download the JSON file.
 
 ### How do I stop saving, or delete what is saved?
 
-Start the app with `scanpath-studio run --no-persist` to save nothing. To
-delete your saved session, open :material/database: **Data Management** →
-**Dataset library → Storage settings → Clear saved session…**,
-or close the app and run
-`scanpath-studio cache --clear`. That leaves the public datasets you
-downloaded: delete one with its :material/delete: button in the **Dataset library**.
-See [Your data](about.md#your-data) and [Recovery cache](cli.md#cache).
+To turn off session saving for one launch, run `scanpath-studio run --no-persist`.
+This leaves earlier saves in place. To delete a saved session, open
+:material/database: **Data Management** → **Dataset library** →
+**Storage settings** → **Clear saved session…**, or close the app and run
+`scanpath-studio cache --clear`.
+
+Downloaded public datasets stay on disk. To delete one, use the
+:material/delete: button in its **Dataset library** row. See
+[Your data](about.md#your-data) and [Recovery cache](cli.md#cache).
 
 ## Help and versions
 

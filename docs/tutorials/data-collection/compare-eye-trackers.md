@@ -13,11 +13,13 @@ Before you start, switch to **Full** at the top of the :material/route:
    as a separate dataset, each with the **Recording setup** of its tracker.
 2. Open the first dataset in the :material/route: **Scanpath View** and pick a
    trial.
-3. Turn on :material/compare: **Compare**. In scanpath B's row, choose the
-   second dataset in **Dataset B** and a trial of the same text in **Trial B**.
-4. Compare fixation placement, spread and missing stretches. An overlay needs
-   both datasets recorded on the same screen size. Otherwise the app shows the
-   two scanpaths side by side.
+3. Choose **Scanpath** under **Presets**. In **Modes**, turn on
+   :material/compare: **Compare trials**. On the new row, select the second
+   recording in **Dataset B** and the same text in **Trial B**.
+4. Open **Compare settings** and choose **Layout → Side by side**.
+   Compare fixation placement, spread and gaps. Before choosing **Overlay**,
+   check that the screen dimensions match and that the words appear in
+   the same positions. Recordings with different screen sizes stay side by side.
 
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../../assets/workflows/compare_poster.webp" data-autoplay

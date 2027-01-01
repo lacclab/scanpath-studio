@@ -19,7 +19,7 @@ print(gallery_figure("highlighted-text"))
 === "In the app"
 
     1. Load a Words table with a true/false column that marks the words to highlight, and your Fixations table. Open the dataset in the :material/route: **Scanpath View** and pick a trial in **Select trial**.
-    2. In :material/article: **Stimulus** ▾, tick **Highlight words** and choose that column.
+    2. Switch to **Full** and choose **Scanpath** under **Presets**. In :material/article: **Stimulus → Word highlights**, tick **Highlight words** and select the true/false column.
     3. Under **Style**, keep **Mark text** and pick the highlight color in the box beside it. To show only the highlighted text and the fixations, turn off :material/arrow_outward: **Saccades**.
 
     [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)

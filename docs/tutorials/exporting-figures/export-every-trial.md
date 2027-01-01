@@ -11,15 +11,18 @@ Before you start, switch to **Full** at the top of the :material/route:
 
 1. [Set the figure's design](export-one-figure.md#1-choose-the-view) once.
    Each exported trial uses that design, without a comparison partner.
-2. Open the :material/file_export: **Export** tab. Under **Export bundle** →
-   **Trials to include**, choose **This trial**, **All filtered trials**,
-   **All trials of one participant**, **All trials of one text** or
-   **All trials, ignoring filters**.
+2. Open :material/file_export: **Export → Export bundle → Trials to include**.
+   Choose **All filtered trials** to keep your selection. **This trial**,
+   **All trials of one participant** and **All trials of one text** narrow it
+   further. **All trials, ignoring filters** includes trials you filtered out.
 3. Under **Figures**, choose the formats. For a video of each trial's replay, choose
    **MP4** or **GIF** under **Videos**. Under **Also include**, choose the tables and their
    **Table format**. Check the **File path pattern**. To edit individual
    layers later, turn on **Layers as separate files**.
-4. Click **Build export**, download the bundle, and inspect one exported figure.
+4. Open **Preview bundle contents** to check the readings, file names and
+   table columns. Click **Build export**, download the ZIP and inspect a figure
+   or video. If any figures, layers or videos failed, keep the same data and
+   settings open and choose **Retry failed files**.
 
 The videos play with the **Playback settings** in **Plot controls**, such as the
 speed. Videos take much longer than figures, so the panel estimates the time before

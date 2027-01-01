@@ -214,7 +214,7 @@ def normalize_pair(
     source with no raw gaze. A ``None`` schema means that table is absent
     (single-report dataset) → a canonical empty frame, with no names.
     ``keeps`` is the (words, fixations) columns to keep beyond the mapped
-    ones; ``None`` keeps every column."""
+    ones. By default, keep all recognized optional fields."""
     keep_words, keep_fix = keeps
     return convert_tables(
         _pair_sources(

@@ -3828,6 +3828,7 @@ def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> s
     folder where it is the user's, else where the Download folder puts it
     (``downloadable``) or ``placeholder``."""
     from scanpath_studio.ui.dataset_registry import (
+        corpus_folder_setting,
         download_target,
         local_filesystem_enabled,
     )
@@ -3837,7 +3838,7 @@ def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> s
     # Before its box renders, a downloadable corpus is where the
     # Download folder puts it — the folder the snippet's reader has it in.
     fallback = download_target(placeholder) if downloadable else placeholder
-    return str(st.session_state.get(key) or fallback)
+    return corpus_folder_setting(key, fallback) or fallback
 
 
 def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:

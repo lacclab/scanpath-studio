@@ -2141,11 +2141,11 @@ class TestUnmappedRawDataView:
         message = "Multipart reports contain orphan screens: no words for ['p2']"
         normalize = uploads.normalize_pair
 
-        def _reject_potec(words_df, word_schema, fixations_df, fixation_schema):
+        def _reject_potec(words_df, *args, **kwargs):
             # Only the PoTeC frames are rejected; the demo still normalizes.
             if "aoi" in words_df.columns:
                 raise ValueError(message)
-            return normalize(words_df, word_schema, fixations_df, fixation_schema)
+            return normalize(words_df, *args, **kwargs)
 
         monkeypatch.setattr(uploads, "normalize_pair", _reject_potec)
 

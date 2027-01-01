@@ -43,6 +43,7 @@ from .dataio import column_names as _cn
 from .dataio.corpora import CORPORA
 from .dataio.corpus_spec import NamedReadings, PublicCorpus
 from .dataio.data_fields import column_fields
+from .dataio.experimental_setup import Provenance
 from .dataio.multipart import DatasetCanvas
 from .dataio.selection import read_names
 from .figures.code_snippet import (
@@ -53,6 +54,7 @@ from .figures.code_snippet import (
     field_flag,
     option_flags,
     source_canvas,
+    source_screen_provenance,
 )
 from .figures.compared_readings import (
     ComparedReading,
@@ -3102,7 +3104,7 @@ def _compare_animation_frames(
     args: argparse.Namespace,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    canvas: tuple[Any, ...] | None,
+    setup: SetupSnapshot | None,
 ) -> dict[str, Any]:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
@@ -3130,7 +3132,7 @@ def _compare_animation_frames(
     if cross_dataset:
         frames.update(
             dataset_b=args.compare_dataset_name,
-            setup=_compare_setup_snapshot(canvas),
+            setup=setup,
             setup_b=_compare_setup_snapshot(
                 _parse_canvas(args.compare_canvas, "--compare-canvas")
             ),
@@ -3194,18 +3196,20 @@ def _ab_screen_hint(args: argparse.Namespace, canvas: tuple[Any, ...] | None) ->
     return ""
 
 
-def _compare_setup_snapshot(canvas: tuple[Any, ...] | None) -> SetupSnapshot | None:
-    """A `SetupSnapshot` for a canvas the caller stated, or ``None`` if silent.
+def _compare_setup_snapshot(
+    canvas: tuple[Any, ...] | None, provenance: Provenance = Provenance.MEASURED
+) -> SetupSnapshot | None:
+    """The caller's stated screen or a corpus default with its provenance.
 
     ``None`` lets `api.compare_scanpaths` and `api.animate_scanpath` infer the
-    screen from the data, which is the right default — inventing a canvas here
-    would be a claim the caller never made. A stated canvas is a known screen:
-    ``MEASURED``.
+    screen from the data when neither states it.
     """
     from .dataio.experimental_setup import SetupSnapshot
 
-    return (
-        None if isinstance(canvas, DatasetCanvas) else SetupSnapshot.from_canvas(canvas)
+    if canvas is None or isinstance(canvas, DatasetCanvas):
+        return None
+    return SetupSnapshot(
+        canvas_width=canvas[0], canvas_height=canvas[1], screen_provenance=provenance
     )
 
 
@@ -3538,6 +3542,7 @@ def _print_reproduction_code(
     overrides: dict[str, Any],
     *,
     canvas: tuple[Any, ...] | None,
+    screen_provenance: Provenance,
     participant: str,
     trial: str,
     raw_gaze: bool = False,
@@ -3554,6 +3559,8 @@ def _print_reproduction_code(
 
     settings = _snippet_settings(args, mode, overrides, raw_gaze=raw_gaze)
     compare = _snippet_comparison(args, raw_gaze=raw_gaze) if mode.compares else None
+    if compare:
+        compare = replace(compare, primary_screen_provenance=screen_provenance)
     state = cs.ViewRequest(
         mode=mode,
         settings=settings,
@@ -4299,7 +4306,7 @@ _RENDER_SOURCES = (
 
 
 def _load_render_tables(
-    args: argparse.Namespace,
+    run: _RenderRun,
     word_schema: dict[str, Any] | None,
     fixation_schema: dict[str, Any] | None,
 ) -> _RenderTables:
@@ -4314,9 +4321,10 @@ def _load_render_tables(
     message, never a traceback.
     """
     for flag, load in _RENDER_SOURCES:
-        if getattr(args, flag):
-            return load(args)
-    return _render_own_tables(args, word_schema, fixation_schema)
+        if getattr(run.args, flag):
+            run.screen_provenance = source_screen_provenance(flag, run.canvas)
+            return load(run.args)
+    return _render_own_tables(run.args, word_schema, fixation_schema)
 
 
 @dataclass(kw_only=True)
@@ -4339,6 +4347,7 @@ class _RenderRun:
     #: The screen the figure is drawn on: ``--canvas``, else the source's, else
     #: the saved view's.
     canvas: tuple[Any, ...] | None = None
+    screen_provenance: Provenance = Provenance.MEASURED
     words: pd.DataFrame = field(default_factory=pd.DataFrame)
     fixations: pd.DataFrame = field(default_factory=pd.DataFrame)
     raw_gaze: pd.DataFrame | None = None
@@ -4368,6 +4377,7 @@ def render(argv: list[str]) -> None:
             run.mode,
             overrides,
             canvas=run.canvas,
+            screen_provenance=run.screen_provenance,
             participant=run.participant,
             trial=run.trial,
             raw_gaze=run.raw_gaze is not None,
@@ -4714,7 +4724,7 @@ def _load_render_input(
 
     args = run.args
     words, fixations, column_names, source_screen = _load_render_tables(
-        args, word_schema, fixation_schema
+        run, word_schema, fixation_schema
     )
     run.canvas = run.canvas or source_screen
 
@@ -4861,6 +4871,7 @@ def _apply_saved_view(run: _RenderRun) -> None:
             saved_view = saved_view.resolve(run.words, run.fixations, run.raw_gaze)
             if args.canvas is None and saved_view.canvas:
                 run.canvas = saved_view.canvas
+                run.screen_provenance = Provenance.MEASURED
     except (ValueError, TypeError, KeyError) as exc:
         run.parser.error(f"--settings: {exc}")
     run.saved_view = saved_view
@@ -5250,11 +5261,15 @@ def _add_co_replay_kwargs(
     from . import api
 
     args = run.args
+    setup = _compare_setup_snapshot(run.canvas, run.screen_provenance)
     anim_kwargs.update(
-        _compare_animation_frames(api, args, run.words, run.fixations, run.canvas)
+        _compare_animation_frames(api, args, run.words, run.fixations, setup)
     )
-    if isinstance(common["canvas_size"], DatasetCanvas):
-        anim_kwargs.setdefault("setup", _compare_setup_snapshot(run.canvas))
+    if (
+        isinstance(common["canvas_size"], DatasetCanvas)
+        or run.screen_provenance is Provenance.ASSUMED
+    ):
+        anim_kwargs.setdefault("setup", setup)
     anim_kwargs["compare_stimulus"] = args.compare_stimulus
     if args.compare_extras:
         anim_kwargs["extra_scanpaths"] = _extra_scanpaths(args)
@@ -5296,7 +5311,7 @@ def _render_comparison(
             illustration_label=args.illustration_label,
             compare_stimulus=args.compare_stimulus,
             labels=_compare_labels(args),
-            setup=_compare_setup_snapshot(run.canvas),
+            setup=_compare_setup_snapshot(run.canvas, run.screen_provenance),
             setup_b=_compare_setup_snapshot(
                 _parse_canvas(args.compare_canvas, "--compare-canvas")
             ),

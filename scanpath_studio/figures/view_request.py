@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
+from ..dataio.experimental_setup import Provenance
 from ..shared.link_names import (
     LINK_ALIASES,
     RENAMED_PARAMS,
@@ -73,6 +74,8 @@ class Comparison:
     #: a recipe names it, and spells out only what each of ``extras``' styles
     #: changes from it.
     palette: str | None = None
+    #: How the app knows A's canvas size, for the comparison's setup check.
+    primary_screen_provenance: Provenance = Provenance.MEASURED
 
 
 @dataclass(frozen=True)

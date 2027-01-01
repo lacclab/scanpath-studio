@@ -9402,6 +9402,22 @@ def categorize_columns(
     return {"mapped": mapped, "detected_optional": detected, "unclaimed": unclaimed}
 
 
+def with_optional_fields(
+    kind: TableName, keep_columns: Iterable[str] | None
+) -> set[str] | None:
+    """Keep named extras alongside all recognized word or fixation fields.
+
+    Normalization takes None to keep every recognized field. An explicit set
+    would otherwise narrow the selection. Raw gaze keeps its own fields.
+    """
+    if not keep_columns or kind == TableKind.RAW_GAZE:
+        return None
+    if isinstance(keep_columns, str):
+        keep_columns = [keep_columns]
+    registry = WORD_OPTIONAL_FIELDS if kind == TableKind.WORDS else FIX_OPTIONAL_FIELDS
+    return {str(c) for c in keep_columns} | {entry[0] for entry in registry}
+
+
 def compute_keep_columns(
     schema: dict[str, Any],
     *,

@@ -375,6 +375,16 @@ def _dataset_dir_input(
     return resolved
 
 
+def corpus_folder_setting(dir_key: str, default_dir: str) -> str:
+    """The user's path, following the Download folder until they edit it.
+
+    A corpus used only for comparison can still hold its last seeded path
+    because its folder editor has not run since the Download folder moved.
+    """
+    typed = local_folder_setting(dir_key, default_dir)
+    return default_dir if typed == st.session_state.get(f"{dir_key}_default") else typed
+
+
 def _dataset_folder(key_prefix: str, default_dir: str) -> str:
     """The folder :func:`_dataset_dir_input` would resolve, without drawing it.
 
@@ -386,11 +396,7 @@ def _dataset_folder(key_prefix: str, default_dir: str) -> str:
     """
     if not local_filesystem_enabled():
         return str(data_root()) if data_root() else resolve_data_dir(default_dir)
-    dir_key = f"{key_prefix}_dir"
-    typed = local_folder_setting(dir_key, default_dir)
-    if typed == st.session_state.get(f"{dir_key}_default"):
-        typed = default_dir
-    return resolve_data_dir(typed)
+    return resolve_data_dir(corpus_folder_setting(f"{key_prefix}_dir", default_dir))
 
 
 def _corpus_folder_of(corpus: PublicCorpus) -> str:
@@ -741,6 +747,7 @@ def _registry_entry(corpus: PublicCorpus, dataset: PublicDataset) -> dict[str, A
         downloadable=True,
         download_size=_size_text(dataset.download_size),
         declared_schemas=corpus.schemas,
+        keep_columns=corpus.keep_columns,
         monitor=corpus.screen,
         monitor_assumed=corpus.screen_assumed,
         short=dataset.short,

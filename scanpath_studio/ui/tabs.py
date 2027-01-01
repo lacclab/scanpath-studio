@@ -74,6 +74,7 @@ from scanpath_studio.dataio.data import (
 from scanpath_studio.dataio.dataset_overview import (
     screen_catalog_status,
 )
+from scanpath_studio.dataio.experimental_setup import Provenance
 from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     extract_part,
@@ -6050,11 +6051,9 @@ def _compare_setups(
 ) -> tuple[bool, str]:
     """May A and B be drawn in one coordinate space? Plus the reason.
 
-    A *same-dataset* pair is ``(True, "")`` while B's screen (``compare_meta``'s
-    ``"canvas"``, its selected screen's own canvas) matches the one A is drawn
-    on; one dataset can hold screens of different sizes, so two that differ
-    are refused with the same reason as two datasets' would be. Its
-    provenance is one corpus's either way, so there is no caveat to add.
+    Within one dataset, compare the selected screens' own sizes. A public
+    corpus that supplies a common canvas for several lab setups also needs
+    a warning when two readings of that corpus are compared.
 
     For a cross-dataset pair both snapshots go through
     `data_source.snapshot_for`, deliberately: A's live ``global_*`` canvas
@@ -6079,18 +6078,19 @@ def _compare_setups(
         canvas_b = compare_meta.get("canvas")
         canvas_a = (int(canvas_width), int(canvas_height))
         if canvas_b is None or tuple(canvas_b) == canvas_a:
-            return True, ""
+            return _shared_canvas_note(canvas_a, words, fixations)
         return setups_comparable(
             SetupSnapshot(canvas_width=canvas_a[0], canvas_height=canvas_a[1]),
             SetupSnapshot(
                 canvas_width=int(canvas_b[0]), canvas_height=int(canvas_b[1])
             ),
         )
+    side = compare_meta.get("letter", "B")
     setup_b = compare_meta.get("setup")
     if setup_b is None:
         # Why, not what happens next — like `setups_comparable`'s reason.
         return False, (
-            "Scanpath B's dataset doesn't record its screen, so there's no way "
+            f"Scanpath {side}'s dataset doesn't record its screen, so there's no way "
             "to tell whether the two trials share screen coordinates."
         )
     active = str(current_dataset_token() or "")
@@ -6099,7 +6099,24 @@ def _compare_setups(
         canvas_width=int(canvas_width),
         canvas_height=int(canvas_height),
     )
-    return setups_comparable(setup_a, setup_b)
+    return setups_comparable(setup_a, setup_b, side=side)
+
+
+def _shared_canvas_note(
+    canvas: tuple[int, int], words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[bool, str]:
+    """Two readings of one corpus may have been recorded in different labs."""
+    from scanpath_studio.dataio.corpora import find_dataset
+
+    active = current_dataset_token()
+    if active and (found := find_dataset(active)) and found[0].screen_assumed:
+        setup = snapshot_for(active, words, fixations)
+        if setup.screen_provenance is Provenance.ASSUMED:
+            return True, (
+                f"The {canvas[0]}×{canvas[1]} canvas is a default. Check that both "
+                "recordings used the same screen size before comparing positions."
+            )
+    return True, ""
 
 
 # These three live in `readings.py`: the app, `api.compare_scanpaths` and
@@ -9197,6 +9214,8 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
             f"screen. {readings.setup_note} Only scanpath A is replayed.",
             icon=ICONS["warning"],
         )
+    elif readings.comparing and readings.mode is Mode.CO_REPLAY and readings.setup_note:
+        st.warning(readings.setup_note, icon=ICONS["warning"])
     elif readings.comparing and readings.mode is not Mode.CO_REPLAY:
         st.warning(
             "Scanpath B has no fixations or visible timed samples here, so only scanpath A is replayed."
@@ -10174,8 +10193,9 @@ def _compare_setups_all(
             extra_meta, words, fixations, *canvas
         )
         if comparable and not extra_comparable:
-            comparable = False
-            note = f"Scanpath {extra_meta['letter']}: {extra_note}"
+            return False, f"Scanpath {extra_meta['letter']}: {extra_note}"
+        if comparable and extra_note and extra_note not in note:
+            note = f"{note} {extra_note}".strip()
     return comparable, note
 
 
@@ -10445,6 +10465,11 @@ class _SnippetCompareView(NamedTuple):
     data_source: SecondaryDataset | None
 
 
+def _snippet_screen_provenance(setup: SetupSnapshot | None) -> Provenance:
+    """A screen with no recorded or saved setup is estimated from the data."""
+    return setup.screen_provenance if setup else Provenance.ESTIMATED
+
+
 def _snippet_compare_target(
     compare_meta: dict[str, Any],
     extra_metas: list[dict[str, Any]],
@@ -10452,8 +10477,11 @@ def _snippet_compare_target(
     view: _SnippetCompareView,
 ) -> Comparison:
     """B, then C and D, as the reproduction snippet names them."""
+    from scanpath_studio.ui.dataset_setup import active_setup_snapshot
+
     other_dataset = bool(compare_meta.get("dataset"))
     return Comparison(
+        primary_screen_provenance=_snippet_screen_provenance(active_setup_snapshot()),
         b=ComparedReading(
             # The real ids, never the namespaced ones — a snippet names
             # readers the way their own corpus does, as
@@ -10527,6 +10555,7 @@ def _second_dataset_files(
 
     return replace(
         second_dataset_load(compare_meta["dataset"]),
+        screen_provenance=_snippet_screen_provenance(compare_meta.get("setup")),
         raw_gaze=() if not view.raw_gaze_b.empty else None,
         samples_only=bool(
             view.data_source is not None
@@ -10544,6 +10573,7 @@ def _extra_dataset_files(meta: dict[str, Any]) -> ReadingFiles:
     raw_gaze = meta.get("raw_gaze")
     return replace(
         second_dataset_load(meta["dataset"], letter=meta["letter"]),
+        screen_provenance=_snippet_screen_provenance(meta.get("setup")),
         raw_gaze=() if raw_gaze is not None and not raw_gaze.empty else None,
         samples_only=bool(meta.get("samples_only")),
     )
@@ -13124,7 +13154,12 @@ def _render_screen_sizes_note(
     of two screen sizes in one."""
     settings, setup_note = view.settings, view.setup_note
     canvas_a, canvas_b = resolved.canvas_a, resolved.canvas_b
-    if inp.cross_dataset and (settings.x_field, settings.y_field) == ("x", "y"):
+    if (settings.x_field, settings.y_field) != ("x", "y"):
+        return
+    # A caution can come from C or D even when A and B share a dataset.
+    if view.layout == "overlay" and setup_note:
+        st.warning(setup_note, icon=ICONS["warning"])
+    if inp.cross_dataset:
         # The one thing a cross-dataset figure must never be is silent
         # about its own geometry. Each panel is true-to-scale on its *own*
         # monitor, so a box twice the size of the one beside it may be the same
@@ -13146,8 +13181,6 @@ def _render_screen_sizes_note(
                 f"{canvas_a[0]}×{canvas_a[1]}. Positions are compared in screen "
                 "pixels, without rescaling."
             )
-            if setup_note:
-                st.warning(setup_note, icon=ICONS["warning"])
         elif tuple(canvas_a) != tuple(canvas_b):
             st.caption(
                 "Each panel is drawn at its dataset's screen size: "
@@ -13158,15 +13191,11 @@ def _render_screen_sizes_note(
             )
         else:
             st.caption(
-                f"Comparing {active} and {other}, which share "
-                f"a {canvas_a[0]}×{canvas_a[1]} screen."
+                f"Comparing {active} and {other} on "
+                f"{canvas_a[0]}×{canvas_a[1]} canvases."
                 + (f" {setup_note}" if setup_note else "")
             )
-    elif (
-        (settings.x_field, settings.y_field) == ("x", "y")
-        and canvas_b is not None
-        and canvas_b != canvas_a
-    ):
+    elif canvas_b is not None and canvas_b != canvas_a:
         # One dataset, two screen sizes: each panel is drawn to its own screen,
         # and `setup_note` says why an Overlay could not be drawn.
         st.caption(
@@ -13175,6 +13204,8 @@ def _render_screen_sizes_note(
             "Sizes are not comparable across panels."
             + (f" {setup_note}" if setup_note else "")
         )
+    elif view.layout != "overlay" and setup_note:
+        st.caption(setup_note)
 
 
 def _render_comparison_figure(

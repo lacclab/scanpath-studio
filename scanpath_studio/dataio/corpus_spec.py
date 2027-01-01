@@ -108,7 +108,7 @@ class PublicCorpus:
     datasets: tuple[PublicDataset, ...]
     link: str
     #: The presentation monitor in px. ``screen_assumed`` marks a canvas the
-    #: data fits, for a corpus that does not record its monitor.
+    #: data fits when no single recorded monitor applies to the whole corpus.
     screen: tuple[int, int]
     #: The default folder, ``data/<corpus>``.
     folder: str
@@ -128,6 +128,8 @@ class PublicCorpus:
     multipart: bool = False
     #: The words and fixations mappings, where detection would pick others.
     schemas: tuple[Mapping[str, Any], Mapping[str, Any]] | None = None
+    #: Extra columns to keep under their own names alongside the mapped fields.
+    keep_columns: tuple[str, ...] = ()
     options: tuple[LoaderOption, ...] = ()
     #: The loader keywords that read only what `NamedReadings` needs.
     narrow: Callable[[NamedReadings], dict[str, Any]] | None = None

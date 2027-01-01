@@ -563,7 +563,7 @@ Parameters:
 - **`root`** (`str | Path`) – A clone of the PoTeC repository with its eye-tracking data downloaded, or any folder to download into.
 - **`readers`** (`Iterable[Any] | None`, default: `None` ) – Load only these readers ([0, 1]).
 - **`texts`** (`Iterable[str] | None`, default: `None` ) – Load only these texts (["b0", "p3"]).
-- **`download`** (`bool`, default: `False` ) – Fetch the files the load needs into root on first use, about 10 MB.
+- **`download`** (`bool`, default: `False` ) – Fetch the files the load needs into root on first use, about 17 MB.
 - **`names`** (`str`, default: `'source'` ) – "source" for PoTeC's own column names, "canonical" for the internal ones (see api.load_scanpath_data).
 
 Returns:

@@ -590,8 +590,8 @@ def render_corpus_overview(
     figure = None
     if measured.empty:
         chart.info(
-            "None of the selected readings has a value for this measure. Choose "
-            "another reading measure or change the trial filters."
+            "No values for this measure in the selected readings. Choose another "
+            "measure or change the trial filters."
         )
     else:
         shown = shown_groups(

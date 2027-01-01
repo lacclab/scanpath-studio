@@ -643,9 +643,8 @@ def time_unit_note(df: pd.DataFrame, column: str, declared: str | None) -> str:
 
 
 _TIME_UNIT_HELP = (
-    "Choose the unit used in the file. Auto uses the column header or the "
-    "tracker’s documented unit and otherwise assumes milliseconds. The app "
-    "converts times to milliseconds."
+    "Auto uses the column header or the tracker’s documented unit. Otherwise "
+    "it assumes milliseconds. The app converts times to milliseconds."
 )
 
 
@@ -1161,9 +1160,8 @@ class _MappingFormRun:
                 expanded=any(self.proposed.get(key) for key in _MEASURE_MAPPING_KEYS),
             )
             self.hosts["measures"].caption(
-                "For Corpus Analysis, select the columns in your Words table "
-                "that already contain measures such as first fixation duration "
-                "(FFD) or total fixation duration (TFD)."
+                "Map word measures from your report, such as first fixation duration (FFD) "
+                "or total fixation duration (TFD), for Corpus Analysis."
             )
         if self.group_advanced and keys & _ADVANCED_MAPPING_KEYS:
             # Open when the dataset actually uses one of them, so a multipart

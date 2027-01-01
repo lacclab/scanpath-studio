@@ -349,8 +349,7 @@ def render_trial_annotations(
             key=scope_key,
             horizontal=True,
             help=(
-                "Whole-trial and screen annotations are separate. Switch scope "
-                "to see or edit the other set."
+                "Trial and screen annotations are separate. Switch scope to edit either."
             ),
         )
         if scope == _SCOPE_SCREEN:
@@ -427,7 +426,7 @@ def render_trial_annotations(
             | set(_tags(entry))
             | set(st.session_state.get(tags_key, []))
         )
-        tags_help = "Reuse a tag from this dataset or type a new one and press Enter. Remove a tag with its ×."
+        tags_help = "Choose a tag or type one and press Enter. Use × to remove it."
         label_col, tags_col, add_col = st.columns(
             [PANEL_LABEL_W, 0.48, 0.32],
             gap="xsmall",
@@ -496,7 +495,7 @@ def render_trial_annotations(
             "Data Management → Annotations",
             icon=ICONS["view_data"],
             key="annotation_open_data_annotations",
-            help="Review annotated trials and screens, download a copy, import annotations or delete them.",
+            help="Review, download, import or delete trial and screen annotations.",
             on_click=open_dataset_panel,
             args=("Annotations",),
         )
@@ -967,9 +966,8 @@ def _render_import(
             max_upload_size=upload_limit_mb(),
         )
         st.caption(
-            "Choose a JSON or CSV file. You can review the matches before applying "
-            "changes. A CSV needs participant_id and trial_id. For fixations or "
-            "words, also include fixation_id or word_id."
+            "Review matches before importing JSON or CSV. CSV requires participant_id "
+            "and trial_id, plus fixation_id or word_id for individual items."
         )
 
 
@@ -981,13 +979,13 @@ def _annotation_guidance(*, annotated: bool, filtered_out: bool) -> None:
         )
     elif filtered_out:
         st.caption(
-            "The current filters hide every trial. Clear them to choose a trial, "
-            "or import an annotations file."
+            "The filters hide every trial. Clear them to select a trial, or import "
+            "annotations."
         )
     else:
         st.caption(
-            "Star a trial, add a tag or write a note in Scanpath View. "
-            "To flag or tag a fixation or word, right-click it in the figure."
+            "Star, tag or add notes to a trial in Scanpath View. To flag or tag a "
+            "fixation or word, right-click it in the figure."
         )
 
 
@@ -1000,8 +998,8 @@ def _annotate_trial_button(host: DeltaGenerator) -> None:
         icon=ICONS["view_scanpath"],
         key="annotations_empty_open",
         help=(
-            "Open the trial’s annotation editor in Scanpath View. "
-            "You can switch back to Essentials there."
+            "Open Annotations in Scanpath View. You can switch back to Essentials "
+            "there."
             if simple
             else None
         ),

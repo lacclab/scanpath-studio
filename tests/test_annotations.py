@@ -31,7 +31,8 @@ def _open_annotations(at):
 
 
 @pytest.mark.timeout(240)
-def test_essentials_can_annotate_a_trial_then_export_it():
+@pytest.mark.parametrize("match", [None, "same_participant"])
+def test_essentials_can_annotate_a_trial_then_export_it(match):
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio.shared.constants import SUBTAB_ANNOTATIONS
@@ -39,6 +40,8 @@ def test_essentials_can_annotate_a_trial_then_export_it():
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.query_params["ui"] = "essentials"
+    if match:
+        at.query_params["match"] = match
     at.run()
     assert not at.exception, at.exception
     toolbar = _open_annotations(at)

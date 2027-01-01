@@ -4414,14 +4414,14 @@ def _render_share_link(data_choice: str, *, visible: bool) -> None:
     copy widget. A closed subtab builds the link without drawing it."""
     if visible:
         st.caption(
-            "The link opens this trial with your figure settings. "
-            "Check the participant and trial IDs in the link before sharing."
+            "This link opens the trial with your settings. Check participant and trial "
+            "IDs before sharing."
         )
         edit_model(
             st.checkbox,
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
-            help="Open the figure editor so the recipient can adjust the figure before downloading it.",
+            help="Let the recipient edit the figure before downloading it.",
         )
     query, caveats = share_link_query(data_choice, with_digest=visible)
     # Keep the rendered value inspectable in AppTest without duplicating the
@@ -4436,8 +4436,8 @@ def _render_share_link(data_choice: str, *, visible: bool) -> None:
         st.caption(f"{ICONS['warning']} " + note)
     _render_share_link_widget(query)
     st.caption(
-        "If the recipient uses a different app address, replace everything before "
-        "the `?` with their Scanpath Studio address."
+        "For a different address or port, replace everything before the `?` with "
+        "the recipient’s app address."
     )
 
 

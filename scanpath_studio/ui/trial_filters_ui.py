@@ -2344,7 +2344,6 @@ def render_eye_choice(host: DeltaGenerator) -> None:
         format_func=lambda eye: _EYE_LABELS.get(eye, eye),
         key=SINGLE_EYE,
         required=True,
-        help="Use one eye’s fixations and gaze samples across views, renumbered "
-        "within each reading. Choose Both to combine the two eyes in time "
-        "order.",
+        help="Use one eye across views. Fixations and samples are renumbered per "
+        "reading. Choose Both to combine the eyes in time order.",
     )

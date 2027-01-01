@@ -1747,8 +1747,8 @@ def _render_save_plot_button(
         default="PNG",
         required=True,
         model_key=f"{key_prefix}_save_format",
-        help="PNG and TIFF are pixel images. SVG and PDF keep lines sharp when resized. "
-        "HTML keeps the plot interactive. PDF and TIFF require Chrome, Chromium or Edge.",
+        help="PNG and TIFF use pixels. SVG and PDF scale smoothly. HTML is interactive. "
+        "PDF and TIFF need Chrome, Chromium or Edge.",
     )
 
     fig_width = int(fig.layout.width or canvas_width)
@@ -5052,10 +5052,7 @@ def _render_stimulus_field_picker(
     if not span_options and not qa_options:
         return
     with host.popover(f"{ICONS['settings']} Fields", width="content"):
-        st.caption(
-            "Choose which words to highlight and which details to show below the passage. "
-            "These choices affect only this panel."
-        )
+        st.caption("Choose word highlights and details for this panel only.")
         if span_options:
             labeled(
                 st,
@@ -5369,8 +5366,8 @@ def _render_paragraph_panel(
             # The stimulus comes from the Words table — a raw-gaze-only or a
             # fixations-only trial has none.
             st.caption(
-                f"{ICONS['info']} No stimulus text for this selection. Try another "
-                "trial or check the text column in the Words table."
+                f"{ICONS['info']} No stimulus text. Try another trial or check the Words "
+                "table’s text column."
             )
         return
     # The name-hint detection supplies the defaults; the ⚙️ Fields popover
@@ -6005,7 +6002,7 @@ def render_settings_file(
         help="Settings that do not match the loaded data are skipped and listed here.",
     )
     restore.caption(
-        "Open the matching dataset first. Uploading a settings file applies it immediately."
+        "Open the matching dataset first. Settings apply immediately on upload."
     )
     restore.file_uploader(
         "Restore settings",

@@ -308,3 +308,29 @@ def test_a_panel_s_cap_follows_its_own_aspect():
     assert comparisons_tab._panel_height(tall, 600) == 250 + 24
     # Never sized past the figure's own width, which a capped panel keeps.
     assert comparisons_tab._panel_height(tall, 1200) == 400 + 24
+
+
+def test_line_assignment_needs_a_fixation_with_both_coordinates(monkeypatch):
+    monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+
+    def draw():
+        import pandas as pd
+
+        from scanpath_studio.ui.comparisons_tab import (
+            PanelScreen,
+            render_alignment_comparison_tab,
+        )
+
+        render_alignment_comparison_tab(
+            pd.DataFrame(
+                {"x": [10, 10], "y": [10, 90], "width": [20, 20], "height": [15, 15]}
+            ),
+            pd.DataFrame({"x": [1.0, float("nan")], "y": [float("nan"), 2.0]}),
+            screen=PanelScreen(800, 600, 14, "Arial"),
+            viz_settings={},
+        )
+
+    at = AppTest.from_function(draw).run()
+    assert not at.exception, at.exception
+    assert any("both X and Y" in message.value for message in at.info)
+    assert not at.toggle

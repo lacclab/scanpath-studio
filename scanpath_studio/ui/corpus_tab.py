@@ -707,8 +707,8 @@ def _measure_picker(
         ms = [m for m in ms if m.frame == "fixations"]
     if not ms:
         host.info(
-            "No reading measures are available for this view. Choose another view "
-            "or check the mapped columns in your dataset."
+            "No reading measures for this view. Switch views or check the column "
+            "mapping."
         )
         return None
     labels = {m.label: m.key for m in ms}
@@ -904,9 +904,8 @@ def _normalize_toggle(
         "Z-score per participant",
         key=key,
         disabled=disabled,
-        help="Compare patterns relative to each participant’s own average. The app "
-        "subtracts their mean from each value and divides by their standard "
-        "deviation.",
+        help="For each participant, subtract their mean from each value and divide "
+        "by their standard deviation.",
     )
     return enabled and not disabled
 
@@ -1704,9 +1703,8 @@ def _render_group_definition(
         options=["Split a field", "Independent filter sets"],
         key=f"{key}_mode",
         horizontal=True,
-        help="Split a field to group trials by values in one column. Choose "
-        "Independent filter sets to combine conditions separately for each "
-        "group.",
+        help="Split a field by column values, or use Independent filter sets to define "
+        "each group separately.",
     )
     if mode == "Split a field":
         return _render_field_split(
@@ -1844,8 +1842,8 @@ def _split_group_label(
         label,
         placeholder=automatic,
         key=f"{key}_label",
-        help="This name appears in charts, tables and recipes. Leave it blank to use "
-        "the field and selected values.",
+        help="Label for charts, tables and recipes. Leave blank to use the field and "
+        "selected values.",
     )
     return str(name).strip() or automatic
 
@@ -1937,8 +1935,8 @@ def _word_measures_notice(
             "Choose **Map reading measures**, then select the column that records "
             "a measure such as first fixation duration in your Words table."
             if can_map_measures
-            else f"This dataset is built in. Choose **{SAMPLE_DATA_NAME}** to try word summaries, "
-            "or use **Add dataset** to import a Words table with per-word measures."
+            else f"This dataset is built in. Try **{SAMPLE_DATA_NAME}** for word summaries "
+            "or use **Add dataset** to import a Words table with measures."
         )
         st.info(f"{ICONS['info']} **No reading measures are mapped.** {where}")
     if can_map_measures or stored:
@@ -2611,8 +2609,8 @@ def _screen_picker(
         options=options,
         vocabulary=tuple(options),
         key=key,
-        help="Choose one screen at a time. The same Word ID can refer to different "
-        "words on different screens.",
+        help="Choose one screen. The same Word ID can mean different words on different "
+        "screens.",
     )
 
 
@@ -2889,9 +2887,8 @@ def _render_text_rates(t: _TextScope) -> None:
             )
     if not flags & set(words.columns):
         st.info(
-            "The Words table has no skip or regression-in flag mapped. To see a "
-            "rate, map the corresponding column or choose a dataset that "
-            "includes it."
+            "The Words table has no skip or regression-in flag mapped. Map the flag you "
+            "need or switch datasets."
         )
         return
     rates = [
@@ -4255,8 +4252,8 @@ def render_per_group_tab(
     )
     if (words_g is None or words_g.empty) and (fix_g is None or fix_g.empty):
         st.info(
-            "No selected trials match this group. Open **Edit group** to change its "
-            "criteria or **Edit filters** to include more trials."
+            "No selected trials match. Choose **Edit group** to change the criteria or "
+            "**Edit filters** to include more trials."
         )
         return
     view.render(

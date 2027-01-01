@@ -619,7 +619,7 @@ def _dataset_access_status(
             cfg.info(f"Choose the folder containing the files from {provider}.")
             action = (
                 f"Get the files from {provider}. In **Data Management → Dataset library**, "
-                f"click {ICONS['edit']} **Edit** on this dataset's row and set **Data directory** to their folder"
+                f"choose {ICONS['edit']} **Edit** and set **Data directory** to their folder"
             )
         else:
             action = (
@@ -683,6 +683,15 @@ def _dataset_access_status(
     return False
 
 
+def public_load_error(short: str, root: str, exc: OSError | ValueError) -> str:
+    """The main view and comparisons may only show file paths on a local app."""
+    if local_filesystem_enabled():
+        return (
+            f"Couldn't load {short} from `{root}`: {exc}. Check the **Expected files**."
+        )
+    return f"Couldn't load {short} on this server. Ask the host to check the **Expected files**."
+
+
 def _load_public_source(
     location_host: DeltaGenerator | None = None,
     *,
@@ -727,18 +736,8 @@ def _load_public_source(
         return data_source.editable_public_frames(
             data_source.Public(dataset.choice), root
         )
-    except (FileNotFoundError, ValueError, OSError) as exc:
-        # A loader's error can include the path of a server-side file.
-        if local_filesystem_enabled():
-            loc.error(
-                f"Couldn't load {corpus.short} from `{root}`: {exc}. Check it holds the "
-                "**Expected files**."
-            )
-        else:
-            loc.error(
-                f"Couldn't load {corpus.short} on this server. Ask the host to "
-                "check the **Expected files**."
-            )
+    except (ValueError, OSError) as exc:
+        loc.error(public_load_error(corpus.short, root, exc))
         return pd.DataFrame(), pd.DataFrame()
 
 
@@ -881,13 +880,11 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         published_counts_source=(
             "Counted from the files bundled with this release of the package."
         ),
-        reading_note="Each reading keeps every screen the reader saw, from the "
-        "article's title to the answer feedback, each with the experiment's own "
-        "stimulus image. The QA screen is the question and the answers as one: "
-        "the question appeared first and the answers joined it. Its fixations "
-        "and words are also on the Questions and Answers screens, so the counts "
-        "leave it out. Raw gaze comes from the original recordings for every "
-        "screen. Gaps mark samples without a recorded position.",
+        reading_note="Each screen includes the original stimulus image. On the QA "
+        "screen, the answers appeared after the question. Counts exclude QA "
+        "because the Questions and Answers screens already include those "
+        "fixations and words. Raw gaze comes from the original recordings for "
+        "every screen. Gaps mark missing positions.",
     ),
     ONESTOP_CHOICE: dict(
         language="English (L1)",

@@ -851,8 +851,8 @@ def _render_run_sheet(
             "Compare the trials you planned with the ones in this dataset to find missing or unexpected recordings."
         )
         sheet.caption(
-            "Use one row per planned trial. Replace the example IDs with the "
-            "participant and trial IDs from your study plan."
+            "Use one row per planned trial. Replace the example IDs with your "
+            "participant and trial IDs."
         )
         template = "participant_id,trial_id\nP01,T01\nP01,T02"
         row = sheet.container(horizontal=True, vertical_alignment="center")

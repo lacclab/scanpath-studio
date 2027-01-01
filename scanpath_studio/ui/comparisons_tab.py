@@ -224,8 +224,8 @@ def _render_alignment_sensitivity(
         },
     )
     st.caption(
-        "These values measure how far fixations moved in pixels. "
-        "Check large shifts against the original scanpath below."
+        "Shifts show how far fixations moved in pixels. Check large shifts against "
+        "the original below."
     )
 
 
@@ -339,13 +339,12 @@ def _alignment_grid_shown() -> bool:
         "toggle",
         "Show comparison grid",
         key="align_grid_show",
-        help="The app builds a panel for each method. Turn the grid off to browse trials faster.",
+        help="Each method adds a panel. Turn off the grid for faster browsing.",
     )
     st.caption(
-        f"Compare the recorded fixations with {len(alignment.ALGORITHMS)} line assignment methods "
-        "including the ten reviewed by [Carr et al. (2021)](https://doi.org/10.3758/s13428-021-01554-0). "
-        "Colors show assigned lines. To apply a method to the main plot, use "
-        "**Fixations** → **Drift correction**."
+        f"Compare {len(alignment.ALGORITHMS)} line assignment methods, including the "
+        "ten in [Carr et al. (2021)](https://doi.org/10.3758/s13428-021-01554-0). "
+        "Colors mark lines. Apply a method under **Fixations → Drift correction**."
     )
     return bool(show)
 
@@ -373,6 +372,15 @@ def render_alignment_comparison_tab(
         )
         _render_alignment_citations()
         return
+    coordinates = trial_fixations.reindex(columns=["x", "y"]).to_numpy(
+        dtype=float, na_value=np.nan
+    )
+    if not np.isfinite(coordinates).all(axis=1).any():
+        st.info(
+            "Line assignment needs at least one fixation with both X and Y coordinates."
+        )
+        _render_alignment_citations()
+        return
     show_grid = _alignment_grid_shown()
     _render_alignment_citations()
     if not show_grid:
@@ -384,8 +392,8 @@ def render_alignment_comparison_tab(
     single_line = len(line_centers) < 2
     if single_line:
         st.info(
-            "Line assignment needs at least two text lines. Showing the original "
-            "scanpath. Choose a multi-line passage to compare methods."
+            "Line assignment needs at least two text lines. Only the original scanpath "
+            "is shown."
         )
 
     # Two `label | field` rows rather than two side-by-side stacks: the
@@ -1226,7 +1234,9 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         )
 
     match_host = _setting()
-    match_help = "Find other trials with the same value. Trial filters and the current screen limit the search."
+    match_help = (
+        "Find trials with the same value within the current screen and trial filters."
+    )
     row_label(match_host, "Match field", match_help)
     choice = ModelMenu(owner=dataset_owner).draw(
         match_host.selectbox,

@@ -1595,9 +1595,8 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
     with shell.expander(label, expanded=bool(st.session_state.get(_DESIGN_EDIT_KEY))):
         if not saved:
             st.caption(
-                f"Set up a figure, then click {ICONS['save']} to save its "
-                "settings here. Select a saved preset to reuse it on another "
-                "trial."
+                f"Click {ICONS['save']} to save the plot settings. Choose a preset to reuse "
+                "them on another trial."
             )
         for name in saved:
             # One bordered container per design, so a design reads as one object
@@ -3671,13 +3670,12 @@ def _colorscale_picker(
 #: The help on the duration-scale rows — shared with nothing else, but long
 #: enough that the row code reads better without it inline.
 _SCALE_HELP = (
-    "Square root, Linear and Logarithmic use the duration limits below. "
-    "Relative uses the shortest and longest fixations in this figure, so sizes "
-    "can vary across figures."
+    "Square root, Linear and Logarithmic use the limits below. Relative uses "
+    "this figure’s shortest and longest fixations, so sizes can vary across figures."
 )
 _DURATION_BOUNDS_HELP = (
-    "Durations at or below the lower limit get the smallest marker. Those at or "
-    "above the upper limit get the largest. Relative ignores these limits."
+    "Durations outside these limits use the smallest or largest marker. "
+    "Relative ignores the limits."
 )
 
 
@@ -5263,12 +5261,10 @@ def _hover_fields_picker(
         vocabulary=tuple(labels.items()),
         disabled=disabled,
         help=(
-            "Choose what appears when you hover over a fixation. If selected, "
-            "fixation number, duration and word appear first. Other fields follow "
-            "in the order you choose."
+            "If selected, fixation number, duration and word come first. "
+            "Other tooltip fields follow your chosen order."
             if label == "fixation"
-            else "Choose what appears when you hover over a word. Fields appear "
-            "in the order you choose."
+            else "Choose word tooltip fields in display order."
         ),
     )
 
@@ -5396,23 +5392,22 @@ def corpus_style_controls(
             options=options,
             key="global_palette",
             on_change=_on_palette_change,
-            help="Changing the palette here also changes the colors in the Scanpath "
-            "View. Saved presets and Share links include the palette.",
+            help="This palette also applies to Scanpath View. Presets and Share links save "
+            "it.",
         )
         columns = st.columns(2)
         edit_model(
             columns[0].color_picker,
             "Primary series",
             key="global_fixation_color",
-            help="Set the color for the first group or profile. This also sets the "
-            "fixation color in the Scanpath View.",
+            help="The first group or profile shares its color with fixations in Scanpath "
+            "View.",
         )
         edit_model(
             columns[1].color_picker,
             "Secondary series",
             key="global_saccade_color",
-            help="Set the color for the second group. This also sets the saccade "
-            "color in the Scanpath View.",
+            help="The second group shares its color with saccades in Scanpath View.",
         )
         edit_model(
             st.selectbox,
@@ -5930,9 +5925,8 @@ def _draw_hover_popover(
                 )
                 if selected:
                     st.caption(
-                        "These fields can still show text in saved HTML, even "
-                        "with words masked. Deselect them above to leave them "
-                        "out of tooltips."
+                        "These tooltips can reveal masked text in saved HTML. Deselect the fields "
+                        "above to hide it."
                     )
                     st.text(", ".join(selected))
 
@@ -8079,8 +8073,7 @@ def _draw_heatmap_range_rows(
         and not facts.trial_fixations.empty
     ):
         st.caption(
-            "The heatmap needs at least one positive dwell time to set the "
-            "range. Check the fixation durations for this reading."
+            "The heatmap needs a positive dwell time. Check the fixation durations."
         )
 
 

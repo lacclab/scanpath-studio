@@ -59,20 +59,18 @@ def troubleshooting_items() -> list[tuple[str, str]]:
         ),
         (
             "An imported column is mapped to the wrong field.",
-            "Open **Data Management → Current dataset → Edit dataset**. Under "
-            "**Data tables & column mapping**, choose the right column and save your "
-            "changes. The editor can usually show columns you skipped during import. "
-            "If the column is missing from the list, import the original files under "
-            "a new dataset name.",
+            "In **Data Management → Current dataset → Edit dataset → Data tables & "
+            "column mapping**, select the right column and save. Look for columns you "
+            "skipped here too. If the column is missing, reimport the files under a new "
+            "dataset name.",
         ),
         (
             "Corpus Analysis shows no reading measures.",
-            "Check which dataset and trials are selected. Word summaries need a Words "
-            "table with a per-word measure such as first fixation duration. "
-            "Participant fixation charts can use the Fixations table alone. For an "
-            "imported dataset, open **Data Management → Current dataset → Edit dataset** "
-            "and map that column under **Words → Reading measures**. "
-            f"[Reading measures]({docs}guides/loading-data/#reading-measures)",
+            "Check the dataset and trial filters. For word summaries, map a measure "
+            "such as first fixation duration under **Data Management → Current dataset "
+            "→ Edit dataset → Words → Reading measures**. Fixation charts need only the "
+            "Fixations table. [Reading "
+            f"measures]({docs}guides/loading-data/#reading-measures)",
         ),
         (
             "My coauthor can’t open my shared view.",
@@ -162,13 +160,13 @@ def feedback_dialog() -> None:
 def _bug_report() -> None:
     st.markdown("**Prepare a bug report**")
     st.markdown(
-        "Describe what you did, what you expected and what happened instead. "
-        "Copy the details below into the **Background** section on GitHub."
+        "Describe the steps, expected result and actual result. Copy the details "
+        "below into **Background** on GitHub."
     )
     st.code(environment_details(), language=None, wrap_lines=True)
     st.caption(
         "GitHub issues are public. Leave out participant IDs and private data. "
-        "The app doesn’t send these details to GitHub."
+        "Nothing is sent automatically."
     )
     with st.container(horizontal=True):
         st.link_button(

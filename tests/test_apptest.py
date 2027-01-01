@@ -4064,7 +4064,10 @@ class TestNavRegressions:
             "leaves out the data, column mapping, annotations, trial filters and cohort definitions"
             in captions
         )
-        assert "Uploading a settings file applies it immediately" in captions
+        assert (
+            "Open the matching dataset first. Settings apply immediately on upload."
+            in captions
+        )
 
 
 @pytest.mark.timeout(60)

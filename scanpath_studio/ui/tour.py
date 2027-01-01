@@ -1884,7 +1884,7 @@ def _tutorial_library_dialog() -> None:
     """Each row can be read locally, even when its walkthrough is unavailable."""
     _rerun_after_guide_navigation()
     context = st.session_state.get("_tutorial_context", {})
-    st.markdown("Choose a task to read the steps or follow a walkthrough in the app.")
+    st.markdown("Choose a task to read the steps or start a walkthrough.")
     _sample_tour_entry()
     for tutorial in TUTORIALS:
         _tutorial_entry(tutorial, context)

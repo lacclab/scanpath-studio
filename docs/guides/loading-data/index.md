@@ -22,25 +22,40 @@ recordings**. Choose [Import files](#add-your-own-data), **Draw a scanpath**,
 dataset. A shared link opens the dataset it names. The online demo starts
 with the sample data.
 
-- **Sample data** includes 36 readings by four L1 English readers, two for each of 18 paragraphs, from [OneStop](public-datasets.md). Two readers read the same 12 paragraphs; the other two read the same 6, one of them after a preview of the question and one without it. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview (for those who had one), the paragraph, the question, the answers and the feedback. The **QA** screen shows the question and the answers as the reader met them: the question appeared first and the answers joined it on the same display. Its fixations are on the Questions and Answers screens too, so Corpus Analysis and the dataset counts leave the QA screen out. Each screen has the experiment's own stimulus image, placed where the experiment drew it. In the app, the Answers and QA screens open on that image, because it shows the letters a) to d) beside the answers, which the word boxes leave out; switch it under **Stimulus**. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 13 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
-- To draw on a **Sample data** reading, select it in Scanpath View and choose
-  **+ → Draw this reading**. The same action appears beside the dataset name in
-  **Data Management**. The drawing editor opens a copy of the trial's paragraph
-  with the reader's fixations. You can change the text, move a fixation or add a
-  visit. **Save dataset** creates a dataset of your own, labelled *synthetic
-  data* in its figures, and leaves the sample data as it was. In the drawing
-  editor, **Start from a Sample data reading** lets you load another reading.
-  **Undo** brings back the draft it replaced. The text and fixations come from
-  [OneStop](public-datasets.md), so cite it when you publish such a drawing. In
-  Python,
-  [`sample_reading_draft`][scanpath_studio.api.sample_reading_draft] gives
-  the same draft as JSON, which the CLI's `--authoring` renders.
-- **+** → :material/upload: **Import files**: your own tables.
-- **+** → :material/draw: **Draw a scanpath**: write a text and place its
-  fixations by hand.
-- **+** → :material/public: **Open a public dataset**: a published
-  eye-tracking corpus, listed in **Dataset library**. See
-  [Public datasets](public-datasets.md) for what each one holds.
+In **Dataset library**, open **Sample data** to try the app. An installed copy
+downloads about 13 MB on first use, then lists it in **Select dataset**.
+
+Use **+** to [import files](#add-your-own-data), [draw a scanpath](#draw-a-scanpath)
+or [open a public dataset](public-datasets.md).
+
+### Sample data
+
+The [OneStop](public-datasets.md) sample contains 36 readings of 18 paragraphs
+by four native English speakers. Two readers read the same 12 paragraphs.
+The other two read the remaining six, one with a question preview and one
+without.
+
+- **Screens.** Each reading includes the original stimulus images for the
+  paragraph, question, answers and feedback, plus the article title on the
+  first paragraph and any question preview.
+- **QA.** The answers appeared after the question on the same display.
+  Corpus Analysis and dataset totals exclude this combined screen to avoid
+  counting fixations twice. Answers and QA show the stimulus image by default
+  because the word boxes omit the letters a) to d). Change this under **Stimulus**.
+- **Raw gaze.** EyeLink sampled at 1,000 Hz from screen onset to response.
+  Each sample records the time, screen coordinates, pupil area in tracker units
+  and tracked eye. Tracking loss leaves coordinates and pupil area blank.
+
+To edit a sample reading, choose **+ → Draw this reading** in Scanpath View or
+**Draw this reading** beside the dataset name in Data Management. Edit the
+paragraph or its fixations, then choose **Save dataset** to save a separate
+copy. Its figures are labelled *synthetic data*. Cite [OneStop](public-datasets.md)
+when publishing a drawing based on its text and fixations.
+
+In the drawing editor, **Start from a Sample data reading** loads another
+reading. **Undo** restores the previous draft. In Python,
+[`sample_reading_draft`][scanpath_studio.api.sample_reading_draft] returns the
+draft as JSON for the CLI’s `--authoring` option.
 
 ### Draw a scanpath
 

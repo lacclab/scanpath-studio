@@ -835,8 +835,7 @@ def _render_trial_sort_popover(
             vocabulary=tuple(options),
             options=options,
             key=state_key,
-            help="Choose a field or statistic to see its value beside each trial. A "
-            "dash means the value is missing.",
+            help="Show a value beside each trial. A dash marks a missing value.",
         )
         descending = labeled(
             st,

@@ -1961,7 +1961,8 @@ def render_bundle(
 ) -> None:
     """Collect the expensive whole-dataset settings only for an open bundle panel."""
     st.caption(
-        "For a ZIP of figures, videos, tables or settings, choose the trials in **Export bundle**."
+        "Choose trials in **Export bundle** for a ZIP of figures, videos, tables or "
+        "settings."
     )
     bundle = _bundle_expander(editing=editing)
     if bundle is None:

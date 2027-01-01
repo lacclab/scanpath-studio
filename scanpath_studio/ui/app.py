@@ -1421,9 +1421,9 @@ def _render_saving_off(
         )
     else:
         section.markdown(
-            "Before you leave, download your annotations (**Current dataset → "
-            "Annotations**) and plot settings (**Scanpath → Share → Settings "
-            "file**), and keep the files you imported."
+            "Keep your files. Download annotations from **Current dataset → "
+            "Annotations** and plot settings from **Scanpath → Share → Settings file** "
+            "before leaving."
         )
 
 
@@ -1693,8 +1693,8 @@ def _shortcuts_dialog() -> None:
     rows = "\n".join(f"| {keys} | {action} |" for keys, action in KEYBOARD_SHORTCUTS)
     st.markdown(f"| Keys | Action |\n| --- | --- |\n{rows}")
     st.caption(
-        "With **Step A and B together** on, either shortcut steps both lists. "
-        "Each stops at its first or last trial. Text fields keep their own undo and redo."
+        "**Step A and B together** moves both lists. Each stops at its first or "
+        "last trial. Text fields keep their own undo and redo."
     )
     st.markdown(
         "Press **Tab** to reach the **Replay time** slider. Its keys control the replay."
@@ -1817,8 +1817,8 @@ def _about_citation() -> None:
     with st.expander("BibTeX"):
         st.code(bibtex, language="bibtex", wrap_lines=True)
     st.caption(
-        "Cite the dataset separately. In **Scanpath View → Export**, "
-        "**Cite** includes the dataset reference when available."
+        "Cite the dataset separately. **Scanpath View → Export → Cite** includes "
+        "its reference when available."
     )
 
 

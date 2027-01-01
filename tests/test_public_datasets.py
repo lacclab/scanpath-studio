@@ -241,12 +241,30 @@ class TestFilesObtainedByTheUser:
         source = data_source.Public(LAB.choice)
         spec = dataset_registry.public_dataset_registry()[LAB.choice]
 
+        def with_words(root):
+            fixations = pd.read_csv(Path(root) / "fix.csv")
+            words = fixations[["participant_id", "trial_id"]].assign(
+                word_id=1, text="Hello", x=0, y=0, width=40, height=30
+            )
+            return words, fixations
+
+        adapter = sys.modules["scanpath_studio.dataio.lab"]
+        monkeypatch.setattr(adapter, "lab_raw_frames", with_words)
+        monkeypatch.setattr(
+            adapter,
+            "normalize_lab",
+            lambda w, f, *, names: api.load_scanpath_data(w, f, names=names),
+        )
+
         def check_reader(reader):
             _, fixations = data_source.editable_public_frames(source, lab_files)
             assert fixations["participant_id"].tolist() == [reader]
             compared = data_source.load_secondary_dataset(LAB.choice)
             assert compared is not None
             assert compared.fixations["participant_id"].tolist() == [reader]
+            grouped = data_source.corpus_dataset_frames(LAB.choice)
+            assert grouped is not None
+            assert grouped[0]["participant_id"].tolist() == [reader]
 
         assert dataset_registry.dataset_files_present(LAB.choice, spec)
         check_reader("reader")
@@ -267,14 +285,15 @@ class TestFilesObtainedByTheUser:
         assert dataset_registry.dataset_files_present(LAB.choice, spec)
         check_reader("another")
 
+    @pytest.mark.parametrize("error", [OSError, FileNotFoundError, ValueError])
     def test_a_hosted_read_error_does_not_disclose_the_folder(
-        self, lab_files, monkeypatch
+        self, lab_files, monkeypatch, error
     ):
         _hosted(monkeypatch)
         monkeypatch.setenv(dataset_registry.DATA_ROOT_ENV, lab_files)
 
         def unreadable(root):
-            raise OSError(f"Cannot read {root}/fix.csv")
+            raise error(f"Cannot read {root}/fix.csv")
 
         monkeypatch.setattr(
             sys.modules["scanpath_studio.dataio.lab"], "lab_raw_frames", unreadable
@@ -285,6 +304,14 @@ class TestFilesObtainedByTheUser:
         )
         for elements in (at.error, at.caption, at.success, at.info, at.markdown):
             assert all(lab_files not in str(e.value) for e in elements)
+
+        errors = []
+        monkeypatch.setattr(st, "session_state", {})
+        monkeypatch.setattr(st, "error", errors.append)
+        assert data_source.public_dataset_readiness(LAB.choice)[0]
+        assert data_source.load_secondary_dataset(LAB.choice) is None
+        assert data_source.corpus_dataset_frames(LAB.choice) is None
+        assert all(lab_files not in message for message in errors)
 
     def test_a_server_never_reads_a_visitors_folder(self, lab_files, monkeypatch):
         _hosted(monkeypatch)

@@ -582,9 +582,19 @@ def _builtin_comparison_frames(
         return None
     try:
         words, fixations, payloads = _comparison_frames(source, root)
-    except FileNotFoundError as exc:
-        # The tables are read in a cached function, so it raises and this draws.
-        st.error(str(exc))
+    except (OSError, ValueError) as exc:
+        from .dataset_registry import local_filesystem_enabled, public_load_error
+
+        if isinstance(source, Public):
+            st.error(public_load_error(_short_name(source.label), root, exc))
+        elif isinstance(exc, FileNotFoundError):
+            st.error(
+                str(exc)
+                if local_filesystem_enabled()
+                else "The dataset is missing on this server."
+            )
+        else:
+            raise
         return None
     adopt_source(words, fixations)
     return words, fixations, payloads
@@ -665,8 +675,9 @@ def corpus_dataset_frames(
     ``None`` when ``name`` is no dataset this session can read without a
     download: a public corpus or the sample data not on this computer yet,
     or a dataset with no Words table, which has no reading measures to
-    compare. A built-in's tables are read once per location
-    (`frame_cache`), since `_comparison_frames` hands every call new frames.
+    compare. Demo and synthetic tables stay in the session. Public reports
+    can be replaced in place, so ask the shared cache for their current
+    generation. Its shallow copies carry the same fingerprints until a reload.
     """
     source = source_for(name)
     entry: Mapping[str, Any] | None = None
@@ -674,13 +685,15 @@ def corpus_dataset_frames(
         entry = source.load()
         words, fixations = entry.get("words"), entry.get("fixations")
     elif isinstance(source, (Demo, Synthetic, Public)):
-        location = source.location() if isinstance(source, Public) else ""
-        frames = frame_cache(
-            "corpus_compared_source",
-            (name, location),
-            lambda: _builtin_comparison_frames(source),
-            keep=4,
-        )
+        if isinstance(source, Public):
+            frames = _builtin_comparison_frames(source)
+        else:
+            frames = frame_cache(
+                "corpus_compared_source",
+                name,
+                lambda: _builtin_comparison_frames(source),
+                keep=4,
+            )
         if frames is None:
             # Not here yet: ask again on the next run, once it may be.
             forget_frame_cache("corpus_compared_source")

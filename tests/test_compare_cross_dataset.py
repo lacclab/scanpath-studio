@@ -11,6 +11,7 @@ about its own geometry.
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 
 import pandas as pd
 import pytest
@@ -683,6 +684,25 @@ class TestBothPanelsNameTheirDataset:
         )
         assert meta["label_primary"] == "p1"
         assert meta["label_compare"] == "p2"
+
+
+def test_a_second_dataset_without_words_still_names_its_text():
+    """B's text id comes from its fixations when its dataset has no words table."""
+    source = _secondary()
+    meta = tabs._build_compare_meta(
+        _words("p1", "t1"),
+        _fixations("p1", "t1"),
+        "p1",
+        "t1",
+        "r1",
+        compare_trial="b0",
+        source=replace(
+            source,
+            words=source.words.iloc[0:0],
+            fixations=source.fixations.assign(text_id="passage 7"),
+        ),
+    )
+    assert meta["text_id"] == "passage 7"
 
 
 #: B's filters narrowed to a reader B does not have.

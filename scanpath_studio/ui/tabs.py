@@ -6308,17 +6308,25 @@ def _build_compare_meta(
         "dataset": source.name if source is not None else None,
         "setup": setup_b,
         "canvas": canvas_b,
-        "text_id": _first_text_id(compare_words) if source is not None else None,
+        "text_id": (
+            _first_text_id(compare_words, compare_fix) if source is not None else None
+        ),
     }
 
 
-def _first_text_id(words: pd.DataFrame) -> str | None:
-    """The text id of a single-trial frame, for a trial A's combos can't answer for."""
-    col = text_column(words)
-    if col is None or words.empty:
-        return None
-    value = words[col].iloc[0]
-    return str(value) if pd.notna(value) else None
+def _first_text_id(*frames: pd.DataFrame) -> str | None:
+    """A single trial's text id, for a trial A's combos can't answer for.
+
+    The first of ``frames`` that has one gives it: a dataset without a words
+    table carries its text ids on the fixations."""
+    for frame in frames:
+        col = text_column(frame)
+        if col is None or frame.empty:
+            continue
+        value = frame[col].iloc[0]
+        if pd.notna(value):
+            return str(value)
+    return None
 
 
 # Default playback speed — real time, so the replay a user first sees runs at

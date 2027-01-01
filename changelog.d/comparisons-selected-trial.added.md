@@ -1,1 +1,0 @@
-Comparisons can draw the selected trial as the grid's first panel, beside the trials that match it: tick **Show selected trial**, or use `match_selected=1` in a link, `scanpath-studio open --match-selected` or `app_link(match_selected=True)`.

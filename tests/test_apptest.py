@@ -2192,7 +2192,7 @@ class TestUnmappedRawDataView:
         # to data/OneStop) would load the full report — tens–hundreds of MB — and
         # blow the class timeout, since the loader reads the real default dir.
         empty_corpus_folders(monkeypatch, tmp_path)
-        for label in dataset_registry.public_dataset_registry():
+        for label, spec in dataset_registry.public_dataset_registry().items():
             at = _make_apptest()
             at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
             at.session_state["public_dataset_choice"] = label
@@ -2202,17 +2202,9 @@ class TestUnmappedRawDataView:
             assert at.error == [], f"{label}: {[e.value for e in at.error]}"
             dir_inputs = [t for t in at.text_input if t.label == "Data directory"]
             assert dir_inputs, f"{label}: expected a Data directory input"
-        # PoTeC + OneStop are downloadable → a Download button is offered when the
-        # files are absent.
-        at = _make_apptest()
-        at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
-        at.session_state["public_dataset_choice"] = next(
-            k for k in dataset_registry.public_dataset_registry() if "PoTeC" in k
-        )
-        at.run(timeout=60)
-        assert any("Download" in b.label for b in at.button), (
-            "expected a Download button"
-        )
+            # Only datasets the app can fetch offer a download.
+            offered = any(b.label == "⬇ Download" for b in at.button)
+            assert offered == bool(spec.get("downloadable")), label
 
     def test_switching_public_dataset_sources_still_clears_filters(self, monkeypatch):
         """Ordinary cross-source switching between built-in public corpora

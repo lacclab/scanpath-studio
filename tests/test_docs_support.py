@@ -174,10 +174,15 @@ def test_the_render_reference_is_split_by_topic():
 
 
 def test_the_api_index_lists_what_the_page_documents():
+    from scanpath_studio.dataio.corpora import CORPORA
+
     page = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
-    documented = re.findall(r"^::: (\S+)$", page, flags=re.MULTILINE)
+    expanded = docs_support.expand_corpus_loaders(page)
+    documented = re.findall(r"^::: (\S+)$", expanded, flags=re.MULTILINE)
     index = docs_support.api_index()
-    assert documented
+    for corpus in CORPORA:
+        path = f"scanpath_studio.dataio.{corpus.key}.load_{corpus.key}"
+        assert documented.count(path) == 1
     for path in documented:
         assert f"][{path}] |" in index, path
 

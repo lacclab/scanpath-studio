@@ -1,15 +1,14 @@
 """How a public corpus describes itself to the app.
 
 A corpus is one `PublicCorpus`, defined in ``<key>.py`` beside its loader and
-listed in `corpora.CORPORA`. The Dataset library, links, `render`, the code
+listed in `corpus_keys.PUBLIC_CORPUS_KEYS`. The Dataset library, links, `render`, the code
 snippets, Compare, annotations and citations all read it from there, so a new
 corpus needs no edit in any of them.
 
 The loader functions are found by name in the corpus' module, from its ``key``:
 ``load_<key>``, ``normalize_<key>``, ``<key>_raw_frames``, ``<key>_present``,
-``<key>_files`` and ``download_<key>``. Each takes the folder first and the
-dataset's ``options`` as keywords. ``tests/test_corpora.py`` checks every corpus
-in the list for them.
+and, for downloads only, ``<key>_files`` and ``download_<key>``. Each reader
+takes the folder first and the dataset's ``options`` as keywords.
 """
 
 from __future__ import annotations
@@ -133,7 +132,8 @@ class PublicCorpus:
     options: tuple[LoaderOption, ...] = ()
     #: The loader keywords that read only what `NamedReadings` needs.
     narrow: Callable[[NamedReadings], dict[str, Any]] | None = None
-    #: Whether ``download=True`` goes with these loader keywords.
+    #: Whether the app may fetch and manage these files. Return False for
+    #: files users obtain themselves. Their loader needs no download keyword.
     downloads: Callable[[Mapping[str, Any]], bool] = lambda _options: True
     #: The folder box's session key is ``<folder_key>_dir``; ``key`` when empty.
     folder_key: str = ""
@@ -171,9 +171,13 @@ class PublicCorpus:
 
     def files(self, root: str | Path, dataset: PublicDataset) -> list[Path]:
         """The dataset's files in ``root``, all that deleting it may remove."""
+        if not self.downloads(dataset.options):
+            return []
         found = self._function(f"{self.key}_files")(root, **dataset.options)
         return cast("list[Path]", found)
 
     def download(self, root: str | Path, dataset: PublicDataset) -> object:
         """Fetch the dataset's files into ``root``."""
+        if not self.downloads(dataset.options):
+            raise ValueError(f"Select a folder with the files for {dataset.short}.")
         return self._function(f"download_{self.key}")(root, **dataset.options)

@@ -161,8 +161,8 @@ scanpath_studio/
 │  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
 │  ├─ phrases.py         session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
-│  │                     names, link tokens, citations. A new corpus is one module and one line here
+│  ├─ corpus_keys.py     add a corpus module's key here for the catalogue, lazy exports and API docs
+│  ├─ corpora.py         the public corpora (`CORPORA`), dataset names, link tokens and citations
 │  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
 │  ├─ potec.py, onestop.py, meco.py  one public corpus each: its loader and its `PublicCorpus`
 │  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE

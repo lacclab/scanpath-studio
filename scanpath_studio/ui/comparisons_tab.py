@@ -68,6 +68,7 @@ from scanpath_studio.figures.rail_settings import build_figure_settings
 from scanpath_studio.figures.settings_kinds import MATCH_COLUMN_BOUNDS
 from scanpath_studio.shared import progress
 from scanpath_studio.shared.constants import plural, similarity_enabled
+from scanpath_studio.shared.icons import md_literal
 from scanpath_studio.shared.session_keys import (
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
@@ -186,13 +187,6 @@ def _comparison_base_settings(
 
 
 def _render_alignment_citations() -> None:
-    st.caption(
-        "Each panel moves fixations onto the text line a vertical "
-        "drift-correction algorithm assigns them to "
-        "([Carr et al., 2021](https://doi.org/10.3758/s13428-021-01554-0)) and "
-        "colors them by line. To use one on the main plot, pick it under "
-        "**Fixations** ▾ → **Drift correction**."
-    )
     with st.expander("Algorithm citations", expanded=False):
         st.markdown(
             "Primary source: Carr et al. (2021), *Behavior Research Methods*, "
@@ -212,6 +206,7 @@ def _render_alignment_sensitivity(
     _, sensitivity_report = alignment.correction_sensitivity(
         trial_fixations, trial_words
     )
+    st.markdown("**Vertical shifts for three methods**")
     st.dataframe(
         sensitivity_report.assign(
             algorithm=sensitivity_report["algorithm"].map(alignment.method_label)
@@ -229,8 +224,8 @@ def _render_alignment_sensitivity(
         },
     )
     st.caption(
-        "Large mean corrections, or disagreement between methods, flag trials "
-        "worth checking by hand."
+        "These values measure how far fixations moved in pixels. "
+        "Check large shifts against the original scanpath below."
     )
 
 
@@ -281,6 +276,9 @@ class _AlignmentPanels:
         return max(150, int(assumed_col_px * aspect) + 16)
 
 
+_SHIFT_RING_THRESHOLD_PX = 0.5
+
+
 def _moved_fixations_trace(
     corrected: pd.DataFrame, moved_mask: pd.Series
 ) -> go.Scatter:
@@ -297,9 +295,9 @@ def _moved_fixations_trace(
             color="#d62728",
             line=dict(width=2, color="#d62728"),
         ),
-        name="Moved by correction",
+        name=f"Shift |Δy| > {_SHIFT_RING_THRESHOLD_PX:g} px",
         customdata=corrected.loc[moved_mask, "y_correction"].to_numpy(),
-        hovertemplate="Moved Δy %{customdata:.1f}px<extra></extra>",
+        hovertemplate="Vertical shift Δy %{customdata:+.1f} px<extra></extra>",
     )
 
 
@@ -314,45 +312,42 @@ def _alignment_panel_figure(
         return panels.figure(trial_fixations)
     corrected, line = alignment.correct(trial_fixations, panels.words, method=method)
     n_lines_used = int(line.dropna().nunique())
-    moved = (
+    disagreements = (
         (line.fillna(-1) != panels.baseline.fillna(-1)).sum()
         if len(panels.baseline) == len(line)
         else 0
     )
     st.caption(
-        f"**{label}** · {n_lines_used} lines · {int(moved)} moved · "
-        f"mean |Δy| {corrected['y_correction'].abs().mean():.1f}px"
+        f"**{label}** · {plural(n_lines_used, 'line')} · "
+        f"{plural(int(disagreements), 'disagreement')} with nearest line · "
+        f"mean |Δy| {corrected['y_correction'].abs().mean():.1f} px"
     )
     fig = panels.figure(
         corrected,
         connectors=trial_fixations["y"] if panels.show_connectors else None,
     )
-    moved_mask = corrected["y_correction"].abs().gt(0.5)
+    moved_mask = corrected["y_correction"].abs().gt(_SHIFT_RING_THRESHOLD_PX)
     if moved_mask.any():
         fig.add_trace(_moved_fixations_trace(corrected, moved_mask))
     return fig
 
 
 def _alignment_grid_shown() -> bool:
-    """The grid's opt-in toggle, and a pointer to it while it is off."""
-    # Building the 11-panel grid (each a true-scale Plotly figure) is
-    # expensive, so gate it behind a toggle the user opts into. The toggle
-    # state persists, so it stays on while browsing trials once enabled.
-    if not panel_field(
+    """Only build the full set of figures on request."""
+    show = panel_field(
         st,
         "toggle",
         "Show comparison grid",
         key="align_grid_show",
-        help="Show all ten algorithms side by side for this trial, next to the "
-        "uncorrected scanpath. Off by default because the grid is slow to build.",
-    ):
-        st.caption(
-            "Turn on **Show comparison grid** to compare all ten algorithms side "
-            "by side, or apply one on the main plot under **Fixations** ▾ → "
-            "**Drift correction**."
-        )
-        return False
-    return True
+        help="The app builds a panel for each method. Turn the grid off to browse trials faster.",
+    )
+    st.caption(
+        f"Compare the recorded fixations with {len(alignment.ALGORITHMS)} line assignment methods "
+        "including the ten reviewed by [Carr et al. (2021)](https://doi.org/10.3758/s13428-021-01554-0). "
+        "Colors show assigned lines. To apply a method to the main plot, use "
+        "**Fixations** → **Drift correction**."
+    )
+    return bool(show)
 
 
 def render_alignment_comparison_tab(
@@ -366,17 +361,21 @@ def render_alignment_comparison_tab(
 
     One panel per algorithm (plus the uncorrected original), each snapping
     fixations to their assigned text line and colouring by line, so a researcher
-    can see how the ten Carr et al. (2021) algorithms assign fixations for this
+    can see how the different methods assign fixations for this
     trial. The in-place version (a single algorithm applied on the main plot)
     lives in the Fixations popover; this subtab is the all-at-once comparison.
     """
     from scanpath_studio.analysis.measures import assign_fixation_lines
 
-    _render_alignment_citations()
     if trial_fixations.empty or trial_words.empty:
-        st.info("This trial has no fixations or no word boxes to align.")
+        st.info(
+            "Choose a trial with fixations and word boxes to compare line assignments."
+        )
+        _render_alignment_citations()
         return
-    if not _alignment_grid_shown():
+    show_grid = _alignment_grid_shown()
+    _render_alignment_citations()
+    if not show_grid:
         return
 
     # The text lines we snap to (shared with the per-algorithm panels). Fewer than
@@ -385,8 +384,8 @@ def render_alignment_comparison_tab(
     single_line = len(line_centers) < 2
     if single_line:
         st.info(
-            "This trial has only one text line, so there is no vertical drift to "
-            "correct. Showing the original scanpath."
+            "Line assignment needs at least two text lines. Showing the original "
+            "scanpath. Choose a multi-line passage to compare methods."
         )
 
     # Two `label | field` rows rather than two side-by-side stacks: the
@@ -397,14 +396,15 @@ def render_alignment_comparison_tab(
         "Panels per row",
         min_value=2,
         max_value=3,
-        value=2,
         key="align_grid_ncols",
+        disabled=single_line,
     )
     show_connectors = panel_field(
         st,
         "checkbox",
         "Show drift connectors",
         key="align_grid_connectors",
+        disabled=single_line,
         help="Draw a faint line from each fixation's original position to its "
         "corrected (snapped) position in every panel.",
     )
@@ -429,12 +429,13 @@ def render_alignment_comparison_tab(
         assign_fixation_lines(trial_fixations, trial_words),
         bool(show_connectors),
     )
-    _render_alignment_sensitivity(trial_fixations, trial_words)
-
-    # Build the panel list: original first, then the 10 algorithms (skipped when
+    # Build the panel list: original first, then the methods (skipped when
     # there is only a single line, where they would all be no-ops).
     shown: list[tuple[str, str | None]] = [("Original (uncorrected)", None)]
-    if not single_line:
+    if single_line:
+        n_cols = 1
+    else:
+        _render_alignment_sensitivity(trial_fixations, trial_words)
         shown += [(alignment.method_label(a), a) for a in alignment.ALGORITHMS]
     cell_h = panels.cell_height(n_cols)
     for start in range(0, len(shown), n_cols):
@@ -1196,17 +1197,14 @@ class _MatchRow(NamedTuple):
     """The Comparisons subtab's top row, as the user set it."""
 
     choice: str
-    labels: dict[str, str]
     overlay_chosen: bool
-    n_cols: int
-    #: The row's last place, for *Show selected trial* once it is known whether
-    #: the page is an overlay (`_render_show_selected`).
+    columns_host: DeltaGenerator
     show_selected_host: DeltaGenerator
 
 
 def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow:
-    """The *Match field*, *View* and *Columns* row, with a place at its end for
-    *Show selected trial*; publishes the field to Share."""
+    """Publish Match to Share and reserve both grid controls until we know
+    whether the selected readings can share an overlay."""
     match_labels = {
         **names.option_labels(match_options, roles=True),
         **_MATCH_LABELS,
@@ -1216,9 +1214,8 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     if st.session_state.get("multi_gen_col") not in match_options:
         st.session_state.pop("multi_gen_col", None)
 
-    # What *Match field* does is its hover help, not a caption beside it
-    # repeating the same thing. The menu and the slider have fixed widths and
-    # the rest fit their content, so in a narrow window the last settings wrap
+    # The menu and slider have fixed widths. The other settings fit their
+    # content, so in a narrow window the last settings wrap
     # onto the next line instead of losing part of their labels.
     settings = st.container(horizontal=True, vertical_alignment="center", gap="medium")
 
@@ -1229,7 +1226,7 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         )
 
     match_host = _setting()
-    match_help = "Shows the other trials that share the selected trial's value here."
+    match_help = "Find other trials with the same value. Trial filters and the current screen limit the search."
     row_label(match_host, "Match field", match_help)
     choice = ModelMenu(owner=dataset_owner).draw(
         match_host.selectbox,
@@ -1266,21 +1263,29 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
         label_visibility="collapsed",
     )
     overlay_chosen = st.session_state.get(MULTI_VIEW) == _VIEW_OVERLAY
-    cols_help = "Panels per row, in the grid."
-    cols_host = _setting()
-    row_label(cols_host, "Columns", cols_help)
-    n_cols = edit_model(
-        cols_host.slider,
+    return _MatchRow(choice, overlay_chosen, _setting(), _setting())
+
+
+def _grid_columns(row: _MatchRow, *, overlay: bool) -> int:
+    """Keep the saved width available when an overlay falls back to the grid."""
+    help_text = (
+        "Switch to Grid to change the number of panels per row."
+        if overlay
+        else "Panels per row, in the grid."
+    )
+    row_label(row.columns_host, "Columns", help_text)
+    st.session_state.setdefault(MULTI_N_COLS, 2)
+    return edit_model(
+        row.columns_host.slider,
         "Columns",
         min_value=MATCH_COLUMN_BOUNDS[0],
         max_value=MATCH_COLUMN_BOUNDS[1],
-        value=2,
         key=MULTI_N_COLS,
-        help=cols_help,
+        disabled=overlay,
+        help=help_text,
         label_visibility="collapsed",
         width=_COLUMNS_SLIDER_PX,
     )
-    return _MatchRow(choice, match_labels, overlay_chosen, n_cols, _setting())
 
 
 def _render_show_selected(row: _MatchRow, *, overlay_drawn: bool) -> bool:
@@ -1299,6 +1304,19 @@ def _render_show_selected(row: _MatchRow, *, overlay_drawn: bool) -> bool:
             "matches. The overlay always draws it.",
         )
     )
+
+
+def _match_scope(reading: SelectedReading, field: str, names: ColumnNames) -> str:
+    """Show the value the selected trial contributes and the screen restriction."""
+    fix = reading.fixations
+    values = fix[field].dropna().unique() if field in fix else []
+    value = md_literal(values[0]) if len(values) == 1 else "No single value"
+    label = md_literal(names.field_label(field))
+    parts = [f"{label} **{value}**"]
+    if SCREEN_ID in fix:
+        parts.append(f"Screen **{md_literal(fix[SCREEN_ID].iloc[0])}**")
+    parts.append("Within the trial filters")
+    return " · ".join(parts)
 
 
 def _comparison_matches(
@@ -1744,9 +1762,6 @@ def render_multiple_comparison_tab(
     ``color_categories`` is the dataset's `FigureSettings.color_categories`, so
     each panel colours a category as the main figure does.
     """
-    st.caption(
-        "Browse related readings by selecting a field they share with this trial."
-    )
     # Written again below once a field is chosen, so an early return leaves
     # Share no field from an earlier reading.
     st.session_state.pop(MATCH_SHARE_STATE_KEY, None)
@@ -1770,10 +1785,14 @@ def render_multiple_comparison_tab(
         return
     row = _render_match_row(match_options, names)
     gen_col, differ_col = _resolve_match(row.choice, pool.fixations)
+    st.caption(_match_scope(reading, gen_col, names))
     candidates = _comparison_matches(reading, pool.fixations, gen_col, differ_col)
     if not candidates:
         _render_show_selected(row, overlay_drawn=False)
-        st.info(f"No other trial in the filters matches **{row.labels[row.choice]}**.")
+        _grid_columns(row, overlay=row.overlay_chosen)
+        st.info(
+            "No other trial matches. Choose another match field or broaden the trial filters."
+        )
         return
 
     # Reuse the user's viz toggles but force a clean, comparable view: turn off
@@ -1852,6 +1871,7 @@ def render_multiple_comparison_tab(
             row.overlay_chosen and overlay_refusal is None,
         )
         show_selected = _render_show_selected(row, overlay_drawn=page.overlay)
+        n_cols = _grid_columns(row, overlay=page.overlay)
         _render_match_chips(page, pool.raw_gaze)
         if page.overlay:
             _render_comparison_overlay(
@@ -1860,7 +1880,7 @@ def render_multiple_comparison_tab(
                 options=panels.options(axes),
                 text_col=scored.text_col,
             )
-        _render_match_grid(panels, page, row.n_cols, show_selected=show_selected)
+        _render_match_grid(panels, page, n_cols, show_selected=show_selected)
         _render_gen_pager(scored.ranked, top=False)
 
         # The scoring half of this panel — the similarity table (three of its

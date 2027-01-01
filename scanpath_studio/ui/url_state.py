@@ -1375,6 +1375,7 @@ def clear_filters_and_open(selection: dict[str, Any]) -> None:
         selection.get("participant_id"),
         selection.get("trial_id"),
         screen_id=selection.get("screen_id"),
+        word_id=selection.get("word_id"),
     )
 
 
@@ -1580,12 +1581,17 @@ def apply_pending_preprocessing() -> None:
 
 
 def request_trial(
-    participant: str | None, trial_id: str | None, *, screen_id: str | None = None
+    participant: str | None,
+    trial_id: str | None,
+    *,
+    screen_id: str | None = None,
+    word_id: object = None,
 ) -> None:
     """Ask the app to open ``trial_id`` in the Scanpath view.
 
     ``screen_id`` also opens that screen of a multipart trial — Data
-    Management → Annotations' **Open** on a screen annotation.
+    Management → Annotations' **Open** on a screen annotation. A word profile
+    also passes the numeric word position to highlight in that reading.
 
     Called from a *callback* — the reader/trial tables in Corpus Analysis have a
     "go to this trial" button — which runs before the script, so the trial pool
@@ -1600,6 +1606,7 @@ def request_trial(
         "participant_id": str(participant) if participant else None,
         "trial_id": str(trial_id),
         "screen_id": str(screen_id) if screen_id not in (None, "") else None,
+        **({"word_id": word_id} if word_id is not None else {}),
     }
     go_scanpath()
 
@@ -1631,6 +1638,23 @@ def apply_pending_trial_selection(
         return miss
     for prefix in _SELECTION_PREFIXES:
         _restore_selection(selection, combos, key_prefix=prefix)
+    if selection.get("word_id") is not None:
+        from .data_panel import request_word
+
+        # Word outlines belong to a single, static plot in screen coordinates.
+        st.session_state[SINGLE_COMPARE_TOGGLE] = False
+        st.session_state[SINGLE_ANIMATE] = False
+        st.session_state["global_x_field"] = "x"
+        st.session_state["global_y_field"] = "y"
+        request_word(
+            (
+                current_dataset_token(),
+                selection["participant_id"],
+                selection["trial_id"],
+                selection.get("screen_id"),
+            ),
+            selection["word_id"],
+        )
     return None
 
 
@@ -3565,7 +3589,7 @@ def _render_share_link_widget(query: str) -> None:
                     aria-controls="sps-share-url" hidden>Show full link</button>
             <button id="sps-share-action" type="button">Copy link</button>
           </div>
-          <div id="sps-share-status" class="sps-share-status"></div>
+          <div id="sps-share-status" role="status" class="sps-share-status"></div>
         </div>
         <style>
           .sps-share {{
@@ -3678,9 +3702,14 @@ def _render_share_link_widget(query: str) -> None:
             width = box.clientWidth;
             fit();
           }}).observe(box);
-          function flash(msg) {{
+          let clearStatus;
+          function flash(msg, copied = true) {{
+            clearTimeout(clearStatus);
+            status.style.color = copied ? "" : "inherit";
             status.textContent = msg;
-            setTimeout(function () {{ status.textContent = ""; }}, 2500);
+            if (copied) {{
+              clearStatus = setTimeout(function () {{ status.textContent = ""; }}, 2500);
+            }}
           }}
           async function copy() {{
             try {{
@@ -3690,11 +3719,12 @@ def _render_share_link_widget(query: str) -> None:
               input.focus();
               input.select();
               try {{
-                document.execCommand("copy");
-                flash("✓ Link copied to clipboard");
-              }} catch (err2) {{
-                flash("Press ⌘/Ctrl-C to copy the selected link");
-              }}
+                if (document.execCommand("copy")) {{
+                  flash("✓ Link copied to clipboard");
+                  return;
+                }}
+              }} catch (err2) {{ /* The browser blocked both copy methods. */ }}
+              flash("Press ⌘/Ctrl-C to copy the selected link", false);
             }}
           }}
           btn.addEventListener("click", copy);
@@ -3828,6 +3858,7 @@ def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> s
     folder where it is the user's, else where the Download folder puts it
     (``downloadable``) or ``placeholder``."""
     from scanpath_studio.ui.dataset_registry import (
+        corpus_folder_setting,
         download_target,
         local_filesystem_enabled,
     )
@@ -3837,7 +3868,7 @@ def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> s
     # Before its box renders, a downloadable corpus is where the
     # Download folder puts it — the folder the snippet's reader has it in.
     fallback = download_target(placeholder) if downloadable else placeholder
-    return str(st.session_state.get(key) or fallback)
+    return corpus_folder_setting(key, fallback) or fallback
 
 
 def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
@@ -3852,7 +3883,9 @@ def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
             label=label,
             options={
                 "root": _corpus_root(
-                    f"{corpus.folder_prefix}_dir", corpus.folder, downloadable=True
+                    f"{corpus.folder_prefix}_dir",
+                    corpus.folder,
+                    downloadable=corpus.downloads(dataset.options),
                 ),
                 **dataset.options,
             },
@@ -4046,10 +4079,6 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
 
     It is written from ``state``, the plot's own input, not a second reading
     of the widgets."""
-    st.markdown(
-        "**Reproduce this figure in code.** Paste it into a notebook or a "
-        "terminal to rebuild this plot without the app."
-    )
     python, explicit = snippet_controls(
         "The compact code lists changes that apply to this view. "
         "Select this to include the other figure options at their current values."
@@ -4087,6 +4116,14 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
     # Inspectable from AppTest without re-deriving it (same trick as
     # `_share_query_current` above).
     st.session_state["_snippet_code_current"] = code
+    if not python:
+        st.caption(
+            f"Run these commands in a terminal to save `{output}` in the current folder."
+        )
+    else:
+        st.caption(
+            f"Run this in a Python script or notebook to save `{output}` in the current folder."
+        )
     for note in code.caveats:
         st.caption(f"{ICONS['warning']} " + note)
     if not python:
@@ -4375,15 +4412,16 @@ def _render_draft_download(data_choice: str, stored: Mapping[str, Any]) -> None:
 def _render_share_link(data_choice: str, *, visible: bool) -> None:
     """Share → Link: the Prepare figure switch, the link's caveats and its
     copy widget. A closed subtab builds the link without drawing it."""
-    st.markdown(
-        "**Share this view.** The link reopens Scanpath Studio on the current "
-        "trial with your visualization settings."
-    )
     if visible:
+        st.caption(
+            "The link opens this trial with your figure settings. "
+            "Check the participant and trial IDs in the link before sharing."
+        )
         edit_model(
             st.checkbox,
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
+            help="Open the figure editor so the recipient can adjust the figure before downloading it.",
         )
     query, caveats = share_link_query(data_choice, with_digest=visible)
     # Keep the rendered value inspectable in AppTest without duplicating the
@@ -4398,8 +4436,8 @@ def _render_share_link(data_choice: str, *, visible: bool) -> None:
         st.caption(f"{ICONS['warning']} " + note)
     _render_share_link_widget(query)
     st.caption(
-        "If the recipient runs Scanpath Studio at a different address or port, "
-        "replace the start of the URL before opening it."
+        "If the recipient uses a different app address, replace everything before "
+        "the `?` with their Scanpath Studio address."
     )
 
 

@@ -392,15 +392,19 @@ def make_word_matrix_heatmap(
             font_family=font_family,
             base_font_size=base_font_size,
         )
-    matrix = df.pivot_table(
-        index=row_col, columns="word_id", values=value_col, aggfunc="mean"
+    # Retain all-missing columns and rows. Only real word IDs belong on the
+    # axis, each one cell wide even when the IDs are not consecutive.
+    matrix = df.dropna(subset=[row_col, "word_id"]).pivot_table(
+        index=row_col, columns="word_id", values=value_col, aggfunc="mean", dropna=False
     )
     if row_order is not None:
         keep = [r for r in row_order if r in matrix.index]
         matrix = matrix.reindex(keep)
     fig = go.Figure(
         go.Heatmap(
-            z=matrix.to_numpy(),
+            z=matrix.to_numpy(dtype=float, na_value=np.nan),
+            hoverongaps=False,
+            showscale=bool(matrix.notna().any().any()),
             x=[int(c) if float(c).is_integer() else c for c in matrix.columns],
             y=[str(r) for r in matrix.index],
             colorscale=colorscale,
@@ -412,16 +416,24 @@ def make_word_matrix_heatmap(
     )
     n_rows = max(len(matrix.index), 1)
     fig.update_layout(
-        height=height or min(900, max(220, 26 * n_rows + 120)),
+        height=height or min(900, max(270, 26 * n_rows + 120)),
         width=canvas_width,
         autosize=False,
         margin=dict(l=120, r=10, t=50, b=45),
         template="plotly_white",
         font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{measure_label} — {row_label} × word",
-        xaxis=dict(title="Word (reading order)"),
-        yaxis=dict(title=row_label, autorange="reversed"),
+        xaxis=dict(title="Word (reading order)", type="category", showgrid=False),
+        yaxis=dict(
+            title=row_label, type="category", showgrid=False, autorange="reversed"
+        ),
     )
+    if matrix.isna().any().any():
+        fig.update_layout(
+            plot_bgcolor="#d1d5db",
+            title_subtitle_text="Gray cells have no value. Recorded zeros use the color scale.",
+            margin_t=75,
+        )
     return fig
 
 

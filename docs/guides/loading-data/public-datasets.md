@@ -8,9 +8,9 @@ description: "The public eye-tracking-while-reading corpora Scanpath Studio open
 In the desktop app or a local Python installation, choose **+** →
 :material/public: **Open a public dataset**, or go to
 :material/database: **Data Management** → **Dataset library**.
-Open a corpus there to download it from its host. Once the files are on
-your computer, you can reopen it from **Select dataset**. The online demo
-lists public datasets but cannot download them.
+Open a corpus to download its files. For **Needs setup**, get the files
+from the linked home page, then choose **Edit** and set **Data directory**
+to their folder. The online demo lists the datasets but cannot download them.
 
 ```python exec="true"
 from docs_support import public_datasets_table
@@ -19,10 +19,9 @@ print(public_datasets_table())
 ```
 
 **Size** is the space the files take on disk. **Screen** is the default
-figure size in pixels. For
-example, MECO uses 1920 × 1080 px, although some labs recorded at other
-resolutions. MECO provides fixation coordinates but no word positions, so
-its plots show the fixations without the text.
+canvas size. MECO uses 1920 × 1080 px because recording screens varied
+by lab. Its reports include fixation coordinates but no word positions,
+so the plots show fixations without text.
 
 For a corpus with several variants, open its entry in **Dataset library**
 and choose a wave or reading regime. Each downloaded variant appears
@@ -33,7 +32,9 @@ separately in **Select dataset**.
 ## In code
 
 For downloadable corpora, `scanpath-studio render` fetches missing files.
-In Python, pass `download=True` to the loader. See [Load the sample data and public datasets](../../api.md#load-the-sample-data-and-public-datasets)
+In Python, pass `download=True` to the loader. For **Needs setup**, supply
+the folder containing the files you obtained. See
+[Load the sample data and public datasets](../../api.md#load-the-sample-data-and-public-datasets)
 and the [`render` input options](../../cli.md#flags-input).
 
 To add a public dataset to Scanpath Studio yourself, see

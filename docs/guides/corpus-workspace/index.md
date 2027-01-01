@@ -9,6 +9,11 @@ participant counts beside the dataset picker. This page uses the same trial
 filters as the Scanpath View. Choose **Edit filters** to change the selection
 or **Clear** to remove active filters in both views.
 
+With recorded durations and no mapped word measures, **Participant fixation
+charts** opens first. Choose a reader for **Fixation duration over time**.
+**Saccade vs fixation duration** also needs an incoming saccade amplitude
+on at least one fixation with a duration.
+
 <figure class="sps-screenshot" markdown>
 ![Total fixation duration across 12 texts, ranked by mean with a line showing the participant range](../../assets/screenshots/corpus-analysis.webp)
 </figure>
@@ -97,10 +102,17 @@ Hover over a word to see the reader count. With one reader, the value stays
 visible at the default threshold and the spread columns are blank in the CSV.
 When several readers give identical values, the band has zero width.
 
+The **Word × participant heatmap** and **Two-group word heatmap** keep a
+column for every word on the selected screen and word version. Missing
+values appear gray in the chart and blank in the download. Zero has its
+own color on the scale.
+
 **Readings behind a word** shows the source measurements and the value each
 participant contributes after combining repeated readings. A blank or infinite
 measurement contributes no value. The profile leaves a gap at a word below
-the participant threshold.
+the participant threshold. Choose **Open** in a row to see that participant’s
+trial and screen in **Scanpath View**. The static plot highlights the word,
+and the **AOIs** table selects its row, even when the reader skipped it.
 
 Each distinct set of word IDs and spellings on a screen counts as a
 separate **Word version**, including a reading that omits a word. For
@@ -137,8 +149,7 @@ Word summaries need at least one [reading measure in your Words table](../loadin
 such as first fixation duration or total fixation duration. If prompted,
 choose **Map reading measures** to identify those columns in an editable
 dataset, or **Add a Words table** if you imported only fixations or samples.
-Once the analysis is available, views such as **Fixation duration over time**
-use the Fixations table.
+Participant fixation charts need only the Fixations table.
 
 ## Compare groups
 

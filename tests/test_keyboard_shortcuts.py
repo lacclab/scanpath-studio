@@ -28,14 +28,22 @@ def test_the_help_entry_opens_the_shortcut_table():
         menu._arm_help_action("help_shortcuts")
     at.run()
     assert not at.exception
-    table = at.markdown[0].value
+    table = next(md.value for md in at.markdown if md.value.startswith("| Keys |"))
     for keys, action in app.KEYBOARD_SHORTCUTS:
         assert f"| {keys} | {action} |" in table
+    assert "Step A and B together" in at.caption[0].value
+    assert "Each stops at its first or last trial" in at.caption[0].value
+    assert "| ← / → | Previous or next trial" in table
+    assert "Replay time" in at.markdown[-2].value
+    slider = at.markdown[-1].value
+    assert "**← / →**  Pause and step one frame" in slider
+    assert "**Home / End**  Jump to the first or last frame" in slider
+    assert "**Space**  Play or pause from the current frame" in slider
 
 
 def test_the_docs_list_every_shortcut_the_app_lists():
     docs = DOCS.read_text("utf-8")
-    for _keys, action in app.KEYBOARD_SHORTCUTS:
+    for _keys, action in (*app.KEYBOARD_SHORTCUTS, *app.REPLAY_SLIDER_SHORTCUTS):
         assert f"| {action} |" in docs, action
 
 

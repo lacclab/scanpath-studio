@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any as _Any
 
+from .dataio.corpus_keys import LOADER_MODULES as _CORPUS_LOADERS
+
 __all__ = [
     "AllTrials",
     "AnnotationsWriteResult",
@@ -38,10 +40,7 @@ __all__ = [
     "list_texts",
     "list_trials",
     "load_authored_scanpath",
-    "load_meco",
-    "load_onestop",
     "load_participant_metadata",
-    "load_potec",
     "load_raw_gaze",
     "load_sample_data",
     "load_sample_raw_gaze",
@@ -102,16 +101,23 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 #: The dataset loaders and the module each is in.
 _DATASET_EXPORTS = {
     "download_sample_data": "dataio.datasets",
-    "load_meco": "dataio.meco",
     "load_multipleye": "dataio.datasets",
-    "load_onestop": "dataio.onestop",
-    "load_potec": "dataio.potec",
     # What the code the app copies needs besides the API: served here, so that
     # code never names a module, but not listed.
     "load_synthetic_data": "dataio.synthetic",
     "Provenance": "dataio.experimental_setup",
     "SetupSnapshot": "dataio.experimental_setup",
 }
+if _conflicts := _CORPUS_LOADERS.keys() & (
+    set(__all__) | _HELD_BACK_EXPORTS | _DATASET_EXPORTS.keys()
+):
+    raise ValueError(
+        f"Corpus loaders would replace existing exports: {sorted(_conflicts)}"
+    )
+_DATASET_EXPORTS.update(_CORPUS_LOADERS)
+__all__.extend(_CORPUS_LOADERS)
+__all__.sort()
+
 # What an export bundle takes: its options, and the trials their scope names.
 _BUNDLE_EXPORTS = frozenset(
     {

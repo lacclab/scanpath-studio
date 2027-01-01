@@ -9,21 +9,19 @@ description: "Compare how participants read the words of one text using the read
    In the sample data, try **Total fixation duration — TFD**.
 2. In **Texts**, select a dot or use **Find a text**. If **Screen for word
    profile** appears, choose **Paragraph** for the sample data. Click **Open
-   word profile**. The summary covers all screens, while the **Cohort profile**
-   shows the selected screen. Hover over a point to read the word and its value.
-3. If a word has no point, open **Readings behind a word**. Blank cells
-   indicate missing values for this measure. Compare the number of readers who
-   have a value with **Min participants per word** in **Chart settings**.
-   **Aggregate** determines how the profile combines values and **Spread**
-   controls the shaded band.
+   word profile**. The summary covers all screens. The **Cohort profile** shows
+   the selected screen. Hover over a point to see the word and its value.
+3. In **Readings behind a word**, blank cells indicate missing values.
+   Choose **Open** in a row to see the word highlighted on that reader’s
+   scanpath. If the profile has a gap, compare the number of readers with
+   values to **Min participants per word** in **Chart settings**.
+   **Aggregate** combines values and **Spread** controls the shaded band.
 4. In **Chart settings → View**, choose **Measure on the stimulus** to see
-   word values in their original positions. Choose **Measure vs feature**
-   to plot the values against surprisal or **Word length (letters)**. Length
-   counts letters and excludes punctuation and digits. For a numeric feature,
-   choose **Line → Straight trend** to see Pearson’s *r* and the number of
-   observations (*n*). The trend requires at least two observations with
-   different feature values. Use **Chart layout** to adjust the titles,
-   axes, dots and line. The recipe saves these choices.
+   values at the words’ original positions. **Measure vs feature** plots
+   values against surprisal or **Word length (letters)**, which excludes
+   digits and punctuation. With at least two distinct numeric feature values,
+   **Line → Straight trend** shows Pearson’s *r* and the observation count (*n*).
+   Use **Chart layout** to adjust titles, axes, dots and the line.
 5. [Download the table and recipe](index.md#keep-the-result).
 
 If participants’ word tables differ, the **Word version** menu lets you

@@ -16,16 +16,11 @@ Load your own data, open a public dataset, or try the sample data.
 Pick a dataset in **Select dataset** above the plot or open **Dataset library**
 on the :material/database: **Data Management** page.
 
-An installed copy (the desktop app or `scanpath-studio`) starts with no dataset
-open. The Scanpath View shows its usual page with **Select dataset** reading
-*No dataset open*, and **Open your recordings** where the scanpath would be:
-**Import files** opens the steps under
-[Add your own data](#add-your-own-data), **Draw a scanpath** opens the drawing
-canvas, and the line under them opens **Sample data** or **Dataset library**. Once you have datasets of your own, **Your datasets** names
-them there, one click each, and **Dataset library** lists every dataset, not
-only the public ones. Once you open a dataset, the app reopens it the next time
-it starts. A link opens the dataset it names, and the online app opens the
-sample data.
+On first use, the desktop app and `scanpath-studio` show **Open your
+recordings**. Choose [Import files](#add-your-own-data), **Draw a scanpath**,
+**Sample data** or **Dataset library**. Later, the app reopens your last
+dataset. A shared link opens the dataset it names. The online demo starts
+with the sample data.
 
 - **Sample data** includes 36 readings by four L1 English readers, two for each of 18 paragraphs, from [OneStop](public-datasets.md). Two readers read the same 12 paragraphs; the other two read the same 6, one of them after a preview of the question and one without it. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview (for those who had one), the paragraph, the question, the answers and the feedback. The **QA** screen shows the question and the answers as the reader met them: the question appeared first and the answers joined it on the same display. Its fixations are on the Questions and Answers screens too, so Corpus Analysis and the dataset counts leave the QA screen out. Each screen has the experiment's own stimulus image, placed where the experiment drew it. In the app, the Answers and QA screens open on that image, because it shows the letters a) to d) beside the answers, which the word boxes leave out; switch it under **Stimulus**. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 13 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
 - To draw on a **Sample data** reading, select it in Scanpath View and choose
@@ -363,6 +358,11 @@ The app recognizes standard `IA_*` columns and
 [other common names](column-names.md#reading-measures). Check the mapping
 and the definitions used in your report before comparing studies.
 
+For [participant fixation charts](../corpus-workspace/index.md), you can
+import the Fixations table alone. Map **Duration (ms)** to see fixation
+duration over time. With fixation positions, you can also compare durations
+with incoming saccade amplitudes.
+
 **Skip rate** counts the words your skip column flags. In EyeLink's `IA_SKIP`,
 that is every word not fixated on the first pass, including one the reader came
 back to later. **Total skip rate** counts only the words never fixated. The app
@@ -679,10 +679,10 @@ back. A script can read and write them too; see
 
 To switch datasets, open **Dataset library**. Search by name or filter by
 source, then click a dataset to open its overview. **Select dataset** lists the
-datasets on this computer; the library also lists the
-[public datasets](public-datasets.md) not downloaded yet. On a local install,
-**On disk** shows the space each dataset takes, and :material/delete: deletes a
-public dataset's downloaded files. Below the table, the library says whether your
+datasets on this computer. The library also lists
+[public datasets](public-datasets.md) available for download or local setup.
+**On disk** shows the space each dataset takes. Use :material/delete: to
+remove files the app downloaded. Files you supplied stay in their folder. Below the table, the library says whether your
 work is saved for next time, and **Storage settings** sets where future downloads
 go.
 

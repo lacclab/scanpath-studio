@@ -292,6 +292,33 @@ def test_help_menu_opens_five_destinations_over_the_current_view(app_url, browse
         sync_api.expect(shortcuts.get_by_role("table")).to_contain_text("Cmd/Ctrl + Z")
 
 
+def test_about_downloads_software_references_without_closing_the_preview(
+    app_url, browser
+):
+    from scanpath_studio.shared.citation import software_bibtex, software_ris
+
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.goto(f"{app_url}/help-about")
+        about = page.get_by_role("dialog", name="About Scanpath Studio")
+        about.get_by_role("tab", name="Citation", exact=True).click()
+        about.get_by_text("BibTeX", exact=True).click()
+        preview = about.locator("code").filter(has_text="@software{")
+        sync_api.expect(preview).to_be_visible()
+        for label, suffix, reference in (
+            ("BibTeX (.bib)", "bib", software_bibtex()),
+            ("RIS (.ris)", "ris", software_ris()),
+        ):
+            with page.expect_download() as event:
+                about.get_by_role("button", name=label, exact=True).click()
+            download = event.value
+            assert download.suggested_filename == f"scanpath_studio.{suffix}"
+            assert (
+                download.path().read_text(encoding="utf-8").strip() == reference.strip()
+            )
+            sync_api.expect(preview).to_be_visible()
+
+
 def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()
@@ -2729,6 +2756,54 @@ def test_draw_canvas_loading_a_reading_starts_in_select_mode(drawing_page):
     sync_api.expect(layers).to_have_attribute("aria-expanded", "true")
     layers.click()
     sync_api.expect(layers).to_have_attribute("aria-expanded", "false")
+
+
+def test_more_opens_the_bundle_and_the_scope_stays_visible(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=demo&ui=essentials")
+    try:
+        subtabs = page.locator(".st-key-single_subtab")
+        subtabs.get_by_role("tab", name=re.compile(r"More$")).click()
+        _settle(page)
+        subtabs.get_by_role("button", name="Export bundle").click()
+        _settle(page)
+        panel = subtabs.locator("details").filter(has_text="Trials to include").first
+        trial = panel.get_by_text("This trial", exact=True)
+        sync_api.expect(trial).to_be_visible()
+        trial.click()
+        _settle(page)
+        sync_api.expect(trial).to_be_visible()
+        sync_api.expect(panel).to_contain_text("1 trial ·")
+        subtabs.get_by_role("tab", name=re.compile(r"Share$")).click()
+        _settle(page)
+        subtabs.get_by_role("tab", name=re.compile(r"Export$")).click()
+        _settle(page)
+        sync_api.expect(panel).to_have_count(1)
+        sync_api.expect(trial).to_be_hidden()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_copy_link_offers_manual_copy_when_the_browser_refuses(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=demo&ui=full")
+    try:
+        subtabs = page.locator(".st-key-single_subtab")
+        subtabs.get_by_role("tab", name=re.compile(r"Share$")).click()
+        _settle(page)
+        frame = next(f for f in page.frames if f.locator("#sps-share-url").count())
+        # A browser can refuse the legacy fallback by returning false, too.
+        frame.evaluate("""() => {
+            Object.defineProperty(navigator, "clipboard", {value: undefined});
+            document.execCommand = () => false;
+        }""")
+        frame.get_by_role("button", name="Copy link").click()
+        assert "copy the selected link" in frame.get_by_role("status").inner_text()
+        assert frame.get_by_label("Shareable link").evaluate(
+            "e => document.activeElement === e && e.selectionStart === 0 && e.selectionEnd === e.value.length"
+        )
+        assert not page.errors
+    finally:
+        page.context.close()
 
 
 def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):

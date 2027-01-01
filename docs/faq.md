@@ -58,10 +58,9 @@ only one table, you can still select it and see the available layers.
 
 ### Can I open public datasets online?
 
-No. The online demo doesn't download datasets; its **Dataset library** lists
-them as *Opens in the desktop app*. In the desktop app or a pip install, each
-[public dataset](guides/loading-data/public-datasets.md) downloads once, with
-one click, and stays on your computer.
+No. Open [public datasets](guides/loading-data/public-datasets.md) in the
+desktop app or a local Python installation. In **Dataset library**, download
+the files or, for **Needs setup**, choose the folder containing your files.
 
 ### My zip file is refused as too large
 
@@ -73,12 +72,11 @@ total. The error names the setting that raises the limit, for example
 
 ### Does the app compute reading measures?
 
-No. Corpus Analysis and Export use the
-[reading measures](guides/loading-data/index.md#reading-measures) you map
-in the Words table, as your eye-tracking software defines them. If the word
-report includes these measures, choose **Map reading measures** when prompted.
-If you imported only fixations or gaze samples, choose **Add a Words table**
-on an editable dataset.
+No. Corpus Analysis and Export use the word-level
+[reading measures](guides/loading-data/index.md#reading-measures) in your
+Words table. Choose **Map reading measures** to identify the columns or
+**Add a Words table** to supply them. Participant fixation charts can use
+just the Fixations table.
 
 ### Does :material/filter_list: Filters & highlights change my data?
 

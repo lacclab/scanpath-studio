@@ -1253,6 +1253,77 @@ def test_render_compare_overlay_refuses_two_different_screens(tmp_path):
     assert "side by side instead" not in message
 
 
+@pytest.mark.parametrize("animate", [False, True])
+@pytest.mark.parametrize("explicit", [False, True])
+def test_meco_comparisons_warn_only_for_the_default_canvas(
+    tmp_path, monkeypatch, caplog, capsys, animate, explicit
+):
+    """Even the same dimensions are known when supplied by the user."""
+    from tests.test_meco import WAVE_1, _report, _save
+
+    _save(tmp_path, monkeypatch, WAVE_1, _report("ru", "ru_1"))
+    other = tmp_path / "other.csv"
+    other.write_text(
+        "participant_id,trial_id,x,y,duration_ms,timestamp_ms\np,t,100,120,200,0\n"
+    )
+    cli.main(
+        [
+            "render",
+            "--meco",
+            str(tmp_path),
+            "--compare-fixations",
+            str(other),
+            "--compare-participant",
+            "p",
+            "--compare-trial",
+            "t",
+            "--compare-canvas",
+            "1920x1080",
+            *(["--canvas", "1920x1080"] if explicit else []),
+            *(["--animate"] if animate else []),
+            "--print-code",
+            "both",
+            "-o",
+            str(tmp_path / "comparison.html"),
+        ]
+    )
+    assert ("1920×1080" in caplog.text) is not explicit
+    printed = capsys.readouterr().out
+    assert ("sps.Provenance.ASSUMED" in printed) is not explicit
+    assert ("--canvas 1920x1080" in printed) is explicit
+
+
+@pytest.mark.parametrize("animate", [False, True])
+def test_meco_comparisons_within_one_wave_also_warn(
+    tmp_path, monkeypatch, caplog, animate
+):
+    import pandas as pd
+
+    from tests.test_meco import WAVE_1, _report, _save
+
+    report = pd.concat([_report("ru", "ru_1"), _report("en", "en_1")])
+    _save(tmp_path, monkeypatch, WAVE_1, report)
+    cli.main(
+        [
+            "render",
+            "--meco",
+            str(tmp_path),
+            "-p",
+            "en_1",
+            "-t",
+            "en_1-3",
+            "--compare-participant",
+            "ru_1",
+            "--compare-trial",
+            "ru_1-3",
+            *(["--animate"] if animate else []),
+            "-o",
+            str(tmp_path / "same-wave.html"),
+        ]
+    )
+    assert "1920×1080" in caplog.text
+
+
 def test_compare_setup_snapshot_comes_from_a_stated_canvas_only():
     """A stated canvas is a known screen, and says nothing; no canvas leaves the
     screen to `api.compare_scanpaths`, which reads it off the data. Nothing

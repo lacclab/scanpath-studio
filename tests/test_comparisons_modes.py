@@ -25,7 +25,7 @@ from scanpath_studio.shared.session_keys import (
     MULTI_VIEW_OVERLAY,
 )
 from tests import made_up_study
-from tests.conftest import APP_SCRIPT, SUBTAB_KEY
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key
 from tests.element_tree import snapshot, write_snapshot
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -136,7 +136,62 @@ def test_the_subtab_draws_in_every_mode(name, monkeypatch):
     # The subtab the case opened is the one drawn: a subtab the app does not
     # offer falls back to the first.
     assert at.session_state[SUBTAB_KEY] == CASES[name].subtab
+    if name == "line_assignment_demo":
+        assert any(
+            "Attach (nearest line)" in c.value
+            and "0 disagreements with nearest line" in c.value
+            for c in at.caption
+        )
     write_snapshot(f"subtab-{name}", snapshot(at))
+
+
+def test_line_assignment_preview_counts_every_method(monkeypatch):
+    from scanpath_studio.analysis import alignment
+
+    monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+    at = _subtab("line_assignment_closed")
+    assert any(
+        f"{len(alignment.ALGORITHMS)} line assignment methods" in c.value
+        for c in at.caption
+    )
+    assert not any(s.key == "align_grid_ncols" for s in at.slider)
+
+
+def test_single_line_shows_only_the_uncorrected_reading(monkeypatch):
+    from scanpath_studio.ui import comparisons_tab
+
+    monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+    rendered = []
+    monkeypatch.setattr(
+        comparisons_tab,
+        "render_true_scale_chart",
+        lambda fig, *, key, **kw: rendered.append(key),
+    )
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.query_params.update(
+        source="demo",
+        participant="l37_273",
+        trial_id="2_2_1_Adv",
+        screen="Title",
+        ui="full",
+    )
+    at.run()
+    at.session_state[SUBTAB_KEY] = SUBTAB_LINE_ASSIGNMENT
+    at.session_state["align_grid_show"] = True
+    at.session_state["align_grid_ncols"] = 3
+    at.run()
+    assert not at.exception, at.exception
+    assert any("at least two text lines" in i.value for i in at.info)
+    assert at.slider(key="align_grid_ncols").disabled
+    assert at.checkbox(key="align_grid_connectors").disabled
+    assert not any("Vertical shifts" in m.value for m in at.markdown)
+    assert [k for k in rendered if k.startswith("align_")] == [
+        "align_Original_uncorrected"
+    ]
+    at.selectbox(key=editor_key(at, "single_screen_id")).set_value("Paragraph").run()
+    assert not at.exception, at.exception
+    columns = at.slider(key="align_grid_ncols")
+    assert columns.value == 3 and not columns.disabled
 
 
 def test_grid_cells_take_the_height_of_the_cropped_panels(monkeypatch):

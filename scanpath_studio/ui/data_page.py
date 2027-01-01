@@ -32,11 +32,13 @@ from scanpath_studio.dataio.column_names import (
 )
 from scanpath_studio.dataio.column_names import active as active_column_names
 from scanpath_studio.dataio.data import (
+    PLACEHOLDER_PARTICIPANTS,
     FrameKey,
     brought_reading_measures,
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
+    participant_placeholders,
     shareable_frame,
 )
 from scanpath_studio.dataio.dataset_overview import (
@@ -47,6 +49,7 @@ from scanpath_studio.dataio.dataset_overview import (
     stimuli_table,
     text_screens,
 )
+from scanpath_studio.dataio.multipart import COMBINED_SCREEN, SCREEN_ID, combined_rows
 from scanpath_studio.figures import chart_axes
 from scanpath_studio.shared.constants import (
     DATA_INSPECTION_KEY,
@@ -61,7 +64,7 @@ from scanpath_studio.shared.icons import ICONS, md_literal
 from scanpath_studio.ui.analysis_pool import (
     render_data_scope,
 )
-from scanpath_studio.ui.trial_filters_ui import metadata_readings
+from scanpath_studio.ui.trial_filters_ui import chosen_eye, metadata_readings
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -179,6 +182,14 @@ _ENTITY_TABLES = {
 }
 
 
+DATA_TABLE_KEYS = (*_RECORDING_TABLES, *_ENTITY_TABLES)
+_EMPTY_RECORDING = {
+    "fixations": "This dataset has no fixations. Scanpath Studio does not infer fixations from raw gaze.",
+    "words": "This dataset has no word areas. The Words table supplies their positions and sizes.",
+    "raw_gaze": "This dataset has no raw gaze samples. Fixations and raw gaze are separate tables.",
+}
+
+
 @st.cache_data(show_spinner=False)
 def _ids_from_data(
     kind: str,
@@ -229,6 +240,42 @@ def _texts_screen(words: pd.DataFrame) -> str | None:
     return None if choice == _ALL_SCREENS else choice
 
 
+def _table_heading(key: str, label: str) -> None:
+    row = st.container(horizontal=True, vertical_alignment="center")
+    row.subheader(label, anchor=f"data-table-{key}", width="stretch")
+    if key != "fixations":
+        row.markdown("[Table index ↑](#data-table-index)", width="content")
+
+
+def _table_links() -> None:
+    with st.container(
+        key="data_table_links", horizontal=True, vertical_alignment="center"
+    ):
+        st.subheader("Table index", anchor="data-table-index", width="content")
+        for group, tables in (
+            ("Recordings", _RECORDING_TABLES),
+            ("Study details", _ENTITY_TABLES),
+        ):
+            links = " · ".join(
+                f"[{label}](#data-table-{key})" for key, (label, _) in tables.items()
+            )
+            st.markdown(f"**{group}** — {links}", width="content")
+
+
+def _has_unnamed_rows(derived: pd.DataFrame, recordings: Recordings) -> bool:
+    """A supplied participant ID can have the same spelling as a placeholder."""
+    ids = set(derived["Participant ID"])
+    if ids.isdisjoint(PLACEHOLDER_PARTICIPANTS):
+        return False
+    frames = tuple(frame for frame in recordings if frame is not None)
+    placeholders = frame_cache(
+        "data_table_placeholders",
+        tuple(frame_fingerprint(frame) for frame in frames),
+        lambda: participant_placeholders(*frames),
+    )
+    return not ids.isdisjoint(placeholders)
+
+
 def _render_raw_metadata_tab(
     kind: str,
     attached: MetadataTable | None,
@@ -243,7 +290,7 @@ def _render_raw_metadata_tab(
         note = f"From **{md_literal(attached.source_name)}**. One row per {kind}."
         if filtered:
             note += " This file includes all rows, regardless of the Scanpath filters."
-        st.caption(note)
+        st.caption(f"{plural(len(attached.frame), 'row')} · {note}")
         _render_raw_table(attached.frame)
         return
     derived = _ids_from_data(
@@ -264,9 +311,11 @@ def _render_raw_metadata_tab(
             else f"No {label.lower()} found."
         )
         return
+    if kind == "participant" and _has_unnamed_rows(derived, recordings):
+        description = "Rows without participant IDs are grouped together. The participant count is unknown."
     if STIMULUS_VERSIONS_COLUMN in derived.columns:
         description += " " + STIMULUS_VERSIONS_NOTE
-    st.caption(description)
+    st.caption(f"{plural(len(derived), 'row')} · {description}")
     names = active_column_names(st.session_state, "fixations")
     st.dataframe(
         derived,
@@ -344,22 +393,41 @@ def _render_word_reading_measures(words: pd.DataFrame) -> None:
             st.markdown("\n".join(f"- {labels[column]}" for column in measures))
 
 
+@st.cache_data(show_spinner=False, max_entries=12)
+def _combined_screen_note(_frame: pd.DataFrame, fingerprint: FrameKey) -> str:
+    """Explain the difference from Overview for the displayed selection.
+
+    Match multipart.counted_once without copying a raw-gaze table just to
+    count its rows. A selection of combined screens alone has no repeats.
+    """
+    del fingerprint  # Only the cache reads it.
+    mask = combined_rows(_frame)
+    repeated = int(mask.sum())
+    if not 0 < repeated < len(_frame):
+        return ""
+    screens = "combined screens"
+    if SCREEN_ID in _frame and _frame.loc[mask, SCREEN_ID].eq("QA").all():
+        screens = "combined question-and-answer screens"
+    return (
+        f"Overview counts {plural(len(_frame) - repeated, 'row')}. "
+        f"The {screens} repeat {plural(repeated, 'row')} from the separate screens."
+    )
+
+
 def render_data_tables(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame,
     *,
     scope: str | None,
+    show_filter_reset: bool = True,
     whole_dataset: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
 ) -> None:
     """Show all six tables together with direct links to their headings."""
-    links = [
-        f"[{label}](#data-table-{key})"
-        for key, (label, _) in (*_RECORDING_TABLES.items(), *_ENTITY_TABLES.items())
-    ]
-    with st.container(key="data_table_links"):
-        st.markdown("  ·  ".join(links))
-    render_data_scope(scope, key="data_scope_tables")
+    _table_links()
+    render_data_scope(
+        scope, key="data_scope_tables", show_filter_reset=show_filter_reset
+    )
     all_words, all_fixations, all_gaze = whole_dataset
     recordings = {
         "fixations": (fixations, all_fixations),
@@ -369,7 +437,7 @@ def render_data_tables(
     for key, (label, description) in _RECORDING_TABLES.items():
         frame, whole = recordings[key]
         with st.container(key=f"data_table_{key}"):
-            st.subheader(label, anchor=f"data-table-{key}")
+            _table_heading(key, label)
             if key == "words":
                 _render_word_reading_measures(frame)
             if frame.empty:
@@ -378,17 +446,25 @@ def render_data_tables(
                 st.caption(
                     "No rows match the Scanpath filters."
                     if not whole.empty
-                    else "This dataset has no rows in this table."
+                    else _EMPTY_RECORDING[key]
                 )
                 continue
-            st.caption(description)
+            count = plural(len(whole), "row")
+            if len(frame) != len(whole):
+                count = f"{len(frame):,} of {count}"
+            caption = f"{count} · {description}"
+            if COMBINED_SCREEN in frame:
+                note = _combined_screen_note(frame, frame_fingerprint(frame))
+                if note:
+                    caption += f"  \n{note}"
+            st.caption(caption)
             _render_raw_table(frame, table=key)
     attachments = map(_metadata_mod.active, _metadata_mod.Grain)
     for (key, (label, _)), attached in zip(
         _ENTITY_TABLES.items(), attachments, strict=True
     ):
         with st.container(key=f"data_table_{key}"):
-            st.subheader(label, anchor=f"data-table-{key}")
+            _table_heading(key, label)
             _render_raw_metadata_tab(
                 key,
                 attached,
@@ -510,14 +586,14 @@ def _render_spread_cards(spread: pd.DataFrame) -> None:
         return
     with st.container(key="data_averages"):
         st.markdown("#### Averages")
-        grid = st.grid(3, min_column_width=135, gap="small")
+        grid = st.grid(3, min_column_width=184, gap="small")
         for row in spread.to_dict("records"):
             grid.metric(
                 row["Metric"], _format_spread_mean(row["Mean"]), help=_spread_help(row)
             )
 
 
-def _inspect_recording_table(table: str) -> None:
+def _inspect_table(table: str) -> None:
     st.session_state["_data_table_target"] = table
     st.session_state[DATA_INSPECTION_KEY] = "Tables"
 
@@ -534,6 +610,7 @@ def render_dataset_summary(
     raw_gaze: pd.DataFrame,
     *,
     scope: str | None,
+    show_filter_reset: bool = True,
 ) -> None:
     """Overview of the selected trials, their typical size and their source tables."""
     stats = _dataset_statistics(
@@ -544,7 +621,9 @@ def render_dataset_summary(
             frame_fingerprint(frame) for frame in (words, fixations, raw_gaze)
         ),
     )
-    render_data_scope(scope, key="data_scope_stats")
+    render_data_scope(
+        scope, key="data_scope_stats", show_filter_reset=show_filter_reset
+    )
     omitted = fixations.attrs.get("omitted_screens") if fixations is not None else None
     if omitted:
         with st.expander(f"Screens left out of this dataset ({len(omitted):,})"):
@@ -556,19 +635,26 @@ def render_dataset_summary(
             )
 
     with st.container(key="data_totals"):
-        size = st.grid(3, min_column_width=100, gap="small")
-        for label, field, icon in (
-            ("Participants", "n_participants", "participants"),
-            ("Trials", "n_trials", "trials"),
-            ("Texts", "n_texts", "texts"),
-        ):
-            value = stats[field]
-            size.metric(
+        size = st.grid(3, min_column_width=272, gap="small")
+        for table, (label, _) in _ENTITY_TABLES.items():
+            plural_key = f"{table}s"
+            value = stats[f"n_{plural_key}"]
+            card = size.container(
+                border=True, horizontal=True, vertical_alignment="center"
+            )
+            card.metric(
                 label,
                 "Unknown" if value is None else f"{value:,}",
-                icon=ICONS[icon],
-                border=True,
+                icon=ICONS[plural_key],
                 help=_UNNAMED_PARTICIPANTS_HELP if value is None else None,
+            )
+            card.button(
+                f"View {label.lower()}",
+                key=f"data_inspect_{table}",
+                on_click=_inspect_table,
+                args=(table,),
+                size="small",
+                wrap=True,
             )
     _render_spread_cards(stats["stats_df"])
     with st.container(key="data_recording_tables"):
@@ -585,7 +671,7 @@ def render_dataset_summary(
                 type="tertiary",
                 width="stretch",
                 key=f"data_inspect_{table}",
-                on_click=_inspect_recording_table,
+                on_click=_inspect_table,
                 args=(table,),
                 help=f"Open the {label} table",
             )
@@ -765,9 +851,21 @@ def _render_run_sheet(
             "Compare the trials you planned with the ones in this dataset to find missing or unexpected recordings."
         )
         sheet.caption(
-            "Upload a CSV with one row per planned trial and these two column names."
+            "Use one row per planned trial. Replace the example IDs with the "
+            "participant and trial IDs from your study plan."
         )
-        sheet.code("participant_id,trial_id\nP01,T01\nP01,T02", language="csv")
+        template = "participant_id,trial_id\nP01,T01\nP01,T02"
+        row = sheet.container(horizontal=True, vertical_alignment="center")
+        row.code(template, language="csv")
+        row.download_button(
+            "Download template (CSV)",
+            data=template + "\n",
+            file_name="planned_trials.csv",
+            mime="text/csv",
+            key="planned_trials_template",
+            icon=ICONS["download"],
+            on_click="ignore",
+        )
         widget = f"expected_readings_{dataset}"
         sheet.file_uploader(
             "Planned trials (CSV)",
@@ -815,6 +913,7 @@ def render_data_health(
     *,
     filtered: bool = False,
     dataset: str = "",
+    open_trials: frozenset[tuple[str, str]] | None = None,
 ) -> None:
     """Checks on the current dataset for values that parsed but
     cannot be right — a fixation of 0 ms or less, a duration, onset or position
@@ -839,13 +938,20 @@ def render_data_health(
             on_change="rerun",
         )
         if sheet.open:
-            _render_run_sheet(
-                sheet,
-                dataset,
-                frames,
-            )
+            _render_run_sheet(sheet, dataset, frames)
     with results:
         st.subheader("Recording quality checks", anchor=False)
+        scope = "Checks include all trials and leave the recordings unchanged."
+        if eye := chosen_eye():
+            eye_name = {"L": "left", "R": "right"}.get(eye, md_literal(eye))
+            scope += f" Checks use the {eye_name} eye."
+        if (
+            fixations is not None
+            and not fixations.empty
+            and st.session_state.get("_preprocessing_settings", {}).get("enabled")
+        ):
+            scope += " Checks use preprocessed fixations."
+        st.caption(scope)
         if not checked:
             st.info(
                 "The available tables have no recording values that these checks can test."
@@ -874,7 +980,7 @@ def render_data_health(
             on_change="rerun",
         )
         if review.open and reviewable:
-            _render_affected_readings(review, reviewable, frames)
+            _render_affected_readings(review, reviewable, frames, open_trials)
 
 
 def _render_health_findings(findings: Sequence[HealthFinding]) -> None:
@@ -917,13 +1023,15 @@ def _render_affected_readings(
     review: DeltaGenerator,
     reviewable: Sequence[HealthFinding],
     frames: Mapping[str, pd.DataFrame | None],
+    open_trials: frozenset[tuple[str, str]] | None,
 ) -> None:
     """*Review affected readings*: one flagged reading at a time, with
     Previous and Next."""
     from ..dataio.column_names import active
     from ..dataio.data_health import affected_rows
 
-    finding = review.selectbox(
+    controls = review.grid(2, min_column_width=260)
+    finding = controls.selectbox(
         "Data check",
         reviewable,
         format_func=lambda f: f.title,
@@ -939,38 +1047,79 @@ def _render_affected_readings(
     groups = rows.groupby(keys, sort=False, dropna=False).indices
     readings = list(groups)
     key = f"health_review_reading_{finding.check}"
-    selected = review.selectbox(
-        "Affected reading",
+    selected = controls.selectbox(
+        " / ".join(c.removesuffix("_id").capitalize() for c in keys),
         readings,
         key=key,
-        format_func=lambda reading: " / ".join(map(str, reading)),
+        format_func=lambda reading: (
+            " / ".join(map(str, reading))
+            if isinstance(reading, tuple)
+            else str(reading)
+        ),
     )
     index = readings.index(selected)
-    review.caption(
-        f"Reading {index + 1} of {len(readings)}. Values are in the normalized table's units."
-    )
-    review.dataframe(
-        rows.iloc[groups[selected]].rename(
-            columns=active(st.session_state, finding.table).label
-        ),
-        hide_index=True,
-    )
+    affected = rows.iloc[groups[selected]]
+    position = f"{index + 1:,} of {len(readings):,}"
+    count = plural(len(affected), "flagged row")
+    if SCREEN_ID in keys:
+        summary = f"Screen {position} across {plural(finding.trials, 'trial')} · {count} on this screen."
+    else:
+        summary = f"Reading {position} · {count} in this reading."
+    review.caption(f"{summary} Values are in the normalized table's units.")
 
     def move(position: int) -> None:
         st.session_state[key] = readings[position]
 
-    back, forward = review.columns(2)
-    back.button(
+    actions = review.container(horizontal=True, gap="small")
+    actions.button(
         "Previous affected reading",
         disabled=index == 0,
         on_click=move,
         args=(index - 1,),
     )
-    forward.button(
+    actions.button(
         "Next affected reading",
         disabled=index + 1 == len(readings),
         on_click=move,
         args=(index + 1,),
+    )
+    if open_trials is not None:
+        _open_affected_reading_button(actions, affected, open_trials)
+    review.dataframe(
+        affected.rename(columns=active(st.session_state, finding.table).label),
+        hide_index=True,
+    )
+
+
+def _open_affected_reading_button(
+    actions: DeltaGenerator,
+    affected: pd.DataFrame,
+    open_trials: frozenset[tuple[str, str]],
+) -> None:
+    from scanpath_studio.ui.url_state import request_trial
+
+    if not {"participant_id", "trial_id"} <= set(affected):
+        return
+    # Read each column separately so a numeric ID keeps its dtype alongside
+    # floating-point positions.
+    pair = str(affected["participant_id"].iloc[0]), str(affected["trial_id"].iloc[0])
+    screen = affected[SCREEN_ID].iloc[0] if SCREEN_ID in affected else None
+    description = "Open the selected reading in Scanpath View"
+    if pd.notna(screen):
+        description += ", on the affected screen"
+    actions.button(
+        "Open this reading",
+        key="health_open_reading",
+        icon=ICONS["view_scanpath"],
+        disabled=pair not in open_trials,
+        help=(
+            description + "."
+            if pair in open_trials
+            else "This reading is outside the current Scanpath selection. Check the trial filters."
+        ),
+        on_click=request_trial,
+        args=pair,
+        kwargs={"screen_id": str(screen) if pd.notna(screen) else None},
     )
 
 

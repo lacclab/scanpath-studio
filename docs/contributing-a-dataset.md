@@ -2,15 +2,14 @@
 
 This page explains how to ship a public eye-tracking corpus with Scanpath
 Studio, so that every user finds it in the **Dataset library** and on the
-[Public datasets](guides/loading-data/public-datasets.md) page. It lists what a
+[Public datasets](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/) page. It lists what a
 new corpus needs, then walks through the corpora already there as worked
 examples.
 
-!!! tip "You probably don't need this page"
-    To load a corpus **you already have**, you need no code. See
-    [Data Management](guides/loading-data/index.md). This page is only for making a
-    corpus appear as a built-in dataset for everyone. To ask for one instead,
-    [suggest it](https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md).
+> If you already have the files and want to open them, see
+> [Data Management](https://lacclab.github.io/scanpath-studio/guides/loading-data/).
+> To request a built-in dataset,
+> [suggest it](https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md).
 
 ## Do you need an adapter?
 
@@ -27,26 +26,25 @@ shape before you write code. The generic loader often handles it already.
 
 ## Where the data lives
 
-No corpus-sized data goes into the installed package. A corpus is **downloaded
-on demand** into a folder the user picks, which may already hold its files. To
-the user it is one row in the Dataset library and one `load_*` function.
+Keep the files outside the package. A corpus can download from its own host
+on first use or read files the user obtained separately. Either way, the user
+chooses a folder and opens the dataset from the Dataset library.
 
-## The three files you touch
+<a name="the-three-files-you-touch"></a>
 
-1. **`scanpath_studio/dataio/<corpus>.py`**, a new file with the corpus' loader and its
-   description, a `PublicCorpus`.
-2. **`dataio/corpora.py`**: add it to `CORPORA`.
-3. **`__init__.py`**: export `load_<corpus>`, in `__all__` and
-   `_DATASET_EXPORTS`.
+## Two source files
 
-Every surface reads the `PublicCorpus`: the Dataset library and its Download
-button, share links, `render --<corpus>`, the code snippets, Compare,
-annotations, citations and the
-[Public datasets](guides/loading-data/public-datasets.md) page. None of them
-needs an edit, and `tests/test_corpora.py` checks every corpus in the list on
-each. Beside these you add the corpus' own test file, its block in
-[`docs/api.md`](api.md), the module's line in the `AGENTS.md` map and a
-changelog entry.
+1. In **`scanpath_studio/dataio/<key>.py`**, define the loader
+   `load_<key>` and a `PublicCorpus` named after the key in uppercase.
+   MECO uses `meco.py`, `load_meco` and `MECO`.
+2. In **`scanpath_studio/dataio/corpus_keys.py`**, add the module name
+   (for example, `"meco"`) to `PUBLIC_CORPUS_KEYS` in library order.
+
+The same entry supplies the Python export, the [API reference](https://lacclab.github.io/scanpath-studio/api/#load-the-sample-data-and-public-datasets),
+the [public datasets table](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/), the
+Dataset library, Share, `render --<key>`, Compare, annotations and citations.
+Add tests for the loader, review the registry snapshot and write a changelog
+entry. The shared tests already exercise every registered corpus.
 
 ## The loader
 
@@ -75,7 +73,7 @@ page, so it is the error the user sees.
 **2. A normalized loader**, `load_<corpus>(root, *, download=False,
 names="source", ...)`, which passes your raw frames to
 `normalize_<corpus>(words, fixations, *, names)`. That one calls
-[`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]. Pass explicit
+[`load_scanpath_data`](https://lacclab.github.io/scanpath-studio/api/#scanpath_studio.api.load_scanpath_data). Pass explicit
 schema dicts when the corpus' column names are stable; omit them to let
 auto-detection run.
 
@@ -96,26 +94,35 @@ corpus that uses the same convention. When the column names can't give the
 right mapping, give the `PublicCorpus` `schemas=(word_schema, fixation_schema)`, and
 the app maps through your dicts instead.
 
-**3. Register any extra column you add.** Normalization builds a new frame and
-drops, without a warning, any column it doesn't recognize. A corpus-specific
-column, such as participant metadata, a stimulus image path or a genre, needs a
-row in `data.WORD_OPTIONAL_FIELDS` / `FIX_OPTIONAL_FIELDS`:
+**3. Keep extra columns.** For fields specific to this corpus, declare
+`keep_columns` on its `PublicCorpus` and pass the same tuple to
+`load_scanpath_data` in the normalizer. The main view, Compare and Python
+then keep these fields under their original names alongside any recognized
+optional fields. For example, MECO uses `keep_columns=("lang", "ia", "assigned_line")`
+to keep the lab, assigned word and assigned line.
 
-```python
-WORD_OPTIONAL_FIELDS = [
-    # ... the existing rows ...
-    ("stimulus_font_px", "stimulus_font_px", "numeric", "meta"),
-    ("comprehension_questions", "comprehension_questions", "passthrough", "meta"),
-]
-```
-
-Without the row, the column is gone by the first plot, with no error.
+If a column needs the same conversion or renaming across datasets, add it
+to `data.WORD_OPTIONAL_FIELDS` or `data.FIX_OPTIONAL_FIELDS` instead.
 
 **4. A presence check**, `<corpus>_present(root)`. It only checks that paths
 exist and reads no files, so the app can show found or missing before any slow
 load. Make it **strict**. A lenient check passes a partial tree that then fails
-during the load. A strict one lets the app offer the Download button that fixes
-it.
+during the load. A strict one lets the app tell the user which files to supply.
+
+### Files obtained by the user
+
+When users must obtain permission or sign in to the corpus host, set
+`downloads=lambda _options: False` on the `PublicCorpus`. Provide the host's
+`link`, explain where to point **Data directory** in `folder_help`, and
+describe the required files in `expected_files`. The library shows **Needs
+setup** until those files are present. The app leaves the files in place
+and offers no download or deletion. Omit the loader's `download` keyword
+and skip steps 5 and 6.
+
+For a corpus with both kinds of access, make `downloads` a function of
+the dataset's options. Test both paths, including a missing folder.
+
+### Files downloaded by the app
 
 **5. The files**, `<corpus>_files(root)`: every file the corpus keeps in the
 folder. The app shows their size and deletes them when the user removes the
@@ -172,7 +179,8 @@ documents every field. The ones that need care:
   **Data Management** page. Use it for anything that changes how a figure is
   read, such as reconstructed positions.
 - **`short`** makes the link: `?source=corpus&corpus=<slug>`.
-- **`screen_assumed=True`** marks a screen the corpus doesn't record.
+- **`screen_assumed=True`** marks a default canvas when the recording screen
+  is unknown or varies between labs.
 - **`options`** are the loader keywords `render` offers as `--<corpus>-<flag>`,
   one `LoaderOption` each.
 - **`narrow`** turns the readings a `render` run names into loader keywords, so
@@ -287,8 +295,8 @@ the whole release only. The regimes keep `?source=` tokens of their own
 
 ## Submitting it
 
-Send one pull request with all of it: the corpus' module, its line in
-`corpora.py`, the export, any optional-field rows in `data.py`, and the tests. In the PR description state the
+Send the module, its entry in `corpus_keys.py`, the tests and the reviewed
+snapshot in one pull request. In the PR description state the
 corpus' **license**, a **citation**, its **public URL**, and its **on-disk
 size**.
 

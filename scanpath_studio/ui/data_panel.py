@@ -1129,10 +1129,13 @@ export default function (component) {
   const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
   const additive = (e) => e.metaKey || (e.ctrlKey && !isMac);
 
+  // Each legend of a figure is a group classed by its id.
+  const LEGENDS = '.legend, .legend2, .legend3, .legend4';
+
   const attach = (gd) => {
     let down = null, adding = false;
     const onControls = (e) => Boolean(e.target.closest
-      && e.target.closest('.modebar, .legend, .updatemenu-container'));
+      && e.target.closest('.modebar, .updatemenu-container, ' + LEGENDS));
     const still = (e) => Boolean(down)
       && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) <= 4;
     const onDown = (e) => {
@@ -1257,7 +1260,7 @@ export default function (component) {
           items.push({ action: 'layer:' + layer.key, label: layer.label, checked: layer.on });
         }
       };
-      if (on('.legend')) {
+      if (on(LEGENDS)) {
         title = 'Legend';
         settings('legends', 'Legends…');
         layers(null);

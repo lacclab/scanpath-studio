@@ -2619,13 +2619,18 @@ class _LegendSlots:
         return out
 
 
-def _default_legend_entries(fig: go.Figure) -> list[Any]:
-    """The names still listed in the figure's default legend, after its title."""
-    names = [
-        t.name
+def _default_legend_traces(fig: go.Figure) -> list[Any]:
+    """The traces still listed in the figure's default legend."""
+    return [
+        t
         for t in fig.data
         if t.legend in (None, "legend") and t.showlegend is not False and t.name
     ]
+
+
+def _default_legend_entries(fig: go.Figure) -> list[Any]:
+    """The names still listed in the figure's default legend, after its title."""
+    names = [trace.name for trace in _default_legend_traces(fig)]
     title = fig.layout.legend.title.text
     return [title, *names] if title and names else names
 
@@ -2645,13 +2650,17 @@ def _default_legend_height(fig: go.Figure) -> float:
     legend_font = fig.layout.legend.font.size if fig.layout.legend.font else None
     font_px = float(legend_font or (fig.layout.font and fig.layout.font.size) or 12)
     plot_w, _plot_h, _margin = _plot_px(fig)
-    return _legend_extent(
+    height = _legend_extent(
         names,
         font_px,
         horizontal=True,
         max_width=plot_w,
         row_gap=_LEGEND_GROUP_GAP_PX,
     )[1]
+    if any(t.legendgrouptitle.text for t in _default_legend_traces(fig)):
+        # A group's title stands over its entries, in Plotly's larger size.
+        height += max(1.1 * font_px * 1.3, 16.0) + 4.0
+    return height
 
 
 #: The ``name`` of a split comparison's panel titles ("A · …" / "B · …").
@@ -2755,7 +2764,8 @@ def apply_legend_layout(
 ) -> go.Figure:
     """Move each legend kind the user placed into a Plotly legend of its own.
 
-    Kinds still on "auto" stay in the figure's default ``legend``; the size key
+    Kinds still on "auto" stay in the figure's default ``legend``, except the
+    saccade types, which always have their own; the size key
     is placed by :func:`_add_duration_size_key`, not here. Legends sharing a
     spot stack one beyond the other, and an outside spot grows the figure on
     its side by what it holds.
@@ -2769,7 +2779,7 @@ def apply_legend_layout(
     # One text colour for every legend, the default one included (the
     # template's own is a grey-blue).
     fig.update_layout(legend_font_color=_legend_text_color(fig))
-    specs = normalize_legend_layout(layout)
+    specs = _drawn_legend_specs(layout)
     moved = {
         kind
         for kind in ("compare", "saccades", "colors")
@@ -2785,14 +2795,12 @@ def apply_legend_layout(
     slots = _LegendSlots(fig, top_start=default_h, inset=inset)
     fig._sps_legend_slots = slots
     _place_highlight_key(fig, specs["highlight"], slots, show=show_highlight)
-    if not moved:
-        return fig
     base_font = float((fig.layout.font and fig.layout.font.size) or 12)
     for kind in ("compare", "saccades", "colors"):
         if kind not in moved or not names[kind]:
             continue
         cfg = _moved_legend_config(
-            fig, specs[kind], names[kind], slots=slots, base_font=base_font
+            fig, kind, specs[kind], names[kind], slots=slots, base_font=base_font
         )
         if title and kind == "compare":
             cfg["title"] = {
@@ -2801,6 +2809,21 @@ def apply_legend_layout(
             }
         fig.update_layout({_LEGEND_IDS[kind]: cfg})
     return fig
+
+
+def _drawn_legend_specs(layout: Mapping[str, Any] | None) -> dict[str, Any]:
+    """`normalize_legend_layout`, with the saccade types a row at their "auto"
+    spot unless an arrangement is set.
+
+    The types share one group, which Plotly stacks as a column in the default
+    legend: far taller than the strip kept above the plot, so the plot would
+    shrink under text sized in pixels. A legend of their own lists them as one
+    row after their title, whatever else the default legend names."""
+    specs = normalize_legend_layout(layout)
+    saccades = specs["saccades"]
+    if saccades["position"] == "auto" and saccades["arrangement"] == "auto":
+        saccades["arrangement"] = "side-by-side"
+    return specs
 
 
 def _moved_legend_names(
@@ -2858,6 +2881,7 @@ def _settle_default_legend(fig: go.Figure) -> tuple[float, float]:
 
 def _moved_legend_config(
     fig: go.Figure,
+    kind: str,
     spec: Mapping[str, Any],
     names: list[str],
     *,
@@ -2886,6 +2910,10 @@ def _moved_legend_config(
         # A grouped legend gives each group a column of its own, so the
         # saccade types would still stack; "normal" runs them as one row.
         cfg["traceorder"] = "normal"
+        # Plotly's larger group title would make the row taller than measured.
+        for trace in fig.data:
+            if trace.legend == _LEGEND_IDS[kind] and trace.legendgrouptitle.text:
+                trace.legendgrouptitle.font.size = font_px
     font: dict[str, Any] = {"color": _legend_text_color(fig)}
     cfg["font"] = font
     if spec["size"]:

@@ -236,7 +236,10 @@ function printable(source, p) {
     for (const tr of data)
       if (Object.hasOwn(p.legendNames, tr.name))
         tr.name = p.legendNames[tr.name];
-  if (p.legendStack)
+  if (p.legendStack) {
+    // Every legend drawn as a row joins the one column.
+    for (const tr of data)
+      if (lo[tr.legend]?.orientation === "h") tr.legend = "legend";
     lo.legend = {
       ...lo.legend,
       orientation: "v",
@@ -245,6 +248,7 @@ function printable(source, p) {
       y: 1,
       yanchor: "top",
     };
+  }
   const hidden = lo.meta?.publication_hidden_heatmap;
   if (hidden && doc.heat) {
     data.push(clone(hidden));
@@ -549,7 +553,7 @@ async function capture(source, p) {
             size:
               parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.a, m.b),
             word: !!word,
-            legend: !!t.closest(".legend,.legend2,.legend3"),
+            legend: !!t.closest(".legend,.legend2,.legend3,.legend4"),
             annotation: !!t.closest(".annotation"),
             event: !!t.closest("[data-events]"),
           });

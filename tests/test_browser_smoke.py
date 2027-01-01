@@ -2124,6 +2124,34 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         page.context.close()
 
 
+def test_the_saccade_type_legend_has_its_menu_and_stacks_in_the_editor(
+    app_url, browser
+):
+    """The types' legend is a Plotly legend of its own, which the right-click
+    menu and the editor's Stacked arrangement reach like the default one."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1&saccade_color_mode=By type")
+    try:
+        frame = _plot_frame(page, "single")
+        types = frame.locator("#truescale-single .legend3")
+        types.get_by_text("Forward", exact=True).click(button="right", force=True)
+        page.get_by_role("menu", name="Legend", exact=True).wait_for()
+        page.keyboard.press("Escape")
+
+        editor = page.frame_locator('iframe[title="Publication figure workspace"]')
+        row = editor.locator("#sheet .legend3")
+        row.wait_for()
+        editor.get_by_role("button", name="Legend", exact=True).click()
+        editor.get_by_label("Arrangement", exact=True).select_option("Stacked")
+        row.wait_for(state="detached")
+        box = editor.locator("#sheet .legend .bg").bounding_box()
+        entries = editor.locator("#sheet .legend .traces")
+        assert entries.count() > 3
+        assert box["height"] > 3 * entries.first.bounding_box()["height"]
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
 def test_a_figure_saved_in_the_editor_joins_the_open_saved_figures(app_url, browser):
     """Saving lists the figure under Export → Saved figures at once, and a press
     there opens it."""

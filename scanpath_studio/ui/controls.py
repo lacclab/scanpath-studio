@@ -5212,7 +5212,7 @@ def _legends_drawn(
         "compare": mode.compares and (show_fix or raw_gaze or mode.animates),
         "saccades": show_saccades
         and not (mode.animates or mode.compares or chart_axes)
-        and ss.get("global_saccade_color_mode") == "By type",
+        and ss.get("global_saccade_color_mode") in ("By type", "Forward / regression"),
         "colors": (show_fix and (categorical or highlighted))
         or (raw_gaze and not mode.compares),
         "size_key": show_fix
